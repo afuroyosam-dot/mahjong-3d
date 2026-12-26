@@ -857,6 +857,19 @@ fit(); addEventListener('resize', fit);
 addEventListener('orientationchange', () => { fit(); setTimeout(fit, 80); setTimeout(fit, 320); });
 if (window.visualViewport) { visualViewport.addEventListener('resize', fit); visualViewport.addEventListener('scroll', fit); }
 setTimeout(fit, 120); setTimeout(fit, 480);
+/* 擋住 iOS 雙擊／捏合放大；不攔截單指點擊、搓牌或雙指兩隻手 */
+const stopGesture = e => e.preventDefault();
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, stopGesture, { passive: false });
+function unlockStuckZoom() {
+  const vv = window.visualViewport;
+  if (!vv || vv.scale <= 1.01) return;
+  const meta = document.querySelector('meta[name=viewport]');
+  if (!meta) return;
+  meta.setAttribute('content', 'width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover');
+  fit();
+}
+visualViewport?.addEventListener('resize', unlockStuckZoom);
+visualViewport?.addEventListener('scroll', unlockStuckZoom);
 const CDN = 'https://cdn.jsdelivr.net/npm/';
 import(CDN + 'three@0.170.0/build/three.module.min.js').then(m => { THREE = m; stage(); requestAnimationFrame(frame);
   return import(CDN + '@dimforge/rapier3d-compat@0.14.0/rapier.es.js'); })

@@ -4,18 +4,20 @@
 <meta charset="utf-8">
 <title>手洗麻將</title>
 <meta name="claude:search" content="四人連線、橫式畫面的 3D 麻將桌。玩家在大廳開桌或輸入桌號入座，人到齊後搓四張風牌抽位，用手掌搓、捏、拍桌面上 144 張有物理碰撞的牌，把牌洗亂後收成四面牌墩。接著擲骰開門、抓牌、吃碰槓胡，照台灣十六張算台。酒紅桌布、玉色牌背。Mahjong table, physics tile shuffling, multiplayer lobby, Taiwanese 16-tile mahjong.">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&family=Noto+Sans+TC:wght@500;700&display=swap">
 <style>
 :root{color-scheme:dark;--bg:#240b13;--felt:#8a2233;--ink:#fff6e6;--dim:#e3bfb4;--tile:#fbf3df;--tink:#3a0f1a;--jade:#1c8a62;--jade2:#0f5f43;--line:#ffffff2b;
 --sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;--serif:"Noto Serif TC","Songti TC","PMingLiU",serif}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%;height:100dvh;margin:0;overflow:hidden;background:var(--bg);overscroll-behavior:none}
-body{color:var(--ink);font:500 16px/1.5 var(--sans);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;height:100dvh;margin:0;overflow:hidden;background:var(--bg);overscroll-behavior:none;touch-action:manipulation}
+body{color:var(--ink);font:500 16px/1.5 var(--sans);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+#stage,#room,#hud{touch-action:manipulation}
 #stage{position:fixed;left:0;top:0;width:100%;height:100%;transform-origin:0 0;overflow:hidden;background:var(--bg)}.rot #stage{transform:rotate(90deg)}
 #view{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 button,input{font:inherit;color:inherit;border:0}
 button{cursor:pointer;min-height:44px;touch-action:manipulation}
+input,select,textarea{font-size:16px;touch-action:manipulation}
 :focus-visible{outline:3px solid #ffd86b;outline-offset:2px}
 [hidden]{display:none!important}
 /* 主要按鈕就是一張躺著的牌：象牙面、玉色背 */
@@ -79,7 +81,7 @@ button{cursor:pointer;min-height:44px;touch-action:manipulation}
 #say[hidden]{display:none}
 #bar .key{padding:7px 14px;box-shadow:0 4px 0 var(--jade),0 6px 0 var(--jade2),0 9px 12px #0006}
 #bar .key:active{box-shadow:0 1px 0 var(--jade),0 3px 0 var(--jade2)}
-#rules{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(720px,calc(100% - 20px));max-height:calc(100% - 16px);overflow-y:auto;background:#4a0f1c;border-radius:16px;box-shadow:inset 0 0 0 2px #ffffff24,0 12px 40px #000a;padding:12px 18px 18px;z-index:5}
+#rules{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(720px,calc(100% - 20px));max-height:calc(100% - 16px);overflow-y:auto;touch-action:pan-y;background:#4a0f1c;border-radius:16px;box-shadow:inset 0 0 0 2px #ffffff24,0 12px 40px #000a;padding:12px 18px 18px;z-index:5}
 #rhead{display:flex;align-items:center;gap:14px;margin-bottom:12px}#rhead b{font:900 24px/1.1 var(--serif)}#rhead span{flex:1;color:var(--dim);font-size:15px}#rhead .tile{padding:7px 20px}
 #rbody{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:10px 22px}
 .narrow #rbody{grid-template-columns:1fr}
@@ -121,7 +123,7 @@ i{font-style:normal}#acts i,#res i{display:inline-block;width:27px;height:36px;b
 #back{position:absolute;right:14px;bottom:22px}
 #rb{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;padding-bottom:6px}#rb .tile{padding:8px 18px}#rb #look,#rb #open1{background:#4a1a26;color:var(--ink);box-shadow:0 6px 0 #2a0c14}
 .cine #play{opacity:0;pointer-events:none}
-#res{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,calc(100% - 20px));max-height:calc(100% - 12px);overflow-y:auto;background:#4a0f1cf7;border-radius:16px;box-shadow:inset 0 0 0 2px #ffffff24,0 12px 40px #000a;padding:12px 20px 18px;z-index:4;display:grid;gap:8px;justify-items:center;text-align:center}
+#res{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,calc(100% - 20px));max-height:calc(100% - 12px);overflow-y:auto;touch-action:pan-y;background:#4a0f1cf7;border-radius:16px;box-shadow:inset 0 0 0 2px #ffffff24,0 12px 40px #000a;padding:12px 20px 18px;z-index:4;display:grid;gap:8px;justify-items:center;text-align:center}
 #res h2{font:900 28px/1.1 var(--serif);margin:0}#res h3{font-size:17px;margin:0 0 4px}#res p{margin:0;display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center;font-size:16px}#res p b{color:#ffd86b}
 #res table{border-collapse:collapse;width:100%;max-width:400px;font-variant-numeric:tabular-nums}#res td,#res th{padding:2px 8px;text-align:right}#res td:nth-child(2){text-align:left}#res .neg{color:#ff9d9d}
 /* 桌面上的房間介面 */
@@ -187,11 +189,11 @@ i{font-style:normal}#acts i,#res i{display:inline-block;width:27px;height:36px;b
 </div>
 
 <style>
-#lobby{position:fixed;inset:auto 0 0 0;max-height:64%;overflow-y:auto;padding:22px max(20px,5vw) 26px;background:var(--felt);border-top:6px solid #5b1521;display:grid;gap:16px}
+#lobby{position:fixed;inset:auto 0 0 0;max-height:64%;overflow-y:auto;touch-action:pan-y;padding:22px max(20px,5vw) 26px;background:var(--felt);border-top:6px solid #5b1521;display:grid;gap:16px}
 #lobby h1{font:900 clamp(38px,11vw,52px)/1.05 var(--serif);margin:0}
 #lobby p{margin:6px 0 0;color:#ffe3d6}
 label{display:grid;gap:4px;font-size:14px;color:#ffe3d6}
-input{background:#3a0f1a;border-radius:8px;padding:10px 12px;height:48px;font-size:17px;width:100%;user-select:text;-webkit-user-select:text}
+input{background:#3a0f1a;border-radius:8px;padding:10px 12px;height:48px;font-size:17px;width:100%;user-select:text;-webkit-user-select:text;touch-action:manipulation}
 input::placeholder{color:#c99a93}
 .go{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:end}
 #joinf{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}
@@ -1638,6 +1640,19 @@ fit(); addEventListener('resize', fit);
 addEventListener('orientationchange', () => { fit(); setTimeout(fit, 80); setTimeout(fit, 320); });
 if (window.visualViewport) { visualViewport.addEventListener('resize', fit); visualViewport.addEventListener('scroll', fit); }
 setTimeout(fit, 120); setTimeout(fit, 480);
+/* 擋住 iOS 雙擊／捏合放大；不攔截單指點擊、搓牌或雙指兩隻手 */
+const stopGesture = e => e.preventDefault();
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, stopGesture, { passive: false });
+function unlockStuckZoom() {
+  const vv = window.visualViewport;
+  if (!vv || vv.scale <= 1.01) return;
+  const meta = document.querySelector('meta[name=viewport]');
+  if (!meta) return;
+  meta.setAttribute('content', 'width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover');
+  fit();
+}
+visualViewport?.addEventListener('resize', unlockStuckZoom);
+visualViewport?.addEventListener('scroll', unlockStuckZoom);
 const CDN = 'https://cdn.jsdelivr.net/npm/';
 import(CDN + 'three@0.170.0/build/three.module.min.js').then(m => { THREE = m; stage(); requestAnimationFrame(frame);
   return import(CDN + '@dimforge/rapier3d-compat@0.14.0/rapier.es.js'); })
