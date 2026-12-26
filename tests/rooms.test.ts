@@ -65,20 +65,21 @@ describe("multiplayer room lifecycle and websocket sync", () => {
     const a = new WebSocket(`ws://127.0.0.1:${port}`);
     const helloA = (await waitMsg(a, (m) => m.t === "hello")) as Extract<ServerMsg, { t: "hello" }>;
     expect(helloA.playerId).toBeTruthy();
-    a.send(JSON.stringify({ t: "create", nickname: "阿東", seat: 0, di: 50, tai: 20 } satisfies ClientMsg));
+    a.send(JSON.stringify({ t: "create", nickname: "阿東", di: 50, tai: 20 } satisfies ClientMsg));
     const created = (await waitMsg(a, (m) => m.t === "state")) as Extract<ServerMsg, { t: "state" }>;
     expect(created.state.room).toHaveLength(4);
-    expect(created.state.seats[0]?.nickname).toBe("阿東");
+    expect(created.state.seats.some((s) => s.nickname === "阿東")).toBe(true);
+    expect(created.state.seatsDrawn).toBe(false);
     expect(created.state.stakes).toEqual({ di: 50, tai: 20 });
 
     const b = new WebSocket(`ws://127.0.0.1:${port}`);
     await waitMsg(b, (m) => m.t === "hello");
-    b.send(JSON.stringify({ t: "join", room: created.state.room, nickname: "阿南", seat: 1 } satisfies ClientMsg));
-    const joined = (await waitMsg(b, (m) => m.t === "state" && m.state.seats[1]?.occupied === true)) as Extract<
+    b.send(JSON.stringify({ t: "join", room: created.state.room, nickname: "阿南" } satisfies ClientMsg));
+    const joined = (await waitMsg(b, (m) => m.t === "state" && m.state.seats.filter((s) => s.occupied).length === 2)) as Extract<
       ServerMsg,
       { t: "state" }
     >;
-    expect(joined.state.seats[1]?.nickname).toBe("阿南");
+    expect(joined.state.seats.some((s) => s.nickname === "阿南")).toBe(true);
 
     a.send(JSON.stringify({ t: "fillBots" } satisfies ClientMsg));
     const filled = (await waitMsg(a, (m) => m.t === "state" && m.state.seats.every((s) => s.occupied))) as Extract<

@@ -35,6 +35,7 @@ import {
   type TileFace,
   type TileKind,
 } from "../shared/tiles.js";
+import { GATHER_SECONDS } from "../shared/gather.js";
 import { planDeal, type WallSlot } from "../shared/wall.js";
 import {
   anGangKinds,
@@ -123,6 +124,8 @@ export class MahjongGame {
   result: RoundResultPublic | null = null;
   visibleFaces: Record<number, TileKind> = {};
   stakes: Stakes = { ...DEFAULT_STAKES };
+  seatsDrawn = false;
+  seatDrawText: string | null = null;
   time = 0;
   sfxQueue: Array<"clack" | "stack" | "dice" | "discard" | "claim"> = [];
   lastClack = 0;
@@ -139,6 +142,18 @@ export class MahjongGame {
 
   playerById(id: string): Player | null {
     return this.players.find((p) => p?.id === id) ?? null;
+  }
+
+  firstFreeSlot(): number {
+    return this.players.findIndex((p) => !p);
+  }
+
+  sitOpen(player: Omit<Player, "seat"> & { seat?: number }): string | null {
+    const existing = this.playerById(player.id);
+    if (existing) return this.sit({ ...existing, nickname: player.nickname, connected: player.connected });
+    const slot = this.firstFreeSlot();
+    if (slot < 0) return "房間已滿";
+    return this.sit({ ...player, seat: slot });
   }
 
   sit(player: Player): string | null {
@@ -177,7 +192,7 @@ export class MahjongGame {
       if (!this.players[s]) {
         this.players[s] = {
           id: `bot-${this.room}-${s}`,
-          nickname: `電腦・${["東", "南", "西", "北"][s]}`,
+          nickname: `電腦・${["甲", "乙", "丙", "丁"][s]}`,
           seat: s,
           bot: true,
           connected: true,
@@ -197,11 +212,36 @@ export class MahjongGame {
     }
   }
 
+  drawWindSeats(): void {
+    const seated = this.players.filter((p): p is Player => Boolean(p));
+    if (seated.length !== 4) throw new Error("需要四位玩家才能抽座位");
+    for (let i = seated.length - 1; i > 0; i--) {
+      const buf = new Uint32Array(1);
+      crypto.getRandomValues(buf);
+      const j = buf[0]! % (i + 1);
+      const tmp = seated[i]!;
+      seated[i] = seated[j]!;
+      seated[j] = tmp;
+    }
+    this.players = [null, null, null, null];
+    seated.forEach((player, seat) => {
+      player.seat = seat;
+      this.players[seat] = player;
+    });
+    this.dealer = 0;
+    this.seatsDrawn = true;
+    const labels = ["東", "南", "西", "北"] as const;
+    this.seatDrawText = labels
+      .map((wind, seat) => `${wind}${seat === 0 ? "（莊）" : ""} ${this.players[seat]?.nickname ?? ""}`)
+      .join(" · ");
+  }
+
   async beginRound(): Promise<void> {
     if (this.occupiedCount() !== 4) {
       this.message = "需要四位玩家才能開局";
       return;
     }
+    if (this.phase === "lobby" || !this.seatsDrawn) this.drawWindSeats();
     this.phys = createPhysics();
     this.faces = bindIdentities();
     this.salt = randomSalt();
@@ -290,8 +330,8 @@ export class MahjongGame {
       if (this.shuffleEndsAt && Date.now() >= this.shuffleEndsAt) this.doGather();
     } else if (this.phase === "gather") {
       this.gatherT += dt;
-      lerpTilesToSlots(this.phys, this.slots, this.gatherT / 2.2);
-      if (this.gatherT >= 2.2) {
+      lerpTilesToSlots(this.phys, this.slots, this.gatherT / GATHER_SECONDS);
+      if (this.gatherT >= GATHER_SECONDS) {
         this.phase = "dice";
         this.message = `請莊家 ${this.players[this.dealer]?.nickname ?? ""} 擲骰`;
         if (this.players[this.dealer]?.bot) {
@@ -933,6 +973,8 @@ export class MahjongGame {
       visibleFaces: visible,
       shuffleFaces,
       stakes: { ...this.stakes },
+      seatsDrawn: this.seatsDrawn,
+      seatDrawText: this.seatDrawText,
     };
   }
 

@@ -7,6 +7,7 @@ import {
   setPusherTarget,
   stepPhysics,
   stepPushers,
+  tickFlipBack,
   tilesOnTable,
 } from "../src/server/physics.js";
 
@@ -26,12 +27,14 @@ describe("vigorous shuffle physics", () => {
       stepPushers(phys, now);
       stepPhysics(phys);
       containTiles(phys);
+      tickFlipBack(phys, now);
     }
-    for (let i = 90; i < 120; i++) {
+    for (let i = 90; i < 150; i++) {
       const now = i / 60;
       stepPushers(phys, now);
       stepPhysics(phys);
       containTiles(phys);
+      tickFlipBack(phys, now);
     }
     expect(Math.abs(phys.pushers[0]!.position.x)).toBeLessThan(TABLE_HALF);
     expect(Math.abs(phys.pushers[0]!.position.z)).toBeLessThan(TABLE_HALF);
@@ -39,6 +42,13 @@ describe("vigorous shuffle physics", () => {
     expect(moved.length).toBeGreaterThan(8);
     expect(tilesOnTable(phys)).toBe(true);
     expect(phys.tiles.every((t) => Math.abs(t.position.x) <= TABLE_HALF + 0.06)).toBe(true);
+    const faceDown = phys.tiles.filter((t) =>
+      isFaceDown({ x: t.quaternion.x, y: t.quaternion.y, z: t.quaternion.z, w: t.quaternion.w }),
+    );
+    expect(faceDown.length).toBeGreaterThan(110);
+    const edgeBand = TABLE_HALF - 0.08;
+    const pinned = phys.tiles.filter((t) => Math.abs(t.position.x) > edgeBand || Math.abs(t.position.z) > edgeBand);
+    expect(pinned.length).toBeLessThan(48);
   });
 
   it("contains tiles even after a violent launch impulse", () => {

@@ -65,6 +65,7 @@ export class TableScene {
     this.resize();
     canvas.style.touchAction = "none";
     window.addEventListener("resize", () => this.resize());
+    window.addEventListener("orientationchange", () => this.resize());
     canvas.addEventListener("pointerdown", (e) => this.pointerDown(e), { passive: false });
     window.addEventListener("pointermove", (e) => this.pointerMove(e), { passive: false });
     window.addEventListener("pointerup", (e) => this.pointerUp(e));
@@ -77,7 +78,8 @@ export class TableScene {
     const h = this.canvas.clientHeight || window.innerHeight;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
-    this.camera.fov = w / h < 0.75 ? 64 : 50;
+    const landscapeMobile = h <= 500 && w > h;
+    this.camera.fov = w / h < 0.75 ? 64 : landscapeMobile ? 56 : 50;
     this.camera.updateProjectionMatrix();
     if (this.hand.length) this.rebuildRack();
   }
@@ -213,7 +215,7 @@ export class TableScene {
       if (!mesh) return;
       mesh.visible = phase === "shuffle";
       if (this.dragging && i === this.seat && this.localPusher) {
-        mesh.position.set(this.localPusher.x, PUSHER_RADIUS * 0.72, this.localPusher.z);
+        mesh.position.set(this.localPusher.x, 0.016, this.localPusher.z);
       } else {
         mesh.position.set(p.x, p.y, p.z);
       }
@@ -296,7 +298,7 @@ export class TableScene {
       const mesh = this.pushers[this.seat];
       if (mesh) {
         mesh.visible = this.mode === "shuffle";
-        mesh.position.set(this.localPusher.x, PUSHER_RADIUS * 0.72, this.localPusher.z);
+        mesh.position.set(this.localPusher.x, 0.016, this.localPusher.z);
       }
     }
     for (const mesh of this.rackTiles) {
@@ -311,6 +313,7 @@ export class TableScene {
     const r = this.canvas.getBoundingClientRect();
     this.pointer.x = ((e.clientX - r.left) / r.width) * 2 - 1;
     this.pointer.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+    this.camera.updateMatrixWorld();
   }
 
   private hitTile(): number | null {
@@ -343,7 +346,7 @@ export class TableScene {
     const mesh = this.pushers[this.seat];
     if (mesh) {
       mesh.visible = true;
-      mesh.position.set(p.x, PUSHER_RADIUS * 0.72, p.z);
+      mesh.position.set(p.x, 0.016, p.z);
     }
     this.onPusher?.(p.x, p.z);
   }
