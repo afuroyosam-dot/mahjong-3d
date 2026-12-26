@@ -284,12 +284,12 @@ function makeSim(R) {
   const wall = (x, y, z, hx, hy, hz) => world.createCollider(R.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setFriction(.32).setRestitution(.12));
   wall(0, -5, 0, 60, 5, 60); wall(0, 45, 0, 60, 5, 60);
   for (const s of [-1, 1]) { wall(s*(HALF+5), 20, 0, 5, 25, 60); wall(0, 20, s*(HALF+5), 60, 25, 5); }
-  const B = [], C = new Map();
+  const B = [], Col = [], C = new Map();
   for (let i = 0; i < N; i++) {
     const b = world.createRigidBody(R.RigidBodyDesc.dynamic().setLinearDamping(.9).setAngularDamping(1.1));
     const c = world.createCollider(R.ColliderDesc.cuboid(TW/2, TH/2, TL/2).setMass(1).setFriction(.22).setRestitution(.18)
       .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS), b);
-    B.push(b); C.set(c.handle, i);
+    B.push(b); Col.push(c); C.set(c.handle, i);
   }
   const D = [0, 1, 2].map(k => { const b = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(k*2, -20, 0).setLinearDamping(.25).setAngularDamping(.35));
     world.createCollider(R.ColliderDesc.roundCuboid(.68, .68, .68, .12).setMass(.35).setFriction(.3).setRestitution(.52), b); return b; }), tw = new Map();
@@ -299,12 +299,20 @@ function makeSim(R) {
   const S = { hits: 0, flips: 0, loud: 0, secs: 0 };
 
   const kin = (on, ids) => B.forEach((b, i) => (!ids || ids.includes(i)) && b.setBodyType(on ? R.RigidBodyType.KinematicPositionBased : R.RigidBodyType.Dynamic, true));
+  const setColliders = on => Col.forEach(c => c.setEnabled(!!on));
+  const freezeIdle = ids => { // 洗風牌：其餘 140 張完全固定，不參與碰撞
+    const keep = new Set(ids);
+    for (let i = 0; i < N; i++) {
+      if (keep.has(i)) { B[i].setBodyType(R.RigidBodyType.Dynamic, true); Col[i].setEnabled(true); }
+      else { B[i].setBodyType(R.RigidBodyType.Fixed, true); B[i].setLinvel({ x: 0, y: 0, z: 0 }, true); B[i].setAngvel({ x: 0, y: 0, z: 0 }, true); Col[i].setEnabled(false); }
+    }
+  };
   const place = (i, p, q) => { B[i].setTranslation({ x: p[0], y: p[1], z: p[2] }, true); B[i].setRotation({ x: q[0], y: q[1], z: q[2], w: q[3] }, true); };
   const read = P => { for (let i = 0; i < N; i++) { const t = B[i].translation(), r = B[i].rotation(); P.set([t.x, t.y, t.z, r.x, r.y, r.z, r.w], i*7); } return P; };
   const cur = () => read(new Float32Array(N*7));
-  const load = P => { hands.clear(); tw.clear(); anim = null; live = false; kin(true); for (let i = 0; i < N; i++) place(i, P.subarray(i*7, i*7+3), P.subarray(i*7+3, i*7+7)); };
+  const load = P => { hands.clear(); tw.clear(); anim = null; live = false; part = bowl = false; setColliders(true); kin(true); for (let i = 0; i < N; i++) place(i, P.subarray(i*7, i*7+3), P.subarray(i*7+3, i*7+7)); };
   const play = make => {
-    const P = cur(); live = false; kin(true); hands.clear(); tw.clear();
+    const P = cur(); live = false; part = bowl = false; setColliders(true); kin(true); hands.clear(); tw.clear();
     const plan = make(P); let end = 0;
     plan.forEach(st => st.forEach(s => end = Math.max(end, s.t + s.d)));
     anim = { t: 0, end, tiles: plan.map((st, i) => ({ p: [...P.subarray(i*7, i*7+3)], q: [...P.subarray(i*7+3, i*7+7)], st })) };
@@ -340,7 +348,7 @@ function makeSim(R) {
     seatWinds: pk => play(() => { const st = Array.from({ length: N }, () => []);
       pk.forEach(w => { if (w >= 0) st[WINDS[w]].push({ t: 0, d: 1, p: spot(w, 0, 15), q: qy(w*Math.PI/2), h: 3 }); }); return st; }),
     /* ---- 打牌：大部分的牌固定不動，只有打出去的牌和骰子交給物理 ---- */
-    table(loose = []) { anim = null; kin(true); if (loose.length) kin(false, loose); live = part = true; bowl = false; hands.clear(); tw.clear(); },
+    table(loose = []) { anim = null; setColliders(true); kin(true); if (loose.length) kin(false, loose); live = part = true; bowl = false; hands.clear(); tw.clear(); },
     go(i, p, q, o = {}) { B[i].setBodyType(R.RigidBodyType.KinematicPositionBased, true); const st = o.half ? [{ t: 0, d: o.d, p: o.half.slice(0, 3), q: o.half[3], h: 0 }, { t: o.d, d: o.d, p, q, h: 0 }] : [{ t: o.t || 0, d: o.d || .35, p, q, h: o.h ?? 2.5 }]; (o.then2 || []).forEach(s => st.push(s)); tw.set(i, { t: 0, p: null, st, then: o.then }); },
     busy: () => tw.size,
     toss(i, x, z, yaw, vx, vz) { place(i, [x, TH/2+.15, z], qy(yaw)); B[i].setBodyType(R.RigidBodyType.Dynamic, true); B[i].setLinvel({ x: vx, y: 0, z: vz }, true); B[i].setAngvel({ x: 0, y: (vx*Math.cos(yaw) - vz*Math.sin(yaw))*.03, z: 0 }, true); faces[i] = 1; },
@@ -361,7 +369,8 @@ function makeSim(R) {
       return st;
     })),
     release(ids) { // 交給物理（抓位時只放開風牌）
-      anim = null; kin(false, ids); part = bowl = !!ids; live = true; S.hits = S.flips = S.loud = S.secs = 0;
+      anim = null; part = bowl = !!ids; live = true; S.hits = S.flips = S.loud = S.secs = 0;
+      if (ids) freezeIdle(ids); else { setColliders(true); kin(false); }
       const P = cur(); for (let i = 0; i < N; i++) faces[i] = upY(P, i) > 0 ? 1 : -1;
     },
     resume(st) { api.release(); [S.secs, S.hits, S.flips] = st; },
@@ -435,6 +444,8 @@ function makeSim(R) {
           api.go(b, [t.x, y, t.z], turn(g), { d: .15, half: [t.x + vx*.02, Math.max(t.y, y) + up, t.z + vz*.02, turn(g/2)], then: () => { B[b].setBodyType(R.RigidBodyType.Dynamic, true); B[b].setLinvel({ x: 0, y: -10, z: 0 }, true); } }); } }
       // 手掌：壓在掌下的牌被摩擦力帶著走；推得快時掌緣會把牌掀起來
       for (let i = 0; i < N; i++) {
+        if (part && !WINDS.includes(i)) continue; // 洗風牌時手只能推動四張風牌
+        if (!Col[i].isEnabled() || B[i].isFixed()) continue;
         const dx = T[i].x-o.x, dz = T[i].z-o.z, d2 = (dx*dx + dz*dz)/(RP*RP);
         if (d2 > 1 || T[i].y > 7 || sp < 1.5) continue;
         const w = 1 - d2, v = B[i].linvel(), k = Math.min(1, 30*h*(.35 + w));
@@ -785,6 +796,7 @@ let R, THREE, sim, lobby = null, table = null; // table：目前這桌
 let target = freshLayout();            // 伺服器送來或練習用的牌位
 const shown = target.slice();          // 畫面上的牌位（平滑後）
 let posePrev = null, poseNext = null, poseAt = 0, poseSpan = 56;
+const poseById = new Map();
 let tool = 0, sound = true, topView = false, nb = null, mix = 0;
 const N0 = window.MJ_SELF_HOSTED ? Math.floor(Date.now()/100) : 0;
 const mine = { hands: [0, 0], fl: [N0, 0], sl: [N0, 0, 0], pt: [N0, 0], ab: [N0, -1], act: [N0] };
@@ -864,7 +876,7 @@ function applyState(st) {
 }
 function inflateView(v, rule) {
   if (!v) return null;
-  const E = { ...v, rule, w: Array(v.wlen || 0).fill(0), h: v.h, f: v.f, m: v.m, d: v.d };
+  const E = { ...v, rule, w: Array(v.wlen || 0).fill(0), h: v.h, f: v.f, m: v.m, d: v.d, ms: Array.isArray(v.ms) ? v.ms : [0, 0, 0, 0] };
   if (v.head >= 0) E.w[0] = v.head;
   E.dr = v.dr; E.l = v.l; E.lf = v.lf;
   return E;
@@ -879,19 +891,35 @@ function applyTiles(tiles, ph) {
   }
   gatherAnim = null;
   const live = new Set(tiles.map(t => t.id));
-  for (const [id, inst] of [...instOf]) if (!live.has(id)) { instOf.delete(id); idAt[inst] = 0; kindAt[inst] = -1; }
+  let remapped = 0;
+  for (const [id, inst] of [...instOf]) if (!live.has(id)) { instOf.delete(id); idAt[inst] = 0; kindAt[inst] = -1; remapped++; }
   const taken = new Set(instOf.values()), free = [];
   for (let i = 0; i < N; i++) if (!taken.has(i)) free.push(i);
+  const fresh = tiles.filter(tile => !instOf.has(tile.id) && tile.p);
+  const pairs = [];
+  for (const tile of fresh) for (const inst of free) pairs.push([(shown[inst*7]-tile.p[0])**2 + (shown[inst*7+2]-tile.p[2])**2, tile.id, inst]);
+  pairs.sort((a, b) => a[0] - b[0]);
+  const claimed = new Set();
+  for (const [, id, inst] of pairs) {
+    if (instOf.has(id) || claimed.has(inst)) continue;
+    instOf.set(id, inst); claimed.add(inst);
+  }
+  for (let i = free.length - 1; i >= 0; i--) if (claimed.has(free[i])) free.splice(i, 1);
   for (const tile of tiles) {
     let inst = instOf.get(tile.id);
     if (inst === undefined) { inst = free.pop(); if (inst === undefined) continue; instOf.set(tile.id, inst); }
     idAt[inst] = tile.id; kindAt[inst] = tile.k ?? -1;
-    if (tile.p) target.set(tile.p, inst * 7);
+    if (tile.p) { target.set(tile.p, inst * 7); poseById.set(tile.id, tile.p); }
+    else if (poseById.has(tile.id)) target.set(poseById.get(tile.id), inst * 7);
+    else target[inst * 7 + 1] = -20; // 尚無位置的新代號先藏起來，避免沿用別張牌的舊姿勢而跳動
   }
+  for (const id of [...poseById.keys()]) if (!live.has(id)) poseById.delete(id);
   if (!tilesReady) { shown.set(target); tilesReady = true; }
   const nowPose = performance.now();
   if (poseAt) poseSpan = Math.max(40, Math.min(120, nowPose - poseAt));
-  posePrev = shown.slice(); poseNext = target.slice(); poseAt = nowPose;
+  if (remapped > 8) { shown.set(target); posePrev = target.slice(); poseNext = target.slice(); }
+  else { posePrev = shown.slice(); poseNext = target.slice(); }
+  poseAt = nowPose;
   if (ph === PH.wash && !nb) nb = neighbours(target);
 }
 function startGatherAnim() {
@@ -1228,7 +1256,7 @@ function hudPlay(who) {
   const bl = cam && on && fk && now - fxT < 1500 && (G.ph === PH.deal || G.ph === PH.play); $('hua').hidden = !bl; if (bl) { const a = fx[1]*Math.PI/2, v = new THREE.Vector3(Math.sin(a)*13, 2, Math.cos(a)*13).project(cam); $('hua').style.transform = `translate(-50%,-50%) translate(${num((v.x+1)/2*W, 130, W-130)}px,${num((1-v.y)/2*H, 70, H-70)}px)`; }
   if (G.m) set($('info'), `${WIND[(E?.wind ?? G.m.q) % 4]}風圈 ${G.m.dl >= 0 ? WIND[E ? E.dl : G.m.dl] + '家莊' : ''}${(E ? E.lian : G.m.n) ? ' 連' + (E ? E.lian : G.m.n) : ''}${E && G.ph === PH.play ? `\n還能摸 ${Math.max(0, (E.wlen ?? E.w.length) - limit(E))} 張` : ''}${table.hash ? `\n牌牆指紋 ${table.hash.slice(0, 12)}` : ''}`);
   if (G.ph === PH.dice) set($('dtip'), G.dv ? `${G.dv.join('、')}，共 ${G.dv[0]+G.dv[1]+G.dv[2]} 點` : `${DP[G.dp] || ''}\n${seated && G.ds === me ? '往桌心甩出骰子' : '等 ' + who(G.seats[G.ds]) + ' 擲骰'}`);
-  const o = seated && G.ph === PH.play && E && !E.r ? options(E, me) : null, key = o ? E.q + JSON.stringify(o) : '';
+  let o = null; try { o = seated && G.ph === PH.play && E && !E.r ? options(E, me) : null; } catch { o = null; } const key = o ? E.q + JSON.stringify(o) : '';
   if (key !== actKey) { actKey = key; t.optT = now; const b = []; const add = (h, ...c) => b.push([h, c]);
     if (o) { if (o.draw) add('摸牌', 'draw'); if (o.hu) add(E.s === 'act' ? '自摸' : '胡', 'hu'); if (o.kan) add('槓', 'kan'); for (const k of o.kong || []) add('槓' + ico(k), 'kong', k); if (o.pon) add('碰', 'pon'); (o.chi || []).forEach((c, i) => add('吃' + ico(c[0]) + ico(c[1]), 'chi', i)); if (E.s === 'claim' || E.s === 'rob') add('過', 'pass'); }
     const card = document.createElement('div'); if (o && (E.s === 'claim' || E.s === 'rob')) { card.id = 'big'; card.innerHTML = ico(kOf(E.l)); const c = document.createElement('span'); c.textContent = who(G.seats[E.lf]) + (E.s === 'rob' ? ' 加槓' : ' 打出'); card.append(c); }
@@ -1295,8 +1323,9 @@ function atlas() {
 let glow, diceM = [], ren, scene, cam, body, face, tex, handM = [], camT = 0, ray, W = 1, H = 1;
 const camPos = {};
 function stage() {
-  const T = THREE; ren = new T.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
-  ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap; ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = 1.12;
+  const T = THREE; const mobile = matchMedia('(pointer:coarse)').matches || Math.min(innerWidth, innerHeight) <= 540;
+  ren = new T.WebGLRenderer({ canvas: $('view'), antialias: !mobile, powerPreference: 'high-performance' });
+  ren.shadowMap.enabled = !mobile; ren.shadowMap.type = T.PCFSoftShadowMap; ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = 1.12;
   scene = new T.Scene(); scene.background = new T.Color('#240b13'); scene.fog = new T.Fog('#240b13', 170, 380);
   cam = new T.PerspectiveCamera(32, 1, 5, 600); ray = new T.Raycaster();
   scene.add(new T.HemisphereLight('#ffeede', '#5a2430', 1.5));
@@ -1382,7 +1411,7 @@ const local = e => {
   const x = e.clientX - viewOx, y = e.clientY - viewOy;
   return rot ? [y, H - x] : [x, y];
 };
-function fit() { layout(); if (!ren) return; ren.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); ren.setSize(W, H, false); cam.aspect = W/H; camT = 0; }
+function fit() { layout(); if (!ren) return; const mobile = matchMedia('(pointer:coarse)').matches || Math.min(W, H) <= 540; ren.setPixelRatio(Math.min(devicePixelRatio || 1, mobile ? 1.5 : 2)); ren.setSize(W, H, false); cam.aspect = W/H; camT = 0; }
 const mySeat = () => { const i = table ? table.G.seats.indexOf(table.me) : -1; return i < 0 ? 0 : i; };
 async function verifyProof(p) { try { const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(p.order) + '|' + p.salt)); const hex = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join(''); return hex === p.hash; } catch { return false; } }
 /* 洗牌時兩側按鈕佔掉的範圍 [離中線多遠, 按鈕底部]；鏡頭要退到桌子完全避開它們 */

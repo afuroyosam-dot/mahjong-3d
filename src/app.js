@@ -15,6 +15,7 @@ let R, THREE, sim, lobby = null, table = null; // table：目前這桌
 let target = freshLayout();            // 伺服器送來或練習用的牌位
 const shown = target.slice();          // 畫面上的牌位（平滑後）
 let posePrev = null, poseNext = null, poseAt = 0, poseSpan = 56;
+const poseById = new Map();
 let tool = 0, sound = true, topView = false, nb = null, mix = 0;
 const N0 = window.MJ_SELF_HOSTED ? Math.floor(Date.now()/100) : 0;
 const mine = { hands: [0, 0], fl: [N0, 0], sl: [N0, 0, 0], pt: [N0, 0], ab: [N0, -1], act: [N0] };
@@ -94,7 +95,7 @@ function applyState(st) {
 }
 function inflateView(v, rule) {
   if (!v) return null;
-  const E = { ...v, rule, w: Array(v.wlen || 0).fill(0), h: v.h, f: v.f, m: v.m, d: v.d };
+  const E = { ...v, rule, w: Array(v.wlen || 0).fill(0), h: v.h, f: v.f, m: v.m, d: v.d, ms: Array.isArray(v.ms) ? v.ms : [0, 0, 0, 0] };
   if (v.head >= 0) E.w[0] = v.head;
   E.dr = v.dr; E.l = v.l; E.lf = v.lf;
   return E;
@@ -109,19 +110,35 @@ function applyTiles(tiles, ph) {
   }
   gatherAnim = null;
   const live = new Set(tiles.map(t => t.id));
-  for (const [id, inst] of [...instOf]) if (!live.has(id)) { instOf.delete(id); idAt[inst] = 0; kindAt[inst] = -1; }
+  let remapped = 0;
+  for (const [id, inst] of [...instOf]) if (!live.has(id)) { instOf.delete(id); idAt[inst] = 0; kindAt[inst] = -1; remapped++; }
   const taken = new Set(instOf.values()), free = [];
   for (let i = 0; i < N; i++) if (!taken.has(i)) free.push(i);
+  const fresh = tiles.filter(tile => !instOf.has(tile.id) && tile.p);
+  const pairs = [];
+  for (const tile of fresh) for (const inst of free) pairs.push([(shown[inst*7]-tile.p[0])**2 + (shown[inst*7+2]-tile.p[2])**2, tile.id, inst]);
+  pairs.sort((a, b) => a[0] - b[0]);
+  const claimed = new Set();
+  for (const [, id, inst] of pairs) {
+    if (instOf.has(id) || claimed.has(inst)) continue;
+    instOf.set(id, inst); claimed.add(inst);
+  }
+  for (let i = free.length - 1; i >= 0; i--) if (claimed.has(free[i])) free.splice(i, 1);
   for (const tile of tiles) {
     let inst = instOf.get(tile.id);
     if (inst === undefined) { inst = free.pop(); if (inst === undefined) continue; instOf.set(tile.id, inst); }
     idAt[inst] = tile.id; kindAt[inst] = tile.k ?? -1;
-    if (tile.p) target.set(tile.p, inst * 7);
+    if (tile.p) { target.set(tile.p, inst * 7); poseById.set(tile.id, tile.p); }
+    else if (poseById.has(tile.id)) target.set(poseById.get(tile.id), inst * 7);
+    else target[inst * 7 + 1] = -20; // 尚無位置的新代號先藏起來，避免沿用別張牌的舊姿勢而跳動
   }
+  for (const id of [...poseById.keys()]) if (!live.has(id)) poseById.delete(id);
   if (!tilesReady) { shown.set(target); tilesReady = true; }
   const nowPose = performance.now();
   if (poseAt) poseSpan = Math.max(40, Math.min(120, nowPose - poseAt));
-  posePrev = shown.slice(); poseNext = target.slice(); poseAt = nowPose;
+  if (remapped > 8) { shown.set(target); posePrev = target.slice(); poseNext = target.slice(); }
+  else { posePrev = shown.slice(); poseNext = target.slice(); }
+  poseAt = nowPose;
   if (ph === PH.wash && !nb) nb = neighbours(target);
 }
 function startGatherAnim() {
@@ -458,7 +475,7 @@ function hudPlay(who) {
   const bl = cam && on && fk && now - fxT < 1500 && (G.ph === PH.deal || G.ph === PH.play); $('hua').hidden = !bl; if (bl) { const a = fx[1]*Math.PI/2, v = new THREE.Vector3(Math.sin(a)*13, 2, Math.cos(a)*13).project(cam); $('hua').style.transform = `translate(-50%,-50%) translate(${num((v.x+1)/2*W, 130, W-130)}px,${num((1-v.y)/2*H, 70, H-70)}px)`; }
   if (G.m) set($('info'), `${WIND[(E?.wind ?? G.m.q) % 4]}風圈 ${G.m.dl >= 0 ? WIND[E ? E.dl : G.m.dl] + '家莊' : ''}${(E ? E.lian : G.m.n) ? ' 連' + (E ? E.lian : G.m.n) : ''}${E && G.ph === PH.play ? `\n還能摸 ${Math.max(0, (E.wlen ?? E.w.length) - limit(E))} 張` : ''}${table.hash ? `\n牌牆指紋 ${table.hash.slice(0, 12)}` : ''}`);
   if (G.ph === PH.dice) set($('dtip'), G.dv ? `${G.dv.join('、')}，共 ${G.dv[0]+G.dv[1]+G.dv[2]} 點` : `${DP[G.dp] || ''}\n${seated && G.ds === me ? '往桌心甩出骰子' : '等 ' + who(G.seats[G.ds]) + ' 擲骰'}`);
-  const o = seated && G.ph === PH.play && E && !E.r ? options(E, me) : null, key = o ? E.q + JSON.stringify(o) : '';
+  let o = null; try { o = seated && G.ph === PH.play && E && !E.r ? options(E, me) : null; } catch { o = null; } const key = o ? E.q + JSON.stringify(o) : '';
   if (key !== actKey) { actKey = key; t.optT = now; const b = []; const add = (h, ...c) => b.push([h, c]);
     if (o) { if (o.draw) add('摸牌', 'draw'); if (o.hu) add(E.s === 'act' ? '自摸' : '胡', 'hu'); if (o.kan) add('槓', 'kan'); for (const k of o.kong || []) add('槓' + ico(k), 'kong', k); if (o.pon) add('碰', 'pon'); (o.chi || []).forEach((c, i) => add('吃' + ico(c[0]) + ico(c[1]), 'chi', i)); if (E.s === 'claim' || E.s === 'rob') add('過', 'pass'); }
     const card = document.createElement('div'); if (o && (E.s === 'claim' || E.s === 'rob')) { card.id = 'big'; card.innerHTML = ico(kOf(E.l)); const c = document.createElement('span'); c.textContent = who(G.seats[E.lf]) + (E.s === 'rob' ? ' 加槓' : ' 打出'); card.append(c); }
@@ -525,8 +542,9 @@ function atlas() {
 let glow, diceM = [], ren, scene, cam, body, face, tex, handM = [], camT = 0, ray, W = 1, H = 1;
 const camPos = {};
 function stage() {
-  const T = THREE; ren = new T.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
-  ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap; ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = 1.12;
+  const T = THREE; const mobile = matchMedia('(pointer:coarse)').matches || Math.min(innerWidth, innerHeight) <= 540;
+  ren = new T.WebGLRenderer({ canvas: $('view'), antialias: !mobile, powerPreference: 'high-performance' });
+  ren.shadowMap.enabled = !mobile; ren.shadowMap.type = T.PCFSoftShadowMap; ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = 1.12;
   scene = new T.Scene(); scene.background = new T.Color('#240b13'); scene.fog = new T.Fog('#240b13', 170, 380);
   cam = new T.PerspectiveCamera(32, 1, 5, 600); ray = new T.Raycaster();
   scene.add(new T.HemisphereLight('#ffeede', '#5a2430', 1.5));
@@ -612,7 +630,7 @@ const local = e => {
   const x = e.clientX - viewOx, y = e.clientY - viewOy;
   return rot ? [y, H - x] : [x, y];
 };
-function fit() { layout(); if (!ren) return; ren.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); ren.setSize(W, H, false); cam.aspect = W/H; camT = 0; }
+function fit() { layout(); if (!ren) return; const mobile = matchMedia('(pointer:coarse)').matches || Math.min(W, H) <= 540; ren.setPixelRatio(Math.min(devicePixelRatio || 1, mobile ? 1.5 : 2)); ren.setSize(W, H, false); cam.aspect = W/H; camT = 0; }
 const mySeat = () => { const i = table ? table.G.seats.indexOf(table.me) : -1; return i < 0 ? 0 : i; };
 async function verifyProof(p) { try { const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(p.order) + '|' + p.salt)); const hex = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join(''); return hex === p.hash; } catch { return false; } }
 /* 洗牌時兩側按鈕佔掉的範圍 [離中線多遠, 按鈕底部]；鏡頭要退到桌子完全避開它們 */

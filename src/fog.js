@@ -142,6 +142,7 @@ export function filterGame(X, G, E, seat, fog) {
     dr: seat >= 0 && E.dr >= 0 && E.h[seat].includes(E.dr) ? syn(E.dr) : (E.dr >= 0 ? 0 : -1),
     l: E.l >= 0 ? syn(E.l) : -1,
     lf: E.lf, tt: E.tt, kc: E.kc, nd: E.nd, nz: E.nz, ak: E.ak,
+    ms: Array.isArray(E.ms) ? E.ms.slice() : [0, 0, 0, 0],
     sraw: E.s, rs: E.rs, r: null
   };
   if (E.r) {

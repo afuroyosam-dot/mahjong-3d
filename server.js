@@ -35,7 +35,7 @@ const server = http.createServer((q, s) => {
 
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_MSG, verifyClient: ({ origin }) => !ORIGIN.length || ORIGIN.includes(origin) });
 
-function send(u, obj) { if (u?.ws?.readyState === 1) try { u.ws.send(JSON.stringify(obj)); } catch {} }
+function send(u, obj) { if (u?.ws?.readyState === 1) try { if (u.ws.bufferedAmount > 512000 && obj?.t === 'st') return; u.ws.send(JSON.stringify(obj)); } catch {} }
 function lobbyState() { return { t: 'lb', tables: [...tables.values()].map(tb => tb.lobbyInfo()).slice(0, 12) }; }
 function castLobby() { const m = lobbyState(); for (const id of lobby) send(byId.get(id), m); }
 function tableOf(u) { return u?.table ? tables.get(u.table) : null; }

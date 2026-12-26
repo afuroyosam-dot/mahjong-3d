@@ -459,6 +459,7 @@ export class Table {
       if (this.bh) for (const s in this.bh) hands.push(this.bh[s]);
     }
     const hide = hot(G.ph) ? occluded(this.P, hands) : new Uint8Array(144);
+    if (G.ph === PH.stir) for (let i = 0; i < 144; i++) if (!X.WINDS.includes(i)) hide[i] = 0; // 凍住的牌不因手掌經過而換代號
     for (let i = 0; i < 144; i++) {
       if (hide[i] && !this.fog.occ[i]) this.fog.occ[i] = 1;
       else if (!hide[i] && this.fog.occ[i]) { this.fog.occ[i] = 0; this.fog.remap(i); }
