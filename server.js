@@ -1,0 +1,134 @@
+/* 第二階段：伺服器自己算物理與規則。瀏覽器只送意圖，只收該看的牌。 */
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { WebSocketServer } from 'ws';
+import { loadEngine } from './src/engine.js';
+import { Table, nick } from './src/table.js';
+
+const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
+const PORT = process.env.PORT || 3000;
+const ORIGIN = (process.env.ORIGIN || '').split(',').filter(Boolean);
+const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.wasm': 'application/wasm' };
+const MAX_MSG = 16 * 1024, ROOM = /^(lobby|table-\d{4})$/;
+const FAST = process.env.MJ_FAST === '1';
+
+const X = await loadEngine();
+const tables = new Map();
+const users = new Map();
+const byId = new Map();
+const lobby = new Set();
+const rid = n => randomBytes(n).toString('hex');
+
+const server = http.createServer((q, s) => {
+  let p; try { p = decodeURIComponent(new URL(q.url, 'http://x').pathname); } catch { s.writeHead(400).end(); return; }
+  if (p === '/healthz') { s.end('ok'); return; }
+  const f = path.join(DIR, p === '/' ? 'index.html' : p);
+  if (!f.startsWith(DIR + path.sep)) { s.writeHead(403).end(); return; }
+  fs.readFile(f, (e, b) => {
+    if (e) { s.writeHead(404).end('Not found'); return; }
+    s.writeHead(200, { 'content-type': TYPE[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' }).end(b);
+  });
+});
+
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_MSG, verifyClient: ({ origin }) => !ORIGIN.length || ORIGIN.includes(origin) });
+
+function send(u, obj) { if (u?.ws?.readyState === 1) try { u.ws.send(JSON.stringify(obj)); } catch {} }
+function lobbyState() { return { t: 'lb', tables: [...tables.values()].map(tb => tb.lobbyInfo()).slice(0, 12) }; }
+function castLobby() { const m = lobbyState(); for (const id of lobby) send(byId.get(id), m); }
+function tableOf(u) { return u?.table ? tables.get(u.table) : null; }
+
+function pushTable(tb) {
+  for (const p of tb.players.values()) {
+    if (p.gone || !p.ws) continue;
+    const u = byId.get(p.id); if (!u) continue;
+    send(u, tb.snapshot(p.id));
+  }
+  tb.dirty = false;
+}
+
+function ensureTable(code) {
+  let tb = tables.get(code);
+  if (!tb) { tb = new Table(X, code, { fast: FAST }); tables.set(code, tb); }
+  return tb;
+}
+
+wss.on('connection', ws => {
+  let u = null, bucket = 120, last = Date.now();
+  ws.alive = true; ws.on('pong', () => ws.alive = true); ws.on('error', () => {});
+  const early = setTimeout(() => u || ws.terminate(), 5000);
+  ws.on('message', raw => {
+    const now = Date.now(); bucket = Math.min(120, bucket + (now - last) * .08); last = now; if (--bucket < 0) return;
+    let m; try { m = JSON.parse(raw); } catch { return; } if (!m || typeof m !== 'object') return;
+    if (m.t === 'hello' && !u) {
+      clearTimeout(early);
+      u = typeof m.token === 'string' && users.get(m.token);
+      if (u) { clearTimeout(u.bye); if (u.ws !== ws) u.ws?.close(4000); }
+      else { u = { id: rid(6), token: rid(24), rooms: new Set(), table: null }; users.set(u.token, u); byId.set(u.id, u); }
+      u.ws = ws; u.id = u.id;
+      send(u, { t: 'hi', id: u.id, token: u.token });
+      if (u.table && tables.has(u.table)) {
+        const tb = tables.get(u.table);
+        tb.join(u, u.name);
+        send(u, tb.snapshot(u.id));
+      }
+      return;
+    }
+    if (!u || u.ws !== ws) return;
+    if (m.t === 'join' && typeof m.r === 'string' && ROOM.test(m.r)) {
+      if (m.r === 'lobby') { lobby.add(u.id); send(u, lobbyState()); return; }
+      const code = m.r;
+      if (u.table && u.table !== code) { tables.get(u.table)?.leave(u.id, true); }
+      const tb = ensureTable(code);
+      u.table = code; u.name = nick(m.n || u.name);
+      tb.join(u, u.name);
+      lobby.delete(u.id);
+      send(u, tb.snapshot(u.id));
+      castLobby();
+      return;
+    }
+    if (m.t === 'leave') {
+      if (u.table) { tables.get(u.table)?.leave(u.id, true); u.table = null; castLobby(); }
+      lobby.add(u.id); send(u, lobbyState());
+      return;
+    }
+    if (m.t === 'in' && u.table) {
+      const tb = tables.get(u.table); if (!tb) return;
+      const r = tb.intent(u.id, m);
+      if (!r.ok) send(u, { t: 'no', why: r.why || '不行' });
+      else { tb.dirty = true; send(u, tb.snapshot(u.id)); }
+    }
+  });
+  ws.on('close', () => {
+    clearTimeout(early);
+    if (!u || u.ws !== ws) return;
+    u.ws = null; lobby.delete(u.id);
+    if (u.table) tables.get(u.table)?.leave(u.id, false);
+    u.bye = setTimeout(() => {
+      const tb = u.table && tables.get(u.table);
+      if (tb) {
+        const p = tb.players.get(u.id);
+        if (p?.gone && tb.t() - (p.disc || 0) > (tb.graceT || 60000) + 120000) {
+          /* 座位仍可由 token 坐回，直到桌子關閉 */
+        }
+      }
+    }, 1000);
+  });
+});
+
+setInterval(() => {
+  const dt = FAST ? 1 / 20 : 1 / 60;
+  for (const [code, tb] of tables) {
+    tb.tick(dt);
+    if (tb.closeIfDeserted()) { tables.delete(code); castLobby(); continue; }
+    if (tb.dirty || tb.needsSim()) pushTable(tb);
+  }
+}, FAST ? 20 : 16);
+
+setInterval(() => { for (const ws of wss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.ping(); } }, 10000);
+
+server.listen(PORT, () => console.log(`手洗麻將：http://localhost:${PORT}`));
+
+export { tables, users };

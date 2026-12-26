@@ -1,34 +1,18 @@
 {
-  "name": "taiwan-physics-mahjong",
-  "version": "1.0.0",
+  "name": "hand-washed-mahjong",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "4-player online 3D physics Taiwan 16-tile Mahjong prototype",
   "scripts": {
-    "dev": "tsx watch src/server/index.ts",
-    "build": "vite build && esbuild src/server/index.ts --bundle --platform=node --format=esm --outfile=dist-server/index.js --packages=external",
-    "start": "NODE_ENV=production node dist-server/index.js",
-    "test": "vitest run",
-    "preview": "npm run build && npm start"
+    "build": "node build.js",
+    "start": "node server.js",
+    "test": "node test/rules.test.cjs && node test/physics.test.cjs && node test/server.test.js && node test/multiplayer.test.js && node test/fog.test.js"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
-    "cannon-es": "^0.20.0",
-    "esbuild": "^0.28.2",
-    "express": "^5.3.0",
-    "three": "^0.188.0",
-    "typescript": "^7.1.2",
-    "vite": "^8.4.6",
-    "vitest": "^5.1.2",
-    "ws": "^8.23.4"
-  },
-  "devDependencies": {
-    "@types/express": "^5.0.6",
-    "@types/node": "^26.6.12",
-    "@types/three": "^0.188.0",
-    "@types/ws": "^8.18.2",
-    "tsx": "^4.23.16"
+    "ws": "^8.18.0",
+    "@dimforge/rapier3d-compat": "0.14.0"
   }
 }

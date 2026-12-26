@@ -1,8 +1,2 @@
-node_modules/
-dist/
-dist-server/
-.pglite/
-.DS_Store
-*.log
-coverage/
-public/__cursor/assets/
+node_modules
+

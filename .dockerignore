@@ -1,7 +1,2 @@
 node_modules
-dist
-dist-server
 .git
-coverage
-*.log
-.DS_Store
