@@ -1,5 +1,5 @@
 import { normalizeStakes } from "../shared/stakes.js";
-import { MahjongGame, type Player } from "./game.js";
+import { MahjongGame } from "./game.js";
 
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -18,13 +18,12 @@ export class RoomHub {
     throw new Error("無法產生房號");
   }
 
-  create(playerId: string, nickname: string, seat: number, di?: number, tai?: number): MahjongGame {
+  create(playerId: string, nickname: string, _seat?: number, di?: number, tai?: number): MahjongGame {
     const code = this.makeCode();
     const game = new MahjongGame(code, playerId, normalizeStakes(di, tai));
-    const err = game.sit({
+    const err = game.sitOpen({
       id: playerId,
       nickname: sanitizeName(nickname),
-      seat,
       bot: false,
       connected: true,
       ready: false,
@@ -35,28 +34,25 @@ export class RoomHub {
     return game;
   }
 
-  join(playerId: string, room: string, nickname: string, seat: number): MahjongGame {
+  join(playerId: string, room: string, nickname: string, _seat?: number): MahjongGame {
     const game = this.rooms.get(room.toUpperCase());
     if (!game) throw new Error("找不到這個房間");
     const existing = game.playerById(playerId);
-    const player: Player = existing ?? {
-      id: playerId,
-      nickname: sanitizeName(nickname),
-      seat,
-      bot: false,
-      connected: true,
-      ready: false,
-    };
-    player.nickname = sanitizeName(nickname);
-    player.seat = seat;
-    player.connected = true;
-    if (game.players[player.seat] && game.players[player.seat]!.id !== playerId) {
-      const free = game.players.findIndex((p) => !p);
-      if (free < 0) throw new Error("房間已滿");
-      player.seat = free;
+    if (existing) {
+      existing.nickname = sanitizeName(nickname);
+      existing.connected = true;
+      const err = game.sit(existing);
+      if (err) throw new Error(err);
+    } else {
+      const err = game.sitOpen({
+        id: playerId,
+        nickname: sanitizeName(nickname),
+        bot: false,
+        connected: true,
+        ready: false,
+      });
+      if (err) throw new Error(err);
     }
-    const err = game.sit(player);
-    if (err) throw new Error(err);
     this.playerRoom.set(playerId, game.room);
     return game;
   }

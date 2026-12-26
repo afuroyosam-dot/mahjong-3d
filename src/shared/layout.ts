@@ -54,9 +54,12 @@ export function cameraForSeat(seat: number, mode: "play" | "shuffle"): {
   pos: [number, number, number];
   look: [number, number, number];
 } {
-  if (mode === "shuffle") return { pos: [0, 1.18, 0.02], look: [0, 0, 0] };
-  if (seat === 0) return { pos: [1.05, 0.66, 0], look: [0.04, 0.02, 0] };
-  if (seat === 1) return { pos: [0, 0.66, 1.05], look: [0, 0.02, 0.04] };
-  if (seat === 2) return { pos: [-1.05, 0.66, 0], look: [-0.04, 0.02, 0] };
-  return { pos: [0, 0.66, -1.05], look: [0, 0.02, -0.04] };
+  const dist = mode === "shuffle" ? 1.32 : 1.05;
+  const height = mode === "shuffle" ? 0.98 : 0.66;
+  const lookNudge = mode === "shuffle" ? 0 : 0.04;
+  const lookY = mode === "shuffle" ? 0.01 : 0.02;
+  if (seat === 0) return { pos: [dist, height, 0], look: [lookNudge, lookY, 0] };
+  if (seat === 1) return { pos: [0, height, dist], look: [0, lookY, lookNudge] };
+  if (seat === 2) return { pos: [-dist, height, 0], look: [-lookNudge, lookY, 0] };
+  return { pos: [0, height, -dist], look: [0, lookY, -lookNudge] };
 }

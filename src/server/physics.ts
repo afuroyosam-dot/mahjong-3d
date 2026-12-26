@@ -16,6 +16,7 @@ import {
 } from "../shared/constants.js";
 import { rotateVec } from "../shared/dice.js";
 import type { BodySnap } from "../shared/protocol.js";
+import { buildGatherPlan, sampleGatherPlan, type GatherPlan, type GatherStart } from "../shared/gather.js";
 import { assignWallsByPosition, type WallSlot } from "../shared/wall.js";
 
 export interface PhysicsWorld {
@@ -27,6 +28,7 @@ export interface PhysicsWorld {
   faceUpSince: number[];
   pusherTargets: Array<{ x: number; z: number } | null>;
   pusherTouchedAt: number[];
+  gatherPlan: GatherPlan | null;
 }
 
 function snapBody(id: number, b: CANNON.Body): BodySnap {
@@ -53,20 +55,24 @@ export function createPhysics(): PhysicsWorld {
   world.broadphase = new CANNON.SAPBroadphase(world);
   world.allowSleep = false;
   world.defaultContactMaterial.friction = 0.18;
-  world.defaultContactMaterial.restitution = 0.28;
+  world.defaultContactMaterial.restitution = 0.22;
 
   const feltMat = new CANNON.Material("felt");
   const tileMat = new CANNON.Material("tile");
   const railMat = new CANNON.Material("rail");
   const diceMat = new CANNON.Material("dice");
+  const pusherMat = new CANNON.Material("pusher");
   world.addContactMaterial(
-    new CANNON.ContactMaterial(feltMat, tileMat, { friction: 0.16, restitution: 0.08 }),
+    new CANNON.ContactMaterial(feltMat, tileMat, { friction: 0.2, restitution: 0.04 }),
   );
   world.addContactMaterial(
-    new CANNON.ContactMaterial(tileMat, tileMat, { friction: 0.12, restitution: 0.52 }),
+    new CANNON.ContactMaterial(tileMat, tileMat, { friction: 0.16, restitution: 0.18 }),
   );
   world.addContactMaterial(
-    new CANNON.ContactMaterial(railMat, tileMat, { friction: 0.1, restitution: 0.58 }),
+    new CANNON.ContactMaterial(railMat, tileMat, { friction: 0.04, restitution: 0.12 }),
+  );
+  world.addContactMaterial(
+    new CANNON.ContactMaterial(pusherMat, tileMat, { friction: 0.22, restitution: 0.04 }),
   );
   world.addContactMaterial(
     new CANNON.ContactMaterial(feltMat, diceMat, { friction: 0.35, restitution: 0.28 }),
@@ -123,8 +129,8 @@ export function createPhysics(): PhysicsWorld {
     const body = new CANNON.Body({
       mass: 0.016,
       material: tileMat,
-      linearDamping: 0.1,
-      angularDamping: 0.2,
+      linearDamping: 0.16,
+      angularDamping: 0.55,
       sleepSpeedLimit: 0.04,
       sleepTimeLimit: 1.2,
     });
@@ -167,10 +173,10 @@ export function createPhysics(): PhysicsWorld {
     const p = new CANNON.Body({
       mass: 0,
       type: CANNON.Body.KINEMATIC,
-      material: tileMat,
+      material: pusherMat,
     });
-    p.addShape(new CANNON.Sphere(PUSHER_RADIUS));
-    p.position.set(starts[i]![0]!, PUSHER_RADIUS * 0.72, starts[i]![1]!);
+    p.addShape(new CANNON.Cylinder(PUSHER_RADIUS, PUSHER_RADIUS, 0.026, 16));
+    p.position.set(starts[i]![0]!, 0.016, starts[i]![1]!);
     world.addBody(p);
     pushers.push(p);
   }
@@ -184,11 +190,13 @@ export function createPhysics(): PhysicsWorld {
     faceUpSince: Array(TILE_COUNT).fill(0),
     pusherTargets: [null, null, null, null],
     pusherTouchedAt: [0, 0, 0, 0],
+    gatherPlan: null,
   };
 }
 
 export function stepPhysics(phys: PhysicsWorld, dt = 1 / PHYSICS_HZ): void {
   phys.world.step(1 / PHYSICS_HZ, dt, 6);
+  dampTileTilt(phys);
 }
 
 export function snapshotPhysics(phys: PhysicsWorld): {
@@ -230,7 +238,7 @@ function seekPusher(phys: PhysicsWorld, seat: number): void {
     p.position.x = target.x;
     p.position.z = target.z;
   }
-  p.position.y = PUSHER_RADIUS * 0.72;
+  p.position.y = 0.016;
 }
 
 export function stepPushers(phys: PhysicsWorld, now: number): void {
@@ -242,9 +250,9 @@ export function stepPushers(phys: PhysicsWorld, now: number): void {
     else p.velocity.set(0, 0, 0);
     p.position.x = Math.max(-lim, Math.min(lim, p.position.x));
     p.position.z = Math.max(-lim, Math.min(lim, p.position.z));
-    p.position.y = PUSHER_RADIUS * 0.72;
+    p.position.y = 0.016;
     p.velocity.y = 0;
-    if (Math.hypot(p.velocity.x, p.velocity.z) > 0.35) agitateNearPusher(phys, seat);
+    if (Math.hypot(p.velocity.x, p.velocity.z) > 0.28) agitateNearPusher(phys, seat);
   }
 }
 
@@ -252,7 +260,12 @@ export function agitateNearPusher(phys: PhysicsWorld, seat: number): void {
   const p = phys.pushers[seat];
   if (!p) return;
   const speed = Math.hypot(p.velocity.x, p.velocity.z);
-  const radius = PUSHER_RADIUS + 0.09;
+  const radius = PUSHER_RADIUS + 0.07;
+  const vx = p.velocity.x;
+  const vz = p.velocity.z;
+  const invSpeed = speed > 1e-4 ? 1 / speed : 0;
+  const tx = vx * invSpeed;
+  const tz = vz * invSpeed;
   for (const tile of phys.tiles) {
     const dx = tile.position.x - p.position.x;
     const dz = tile.position.z - p.position.z;
@@ -261,49 +274,108 @@ export function agitateNearPusher(phys: PhysicsWorld, seat: number): void {
     tile.wakeUp();
     const nx = dx / dist;
     const nz = dz / dist;
-    const push = 0.22 + speed * 0.1;
-    tile.velocity.x += nx * push + -nz * speed * 0.1;
-    tile.velocity.z += nz * push + nx * speed * 0.1;
-    tile.velocity.y += 0.03 + speed * 0.018;
-    tile.angularVelocity.x += (Math.random() - 0.5) * (2.2 + speed * 0.45);
-    tile.angularVelocity.y += (Math.random() - 0.5) * 1.6;
-    tile.angularVelocity.z += (Math.random() - 0.5) * (2.2 + speed * 0.45);
+    const falloff = 1 - dist / radius;
+    const drag = (0.1 + speed * 0.055) * falloff;
+    const swirl = speed * 0.045 * falloff;
+    const separate = 0.018 * falloff;
+    tile.velocity.x += tx * drag + -nz * swirl + nx * separate;
+    tile.velocity.z += tz * drag + nx * swirl + nz * separate;
+    tile.velocity.y += 0.002 * falloff;
+    tile.angularVelocity.x += (Math.random() - 0.5) * 0.18 * falloff;
+    tile.angularVelocity.y += (Math.random() - 0.5) * (0.7 + speed * 0.12) * falloff;
+    tile.angularVelocity.z += (Math.random() - 0.5) * 0.18 * falloff;
   }
+}
+
+function applyEdgeCushion(t: CANNON.Body, lim: number): boolean {
+  const cushion = 0.09;
+  let touched = false;
+  const inner = lim - cushion;
+  if (t.position.x > inner) {
+    const u = Math.min(1, (t.position.x - inner) / cushion);
+    t.velocity.x -= u * u * 0.42;
+    t.velocity.x -= Math.max(0, t.position.x) * 0.04 * u;
+    touched = true;
+  } else if (t.position.x < -inner) {
+    const u = Math.min(1, (-inner - t.position.x) / cushion);
+    t.velocity.x += u * u * 0.42;
+    t.velocity.x += Math.max(0, -t.position.x) * 0.04 * u;
+    touched = true;
+  }
+  if (t.position.z > inner) {
+    const u = Math.min(1, (t.position.z - inner) / cushion);
+    t.velocity.z -= u * u * 0.42;
+    t.velocity.z -= Math.max(0, t.position.z) * 0.04 * u;
+    touched = true;
+  } else if (t.position.z < -inner) {
+    const u = Math.min(1, (-inner - t.position.z) / cushion);
+    t.velocity.z += u * u * 0.42;
+    t.velocity.z += Math.max(0, -t.position.z) * 0.04 * u;
+    touched = true;
+  }
+  return touched;
 }
 
 export function containTiles(phys: PhysicsWorld): void {
   const lim = TABLE_HALF - SHUFFLE_LIP_INSET - 0.028;
   for (const t of phys.tiles) {
     if (t.type !== CANNON.Body.DYNAMIC) continue;
-    let bounced = false;
+    let bounced = applyEdgeCushion(t, lim);
     if (t.position.x > lim) {
       t.position.x = lim;
-      t.velocity.x = -Math.abs(t.velocity.x) * 0.55;
+      t.velocity.x = -Math.abs(t.velocity.x) * 0.22 - 0.18;
       bounced = true;
     } else if (t.position.x < -lim) {
       t.position.x = -lim;
-      t.velocity.x = Math.abs(t.velocity.x) * 0.55;
+      t.velocity.x = Math.abs(t.velocity.x) * 0.22 + 0.18;
       bounced = true;
     }
     if (t.position.z > lim) {
       t.position.z = lim;
-      t.velocity.z = -Math.abs(t.velocity.z) * 0.55;
+      t.velocity.z = -Math.abs(t.velocity.z) * 0.22 - 0.18;
       bounced = true;
     } else if (t.position.z < -lim) {
       t.position.z = -lim;
-      t.velocity.z = Math.abs(t.velocity.z) * 0.55;
+      t.velocity.z = Math.abs(t.velocity.z) * 0.22 + 0.18;
       bounced = true;
     }
     if (t.position.y > CEILING_Y - 0.02) {
       t.position.y = CEILING_Y - 0.02;
-      t.velocity.y = -Math.abs(t.velocity.y) * 0.35;
+      t.velocity.y = -Math.abs(t.velocity.y) * 0.2;
       bounced = true;
     }
     if (t.position.y < TILE_D / 2 - 0.01) {
       t.position.y = TILE_D / 2;
       if (t.velocity.y < 0) t.velocity.y = 0;
     }
+    if (t.velocity.y > 0.35) t.velocity.y = 0.35;
     if (bounced) t.wakeUp();
+  }
+}
+
+function settleTowardFaceDown(tile: CANNON.Body, amount: number): void {
+  const localX = rotateVec(tileQuat(tile), { x: 1, y: 0, z: 0 });
+  const yaw = Math.atan2(localX.x, localX.z);
+  const target = faceDownQuat(yaw);
+  tile.quaternion.slerp(target, amount, tile.quaternion);
+  tile.angularVelocity.x *= 0.45;
+  tile.angularVelocity.z *= 0.45;
+}
+
+function dampTileTilt(phys: PhysicsWorld): void {
+  for (const tile of phys.tiles) {
+    if (tile.type !== CANNON.Body.DYNAMIC) continue;
+    tile.angularVelocity.x *= 0.7;
+    tile.angularVelocity.z *= 0.7;
+    const q = tileQuat(tile);
+    const up = rotateVec(q, { x: 0, y: 1, z: 0 }).y;
+    if (up > -0.92) {
+      const tilt = Math.min(1, (up + 1) / 1.1);
+      const onSide = Math.abs(up) < 0.55;
+      applyFaceDownTorque(tile, onSide ? 0.28 : 0.05 + tilt * 0.08);
+      const slow = tile.velocity.length() + tile.angularVelocity.length() < 1.4;
+      if (slow && up > -0.72) settleTowardFaceDown(tile, onSide ? 0.16 : 0.08);
+    }
   }
 }
 
@@ -333,14 +405,17 @@ export function tickFlipBack(phys: PhysicsWorld, now: number): void {
     const up = rotateVec(q, { x: 0, y: 1, z: 0 }).y;
     if (up > 0.38) {
       if (!phys.faceUpSince[i]) phys.faceUpSince[i] = now;
-      const wait = 0.8 + (i % 6) * 0.08;
+      const wait = 0.42 + (i % 6) * 0.05;
       if (now - phys.faceUpSince[i]! >= wait) {
-        applyFaceDownTorque(tile, 14);
-        tile.velocity.y += 0.1;
+        applyFaceDownTorque(tile, 0.28);
+        if (tile.velocity.length() < 0.2) tile.velocity.y += 0.012;
       }
-    } else if (Math.abs(up) < 0.38) {
+    } else if (Math.abs(up) < 0.55) {
       if (!phys.faceUpSince[i]) phys.faceUpSince[i] = now;
-      if (now - phys.faceUpSince[i]! >= 0.55) applyFaceDownTorque(tile, 8);
+      if (now - phys.faceUpSince[i]! >= 0.18) {
+        applyFaceDownTorque(tile, 0.36);
+        if (tile.velocity.length() < 0.2) tile.velocity.y += 0.012;
+      }
     } else {
       phys.faceUpSince[i] = 0;
     }
@@ -375,59 +450,51 @@ function faceDownQuat(rotY: number): CANNON.Quaternion {
   return q;
 }
 
+function captureGatherStarts(phys: PhysicsWorld): GatherStart[] {
+  return phys.tiles.map((body, bodyId) => ({
+    bodyId,
+    x: body.position.x,
+    y: body.position.y,
+    z: body.position.z,
+  }));
+}
+
 export function lerpTilesToSlots(phys: PhysicsWorld, slots: WallSlot[], alpha: number): void {
-  const a = Math.max(0, Math.min(1, alpha));
-  const ease = a * a * (3 - 2 * a);
-  for (const slot of slots) {
-    const body = phys.tiles[slot.bodyId]! as CANNON.Body & {
-      _gx?: number;
-      _gy?: number;
-      _gz?: number;
+  if (!phys.gatherPlan) {
+    phys.gatherPlan = buildGatherPlan(captureGatherStarts(phys), slots);
+    for (const body of phys.tiles) {
+      const marked = body as CANNON.Body & { _gqx?: number; _gqy?: number; _gqz?: number; _gqw?: number };
+      marked._gqx = body.quaternion.x;
+      marked._gqy = body.quaternion.y;
+      marked._gqz = body.quaternion.z;
+      marked._gqw = body.quaternion.w;
+    }
+  }
+  const poses = sampleGatherPlan(phys.gatherPlan, alpha);
+  for (const pose of poses) {
+    const body = phys.tiles[pose.bodyId]! as CANNON.Body & {
       _gqx?: number;
       _gqy?: number;
       _gqz?: number;
       _gqw?: number;
     };
-    if (body._gx === undefined) {
-      body._gx = body.position.x;
-      body._gy = body.position.y;
-      body._gz = body.position.z;
-      body._gqx = body.quaternion.x;
-      body._gqy = body.quaternion.y;
-      body._gqz = body.quaternion.z;
-      body._gqw = body.quaternion.w;
-    }
-    body.position.set(
-      body._gx + (slot.x - body._gx) * ease,
-      body._gy! + (slot.y - body._gy!) * ease,
-      body._gz! + (slot.z - body._gz!) * ease,
-    );
+    const slot = slots.find((s) => s.bodyId === pose.bodyId)!;
+    body.position.set(pose.x, pose.y, pose.z);
     const start = new CANNON.Quaternion(body._gqx, body._gqy, body._gqz, body._gqw);
-    const target = faceDownQuat(slot.rotY);
-    start.slerp(target, ease, body.quaternion);
+    start.slerp(faceDownQuat(slot.rotY), pose.u, body.quaternion);
     body.velocity.set(0, 0, 0);
     body.angularVelocity.set(0, 0, 0);
   }
 }
 
 export function clearGatherMarks(phys: PhysicsWorld): void {
+  phys.gatherPlan = null;
   for (const body of phys.tiles) {
-    const b = body as CANNON.Body & {
-      _gx?: number;
-      _gy?: number;
-      _gz?: number;
-      _gqx?: number;
-      _gqy?: number;
-      _gqz?: number;
-      _gqw?: number;
-    };
-    delete b._gx;
-    delete b._gy;
-    delete b._gz;
-    delete b._gqx;
-    delete b._gqy;
-    delete b._gqz;
-    delete b._gqw;
+    const marked = body as CANNON.Body & { _gqx?: number; _gqy?: number; _gqz?: number; _gqw?: number };
+    delete marked._gqx;
+    delete marked._gqy;
+    delete marked._gqz;
+    delete marked._gqw;
   }
 }
 

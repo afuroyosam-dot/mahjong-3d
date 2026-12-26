@@ -1,6 +1,6 @@
 import { KIND_LABEL, sortKinds, verifyMapping, type TileKind } from "../shared/tiles.js";
 import type { ClientMsg, PublicState, RevealedTile, ServerMsg } from "../shared/protocol.js";
-import { SEAT_LABEL, SEATS } from "../shared/constants.js";
+import { SEAT_LABEL } from "../shared/constants.js";
 import { DEFAULT_STAKES, STAKE_PRESETS, formatStakes, isValidEmail, normalizeStakes } from "../shared/stakes.js";
 import { GameAudio } from "./audio.js";
 import { TableScene } from "./scene.js";
@@ -18,9 +18,9 @@ let hand: RevealedTile[] = [];
 let session: Session | null = loadSession();
 let nickname = session?.nickname || localStorage.getItem("mj-nick") || "";
 let stakes = session?.stakes ?? { ...DEFAULT_STAKES };
-let seatPick = 0;
 let joinCode = new URLSearchParams(location.search).get("room")?.toUpperCase() ?? "";
 let cameraMode: "play" | "shuffle" = "play";
+let shuffleCamArmed = false;
 let verifyText = "";
 let lastHud = "";
 let selectedBody: number | null = null;
@@ -47,7 +47,14 @@ function connect(): void {
     } else if (msg.t === "state") {
       state = msg.state;
       if (state.yourSeat !== null) scene.setSeat(state.yourSeat);
-      scene.setMode(cameraMode === "shuffle" || state.phase === "shuffle" || state.phase === "gather" ? "shuffle" : "play");
+      const shuffling = state.phase === "shuffle" || state.phase === "gather";
+      if (shuffling && !shuffleCamArmed) {
+        cameraMode = "shuffle";
+        shuffleCamArmed = true;
+      } else if (!shuffling) {
+        shuffleCamArmed = false;
+      }
+      scene.setMode(cameraMode);
       scene.applyFaces(state, hand);
       if (state.result) void checkHash();
       render();
@@ -90,6 +97,61 @@ function persistSession(): void {
   saveSession(session);
 }
 
+const rotateHint = document.getElementById("rotate-hint") as HTMLDivElement;
+let rotateHintDismissed = sessionStorage.getItem("mj-rotate-ok") === "1";
+let landscapeLockTried = false;
+
+function isMobileLike(): boolean {
+  return matchMedia("(pointer: coarse)").matches || Math.min(window.innerWidth, window.innerHeight) <= 500;
+}
+
+function updateRotateHint(): void {
+  const portrait = window.innerHeight > window.innerWidth;
+  rotateHint.hidden = !(isMobileLike() && portrait && !rotateHintDismissed);
+}
+
+async function tryLockLandscape(): Promise<void> {
+  if (landscapeLockTried && document.fullscreenElement) return;
+  landscapeLockTried = true;
+  try {
+    const root = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+    if (isMobileLike() && !document.fullscreenElement) {
+      if (root.requestFullscreen) await root.requestFullscreen();
+      else root.webkitRequestFullscreen?.();
+    }
+  } catch {
+    /* fullscreen is optional */
+  }
+  try {
+    const orientation = screen.orientation as ScreenOrientation & {
+      lock?: (orientation: string) => Promise<void>;
+    };
+    await orientation.lock?.("landscape");
+  } catch {
+    /* lock is unsupported on many browsers */
+  }
+}
+
+function bindMobileChrome(): void {
+  updateRotateHint();
+  window.addEventListener("resize", updateRotateHint);
+  window.addEventListener("orientationchange", updateRotateHint);
+  document.getElementById("rotate-dismiss")?.addEventListener("click", () => {
+    rotateHintDismissed = true;
+    sessionStorage.setItem("mj-rotate-ok", "1");
+    updateRotateHint();
+  });
+  const onFirstGesture = () => {
+    void tryLockLandscape();
+    window.removeEventListener("pointerdown", onFirstGesture);
+    window.removeEventListener("touchend", onFirstGesture);
+  };
+  window.addEventListener("pointerdown", onFirstGesture, { passive: true });
+  window.addEventListener("touchend", onFirstGesture, { passive: true });
+}
+
 function render(): void {
   document.body.classList.toggle("shuffle-phase", Boolean(state && (state.phase === "shuffle" || state.phase === "gather")));
   if (!session) {
@@ -127,16 +189,20 @@ function render(): void {
 
 function loginHtml(): string {
   return `<div class="lobby panel">
-    <h1>台灣物理麻將</h1>
-    <p>信箱登入 · 目前為免驗證快速登入，之後可加上信箱驗證。</p>
-    <label>電子信箱</label>
-    <input id="email" type="email" inputmode="email" autocomplete="email" value="${escapeHtml(emailDraft)}" placeholder="you@example.com" />
-    <div class="row" style="margin-top:12px">
-      <button id="enter">進入遊戲</button>
-      <button id="guest" class="ghost">訪客快速進入</button>
+    <div class="lobby-head">
+      <h1>台灣物理麻將</h1>
+      <p>信箱登入 · 目前為免驗證快速登入，之後可加上信箱驗證。</p>
     </div>
-    ${joinCode ? `<p class="hint">邀請連結已帶入房號 ${escapeHtml(joinCode)}，登入後即可加入。</p>` : ""}
-    ${verifyText ? `<p class="hint">${escapeHtml(verifyText)}</p>` : ""}
+    <div class="lobby-main">
+      <label>電子信箱</label>
+      <input id="email" type="email" inputmode="email" autocomplete="email" value="${escapeHtml(emailDraft)}" placeholder="you@example.com" />
+      <div class="row" style="margin-top:12px">
+        <button id="enter">進入遊戲</button>
+        <button id="guest" class="ghost">訪客快速進入</button>
+      </div>
+      ${joinCode ? `<p class="hint">邀請連結已帶入房號 ${escapeHtml(joinCode)}，登入後即可加入。</p>` : ""}
+      ${verifyText ? `<p class="hint">${escapeHtml(verifyText)}</p>` : ""}
+    </div>
   </div>`;
 }
 
@@ -179,10 +245,11 @@ function lobbyHtml(): string {
           <button id="bots" class="ghost">補滿電腦玩家</button>
           <button id="ready">${state.seats[state.yourSeat ?? 0]?.ready ? "取消準備" : "準備洗牌"}</button>
         </div>
+        <p class="hint">入座後不選風位。四人準備後會抽出東、南、西、北，東家為起莊。</p>
         <div class="seats">${state.seats
           .map(
-            (s) =>
-              `<div class="seat"><strong>${SEAT_LABEL[s.seatName]}</strong><div>${s.occupied ? escapeHtml(s.nickname) : "空位"}${s.bot ? "（電腦）" : ""}${s.ready ? " · 已準備" : ""}</div></div>`,
+            (s, i) =>
+              `<div class="seat"><strong>${state!.seatsDrawn ? SEAT_LABEL[s.seatName] : `待抽座位 ${i + 1}`}</strong><div>${s.occupied ? escapeHtml(s.nickname) : "空位"}${s.bot ? "（電腦）" : ""}${s.ready ? " · 已準備" : ""}</div></div>`,
           )
           .join("")}</div>
       </div>`
@@ -197,33 +264,33 @@ function lobbyHtml(): string {
     <input id="nick" maxlength="16" value="${escapeHtml(nickname)}" placeholder="請輸入暱稱" />
     <label style="margin-top:8px">要打的大小（底／台）</label>
     <div class="row">${presets}</div>
-    <div class="row">
-      <input id="di" type="number" min="1" max="10000" value="${stakes.di}" aria-label="底" placeholder="底" />
-      <input id="taiStake" type="number" min="1" max="10000" value="${stakes.tai}" aria-label="每台" placeholder="每台" />
+    <div class="row stake-custom">
+      <label>底<input id="di" type="number" min="1" max="10000" value="${stakes.di}" aria-label="底" placeholder="底" /></label>
+      <label>每台<input id="taiStake" type="number" min="1" max="10000" value="${stakes.tai}" aria-label="每台" placeholder="每台" /></label>
     </div>
-    <p class="hint">自訂底與每台。結算為 底 + 台數 × 每台。</p>
-    <label>座位</label>
-    <div class="row">${[0, 1, 2, 3]
-      .map((s) => `<button class="ghost seat-pick ${seatPick === s ? "clickable" : ""}" data-seat="${s}">${SEAT_LABEL[SEATS[s]!]}</button>`)
-      .join("")}</div>
-    <div class="row">
+    <p class="hint">自訂底與每台。入座後開局再抽風位。</p>
+    <div class="row lobby-cta">
       <button id="create">建立房間</button>
     </div>
     <label>加入房號</label>
-    <div class="row">
+    <div class="row lobby-cta">
       <input id="code" maxlength="4" value="${escapeHtml(joinCode)}" placeholder="例如 A3K9" />
       <button id="join">加入房間</button>
     </div>`;
   return `<div class="lobby panel">
-    <h1>台灣物理麻將</h1>
-    <p>144 張牌在洗牌前綁定實體剛體。伺服器先公布 SHA-256 承諾雜湊，四家同時以立體物理搓牌，再依實際位置收成牌牆。</p>
-    <div class="account-row">
-      <span class="hint">${escapeHtml(session?.email ?? "")}${session?.guest ? " · 訪客" : " · 免驗證"}</span>
-      <button id="switch" class="ghost">切換帳號</button>
+    <div class="lobby-head">
+      <h1>台灣物理麻將</h1>
+      <p>144 張牌在洗牌前綁定實體剛體。伺服器先公布 SHA-256 承諾雜湊，四家同時以立體物理搓牌，再依實際位置收成牌牆。</p>
+      <div class="account-row">
+        <span class="hint">${escapeHtml(session?.email ?? "")}${session?.guest ? " · 訪客" : " · 免驗證"}</span>
+        <button id="switch" class="ghost">切換帳號</button>
+      </div>
     </div>
-    ${roomBlock}
-    ${setupBlock}
-    ${verifyText ? `<p class="hint">${escapeHtml(verifyText)}</p>` : ""}
+    <div class="lobby-main">
+      ${roomBlock}
+      ${setupBlock}
+      ${verifyText ? `<p class="hint">${escapeHtml(verifyText)}</p>` : ""}
+    </div>
   </div>`;
 }
 
@@ -237,14 +304,6 @@ function readSetup(): void {
 }
 
 function bindLobby(): void {
-  hud.querySelectorAll<HTMLButtonElement>(".seat-pick").forEach((btn) => {
-    btn.onclick = () => {
-      readSetup();
-      seatPick = Number(btn.dataset.seat);
-      lastHud = "";
-      render();
-    };
-  });
   hud.querySelectorAll<HTMLButtonElement>(".stake-pick").forEach((btn) => {
     btn.onclick = () => {
       readSetup();
@@ -263,13 +322,13 @@ function bindLobby(): void {
   });
   hud.querySelector("#create")?.addEventListener("click", () => {
     readSetup();
-    send({ t: "create", nickname, seat: seatPick, di: stakes.di, tai: stakes.tai });
+    send({ t: "create", nickname, di: stakes.di, tai: stakes.tai });
     setTimeout(() => hud.querySelector("#room-panel")?.scrollIntoView({ block: "nearest" }), 50);
   });
   hud.querySelector("#join")?.addEventListener("click", () => {
     readSetup();
     joinCode = hud.querySelector<HTMLInputElement>("#code")?.value.trim().toUpperCase() ?? "";
-    send({ t: "join", room: joinCode, nickname, seat: seatPick });
+    send({ t: "join", room: joinCode, nickname });
   });
   hud.querySelector("#copy")?.addEventListener("click", async () => {
     if (!state) return;
@@ -290,11 +349,15 @@ function gameHtml(): string {
   if (!state) return "";
   const hash = state.commitmentHash ? `承諾雜湊 ${state.commitmentHash.slice(0, 16)}…` : "";
   const stakeText = state.stakes ? `底／台 ${formatStakes(state.stakes)}` : "";
+  const drawBanner =
+    state.seatsDrawn && state.seatDrawText && (state.phase === "shuffle" || state.phase === "gather")
+      ? `<div class="draw-banner panel">抽座位結果：${escapeHtml(state.seatDrawText)}。東家為起莊。</div>`
+      : "";
   const actions: string[] = [];
   if (state.phase === "shuffle") {
     actions.push(`<button id="gather">開始收牌</button>`);
     actions.push(`<span class="timer">洗牌剩餘 ${remain(state.shuffleEndsAt)}</span>`);
-    actions.push(`<span class="hint">在牌桌上拖曳即可搓牌</span>`);
+    actions.push(`<span class="hint shuffle-hint">拖曳搓牌</span>`);
   }
   if (state.phase === "dice" && state.yourSeat === state.dealer) {
     actions.push(`<button id="roll">擲骰</button>`);
@@ -305,7 +368,7 @@ function gameHtml(): string {
     for (const k of state.selfTurn.jiaGang) actions.push(`<button class="jiagang" data-kind="${k}">加槓 ${KIND_LABEL[k]}</button>`);
     actions.push(`<span class="timer">打牌 ${remain(state.selfTurn.deadline)}</span>`);
     actions.push(`<button id="discardSel">打出選取的牌</button>`);
-    actions.push(`<span class="hint">點選手牌，再點一次或雙擊即可打出</span>`);
+    actions.push(`<span class="hint play-hint">點選手牌後再點一次即可打出</span>`);
   }
   if (state.claim) {
     if (state.claim.canHu) actions.push(`<button id="hu">胡</button>`);
@@ -317,7 +380,7 @@ function gameHtml(): string {
     actions.push(`<button id="pass" class="ghost">過</button>`);
     actions.push(`<span class="timer">${remain(state.claim.deadline)}</span>`);
   }
-  actions.push(`<button id="cam" class="ghost">${cameraMode === "play" ? "俯視洗牌視角" : "打牌視角"}</button>`);
+  actions.push(`<button id="cam" class="ghost">${cameraMode === "play" ? "洗牌視角" : "打牌視角"}</button>`);
   actions.push(`<button id="mute" class="ghost">${audio.muted ? "開啟音效" : "靜音"}</button>`);
 
   const unit = state.result && !state.result.drawGame ? state.stakes.di + state.result.tai * state.stakes.tai : 0;
@@ -351,6 +414,7 @@ function gameHtml(): string {
         <div>牌牆剩餘 ${state.wallLeft}${state.dice ? ` · 骰 ${state.dice.join("-")}` : ""} · ${escapeHtml(stakeText)}</div>
       </div>
     </div>
+    ${drawBanner}
     <div class="actions">${actions.join("")}</div>
     ${state.phase === "play" || state.phase === "claim" ? handBarHtml() : ""}
     ${result}`;
@@ -428,6 +492,7 @@ function loop(): void {
   requestAnimationFrame(loop);
 }
 
+bindMobileChrome();
 connect();
 render();
 loop();

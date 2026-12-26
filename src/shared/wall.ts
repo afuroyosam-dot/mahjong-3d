@@ -1,4 +1,4 @@
-import { SEAT_COUNT, TILE_COUNT, TILE_D, TILE_H, TILE_W, WALL_STACKS, WALL_TILES } from "./constants.js";
+import { SEAT_COUNT, TILE_COUNT, TILE_D, TILE_H, TILE_W, WALL_STACKS } from "./constants.js";
 
 export interface TilePose {
   bodyId: number;
@@ -64,98 +64,13 @@ export function wallAnchor(wall: number, stack: number): { x: number; z: number;
   return { x: p.x, z: p.z, rotY: local.rotY + WALL_ANGLE };
 }
 
-function distToWall(x: number, z: number, wall: number): number {
-  const p = rotateWallPoint(x, z, -WALL_ANGLE);
-  const a = localAnchor(wall, 0);
-  const b = localAnchor(wall, WALL_STACKS - 1);
-  const minX = Math.min(a.x, b.x);
-  const maxX = Math.max(a.x, b.x);
-  const minZ = Math.min(a.z, b.z);
-  const maxZ = Math.max(a.z, b.z);
-  if (wall === 0 || wall === 2) {
-    return Math.abs(p.x - a.x) + Math.max(0, minZ - p.z, p.z - maxZ) * 0.25;
-  }
-  return Math.abs(p.z - a.z) + Math.max(0, minX - p.x, p.x - maxX) * 0.25;
-}
-
-function alongWall(x: number, z: number, wall: number): number {
-  const p = rotateWallPoint(x, z, -WALL_ANGLE);
-  if (wall === 0) return p.z;
-  if (wall === 1) return -p.x;
-  if (wall === 2) return -p.z;
-  return p.x;
-}
-
-/**
- * Assign 144 tiles to 4 walls × 18 stacks × 2 tiers using only physical (x,z,y).
- * Never reorders identities; only chooses slots from current poses.
- */
-export function assignWallsByPosition(poses: TilePose[]): WallAssignment {
-  if (poses.length !== TILE_COUNT) {
-    throw new Error(`assignWallsByPosition expected ${TILE_COUNT} poses`);
-  }
-  const remaining = new Set(poses.map((p) => p.bodyId));
-  const poseOf = new Map(poses.map((p) => [p.bodyId, p]));
-  const groups: number[][] = [[], [], [], []];
-
-  const ranked = poses.map((p) => {
-    const dists = [0, 1, 2, 3].map((w) => ({ w, d: distToWall(p.x, p.z, w) }));
-    dists.sort((a, b) => a.d - b.d);
-    return { bodyId: p.bodyId, nearest: dists[0]!.w, margin: dists[1]!.d - dists[0]!.d, dists };
-  });
-
-  ranked.sort((a, b) => b.margin - a.margin);
-  for (const item of ranked) {
-    if (groups[item.nearest]!.length < WALL_TILES) {
-      groups[item.nearest]!.push(item.bodyId);
-      remaining.delete(item.bodyId);
-    }
-  }
-
-  const leftovers = [...remaining];
-  leftovers.sort((a, b) => a - b);
-  for (const bodyId of leftovers) {
-    const p = poseOf.get(bodyId)!;
-    const order = [0, 1, 2, 3]
-      .map((w) => ({ w, d: distToWall(p.x, p.z, w), n: groups[w]!.length }))
-      .filter((x) => x.n < WALL_TILES)
-      .sort((a, b) => a.d - b.d);
-    const pick = order[0];
-    if (!pick) throw new Error("no wall capacity left");
-    groups[pick.w]!.push(bodyId);
-  }
-
-  for (let w = 0; w < SEAT_COUNT; w++) {
-    if (groups[w]!.length !== WALL_TILES) {
-      throw new Error(`wall ${w} has ${groups[w]!.length} tiles`);
-    }
-  }
-
-  const slots: WallSlot[] = [];
+export function wallSlotTemplates(): Omit<WallSlot, "bodyId">[] {
+  const slots: Omit<WallSlot, "bodyId">[] = [];
   for (let wall = 0; wall < SEAT_COUNT; wall++) {
-    const ids = groups[wall]!;
-    ids.sort((a, b) => {
-      const pa = poseOf.get(a)!;
-      const pb = poseOf.get(b)!;
-      const da = alongWall(pa.x, pa.z, wall);
-      const db = alongWall(pb.x, pb.z, wall);
-      if (da !== db) return da - db;
-      return pa.y - pb.y;
-    });
     for (let stack = 0; stack < WALL_STACKS; stack++) {
-      const a = ids[stack * 2]!;
-      const b = ids[stack * 2 + 1]!;
-      const pa = poseOf.get(a)!;
-      const pb = poseOf.get(b)!;
-      const lower = pa.y <= pb.y ? a : b;
-      const upper = lower === a ? b : a;
       const anchor = wallAnchor(wall, stack);
-      for (const [tier, bodyId] of [
-        [0, lower],
-        [1, upper],
-      ] as const) {
+      for (const tier of [0, 1] as const) {
         slots.push({
-          bodyId,
           wall,
           stack,
           tier,
@@ -167,6 +82,75 @@ export function assignWallsByPosition(poses: TilePose[]): WallAssignment {
       }
     }
   }
+  return slots;
+}
+
+function slotDistance(pose: TilePose, slot: { x: number; y: number; z: number }): number {
+  return Math.hypot(pose.x - slot.x, pose.z - slot.z) + Math.abs(pose.y - slot.y) * 0.2;
+}
+
+function greedyNearestAssign(poses: TilePose[], templates: Omit<WallSlot, "bodyId">[]): number[] {
+  const pairs: { pose: number; slot: number; d: number }[] = [];
+  for (let i = 0; i < poses.length; i++) {
+    for (let j = 0; j < templates.length; j++) {
+      pairs.push({ pose: i, slot: j, d: slotDistance(poses[i]!, templates[j]!) });
+    }
+  }
+  pairs.sort((a, b) => a.d - b.d || a.pose - b.pose || a.slot - b.slot);
+  const poseToSlot = Array(poses.length).fill(-1);
+  const slotTaken = Array(templates.length).fill(false);
+  let assigned = 0;
+  for (const pair of pairs) {
+    if (poseToSlot[pair.pose] !== -1 || slotTaken[pair.slot]) continue;
+    poseToSlot[pair.pose] = pair.slot;
+    slotTaken[pair.slot] = true;
+    assigned += 1;
+    if (assigned === poses.length) break;
+  }
+  if (assigned !== poses.length) throw new Error("nearest-slot assignment incomplete");
+  return poseToSlot;
+}
+
+function twoOptAssign(poses: TilePose[], templates: Omit<WallSlot, "bodyId">[], poseToSlot: number[]): void {
+  let improved = true;
+  let rounds = 0;
+  while (improved && rounds < 28) {
+    improved = false;
+    rounds += 1;
+    for (let i = 0; i < poses.length; i++) {
+      for (let j = i + 1; j < poses.length; j++) {
+        const si = poseToSlot[i]!;
+        const sj = poseToSlot[j]!;
+        const current = slotDistance(poses[i]!, templates[si]!) + slotDistance(poses[j]!, templates[sj]!);
+        const swapped = slotDistance(poses[i]!, templates[sj]!) + slotDistance(poses[j]!, templates[si]!);
+        if (swapped + 1e-9 < current) {
+          poseToSlot[i] = sj;
+          poseToSlot[j] = si;
+          improved = true;
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Assign 144 tiles to 4 walls × 18 stacks × 2 tiers using only physical (x,z,y).
+ * Never reorders identities; only chooses slots from current poses.
+ * Uses greedy nearest-slot matching, then iterative 2-opt swaps to shorten travel.
+ */
+export function assignWallsByPosition(poses: TilePose[]): WallAssignment {
+  if (poses.length !== TILE_COUNT) {
+    throw new Error(`assignWallsByPosition expected ${TILE_COUNT} poses`);
+  }
+  const templates = wallSlotTemplates();
+  const poseToSlot = greedyNearestAssign(poses, templates);
+  twoOptAssign(poses, templates, poseToSlot);
+
+  const slots: WallSlot[] = templates.map((slot, index) => {
+    const poseIndex = poseToSlot.findIndex((s) => s === index);
+    if (poseIndex < 0) throw new Error("unassigned wall slot");
+    return { ...slot, bodyId: poses[poseIndex]!.bodyId };
+  });
 
   const byBody = new Map(slots.map((s) => [s.bodyId, s]));
   return { slots, byBody };

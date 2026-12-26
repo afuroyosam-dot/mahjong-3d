@@ -114,11 +114,13 @@ export interface PublicState {
   visibleFaces: Record<number, TileKind>;
   shuffleFaces: Record<number, TileKind>;
   stakes: Stakes;
+  seatsDrawn: boolean;
+  seatDrawText: string | null;
 }
 
 export type ClientMsg =
-  | { t: "create"; nickname: string; seat: number; di?: number; tai?: number }
-  | { t: "join"; room: string; nickname: string; seat: number }
+  | { t: "create"; nickname: string; seat?: number; di?: number; tai?: number }
+  | { t: "join"; room: string; nickname: string; seat?: number }
   | { t: "fillBots" }
   | { t: "ready"; ready: boolean }
   | { t: "pusher"; x: number; z: number }
