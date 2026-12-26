@@ -3,9 +3,10 @@ services:
     name: mahjong-3d
     runtime: node
     plan: free
-    buildCommand: npm ci --include=dev && npm run build
+    numInstances: 1
+    buildCommand: npm install && npm run build
     startCommand: npm start
-    healthCheckPath: /health
+    healthCheckPath: /healthz
     envVars:
       - key: NODE_VERSION
-        value: "22"
+        value: "20"

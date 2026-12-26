@@ -1,0 +1,63 @@
+/* 連線層：只送意圖、只收伺服器算好的畫面。 */
+window.MJ_SELF_HOSTED = true;
+window.claude = (() => {
+  const URL_ = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
+  let ws = null, me = '', token = '', up = false, wait = 500, ready;
+  const first = new Promise(r => ready = r);
+  const conn = new Set(), lobbySubs = new Set();
+  let lobbyTables = [], tableHandler = null, rejectHandler = null, tableCode = '';
+  try { token = sessionStorage.getItem('mj-token') || ''; } catch {}
+  const post = m => { if (up) ws.send(JSON.stringify(m)); };
+  function open() {
+    ws = new WebSocket(URL_);
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', token }));
+    ws.onmessage = e => {
+      let m; try { m = JSON.parse(e.data); } catch { return; }
+      if (m.t === 'hi') {
+        me = m.id; token = m.token; try { sessionStorage.setItem('mj-token', token); } catch {}
+        up = true; wait = 500; conn.forEach(f => f(true)); ready(true);
+        post({ t: 'join', r: 'lobby' });
+        if (tableCode) post({ t: 'join', r: 'table-' + tableCode, n: window.__mjName || '' });
+        return;
+      }
+      if (m.t === 'lb') { lobbyTables = m.tables || []; lobbySubs.forEach(f => f(lobbyTables)); return; }
+      if (m.t === 'st') { tableHandler?.(m); return; }
+      if (m.t === 'no') { rejectHandler?.(m); return; }
+    };
+    ws.onclose = e => {
+      if (e.code === 4000) { up = false; conn.forEach(f => f(false)); return; }
+      if (up) { up = false; conn.forEach(f => f(false)); }
+      setTimeout(open, wait); wait = Math.min(8000, wait * 1.7);
+    };
+  }
+  open();
+  const lobbyApi = {
+    peers: () => [],
+    connected: () => up,
+    async presence() {},
+    onPeers(f) { lobbySubs.add(f); setTimeout(() => f(lobbyTables)); return () => lobbySubs.delete(f); },
+    onConnection(f) { conn.add(f); setTimeout(() => f(up)); return () => conn.delete(f); },
+    async leave() { post({ t: 'leave' }); tableCode = ''; },
+    async join(n) {
+      const code = String(n).replace(/^table-/, '');
+      tableCode = code;
+      post({ t: 'join', r: 'table-' + code, n: window.__mjName || '' });
+      return tableApi;
+    }
+  };
+  const tableApi = {
+    peers: () => [],
+    connected: () => up,
+    async presence() {},
+    onPeers() { return () => {}; },
+    onConnection(f) { conn.add(f); setTimeout(() => f(up)); return () => conn.delete(f); },
+    async leave() { post({ t: 'leave' }); tableCode = ''; tableHandler = null; },
+    send(intent) { post({ t: 'in', ...intent }); },
+    onState(f) { tableHandler = f; },
+    onReject(f) { rejectHandler = f; }
+  };
+  return {
+    use: async n => n === 'room' ? (await Promise.race([first, new Promise(r => setTimeout(() => r(false), 8000))])) && lobbyApi : null,
+    me: () => me, token: () => token, table: tableApi
+  };
+})();
