@@ -58,7 +58,9 @@ function wallPlan(P) {
 
 function makeSim(R) {
   const world = new R.World({ x: 0, y: -981, z: 0 });
-  world.timestep = 1/90;
+  world.timestep = 1/40;
+  world.numSolverIterations = 3;
+  world.numAdditionalFrictionIterations = 2;
   const ev = new R.EventQueue(true);
   const wall = (x, y, z, hx, hy, hz) => world.createCollider(R.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setFriction(.32).setRestitution(.12));
   wall(0, -5, 0, 60, 5, 60); wall(0, 45, 0, 60, 5, 60);
@@ -188,8 +190,10 @@ function makeSim(R) {
     }
   };
 
+  const T = Array.from({ length: N }, () => ({ x: 0, y: 0, z: 0 }));
   function tick(h) {
-    const T = B.map(b => b.translation()), lifted = new Set(); // 幾隻手疊在一起，也只掀一次
+    for (let i = 0; i < N; i++) { const t = B[i].translation(); T[i].x = t.x; T[i].y = t.y; T[i].z = t.z; }
+    const lifted = new Set(); // 幾隻手疊在一起，也只掀一次
     const RP = bowl ? 11 : 7.2; let stir = 0; for (const o of hands.values()) stir = Math.max(stir, o.sp || 0);
     if (bowl && stir > 8) for (const i of WINDS) { const r = Math.hypot(T[i].x, T[i].z), k = Math.max(0, r - 5); if (k && r) { const v = B[i].linvel(), f = Math.min(420, k*55)*h; B[i].applyImpulse({ x: -T[i].x/r*f - v.x*1.2*h, y: 0, z: -T[i].z/r*f - v.z*1.2*h }, true); } }
     for (const o of hands.values()) {

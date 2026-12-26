@@ -14,6 +14,7 @@ const nick = v => String(v || '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u2
 let R, THREE, sim, lobby = null, table = null; // table：目前這桌
 let target = freshLayout();            // 伺服器送來或練習用的牌位
 const shown = target.slice();          // 畫面上的牌位（平滑後）
+let posePrev = null, poseNext = null, poseAt = 0, poseSpan = 56;
 let tool = 0, sound = true, topView = false, nb = null, mix = 0;
 const N0 = window.MJ_SELF_HOSTED ? Math.floor(Date.now()/100) : 0;
 const mine = { hands: [0, 0], fl: [N0, 0], sl: [N0, 0, 0], pt: [N0, 0], ab: [N0, -1], act: [N0] };
@@ -118,6 +119,9 @@ function applyTiles(tiles, ph) {
     if (tile.p) target.set(tile.p, inst * 7);
   }
   if (!tilesReady) { shown.set(target); tilesReady = true; }
+  const nowPose = performance.now();
+  if (poseAt) poseSpan = Math.max(40, Math.min(120, nowPose - poseAt));
+  posePrev = shown.slice(); poseNext = target.slice(); poseAt = nowPose;
   if (ph === PH.wash && !nb) nb = neighbours(target);
 }
 function startGatherAnim() {
@@ -577,15 +581,37 @@ function block(w, h, d, r) { // 圓角方塊
   return g;
 }
 /* 牌桌一律橫式：手機直拿時把整個舞台轉 90 度 */
-let rot = false, land = false;
+let rot = false, land = false, viewOx = 0, viewOy = 0;
 const lobbySide = matchMedia('(min-width:600px) and (orientation:landscape)');
-function layout() {
-  rot = !!table && innerHeight > innerWidth && matchMedia('(pointer:coarse)').matches;
-  W = rot ? innerHeight : innerWidth; H = rot ? innerWidth : innerHeight; land = W > H*1.15;
-  document.body.classList.toggle('rot', rot); document.body.classList.toggle('land', land); document.body.classList.toggle('narrow', W < 760 && !land);
-  const st = $('stage').style; st.width = W + 'px'; st.height = H + 'px'; st.left = rot ? H + 'px' : 0;
+function viewportBox() {
+  const vv = window.visualViewport;
+  const vw = Math.max(1, Math.round(vv?.width || innerWidth || document.documentElement.clientWidth || 1));
+  const vh = Math.max(1, Math.round(vv?.height || innerHeight || document.documentElement.clientHeight || 1));
+  return { vw, vh, ox: Math.round(vv?.offsetLeft || 0), oy: Math.round(vv?.offsetTop || 0) };
 }
-const local = e => rot ? [e.clientY, H - e.clientX] : [e.clientX, e.clientY];
+function phonePortrait(vw, vh) {
+  if (vh <= vw) return false;
+  const coarse = matchMedia('(pointer:coarse)').matches;
+  const touch = (navigator.maxTouchPoints || 0) > 0;
+  const phone = Math.min(vw, vh) <= 540;
+  const mobileUa = /iPhone|iPad|iPod|Android|Instagram|Line\//i.test(navigator.userAgent || '');
+  return coarse || phone || (touch && mobileUa);
+}
+function layout() {
+  const { vw, vh, ox, oy } = viewportBox();
+  viewOx = ox; viewOy = oy;
+  rot = !!table && phonePortrait(vw, vh);
+  W = rot ? vh : vw; H = rot ? vw : vh; land = W > H*1.15;
+  document.body.classList.toggle('rot', rot); document.body.classList.toggle('land', land); document.body.classList.toggle('narrow', W < 760 && !land);
+  const st = $('stage').style;
+  st.width = W + 'px'; st.height = H + 'px';
+  st.top = oy + 'px';
+  st.left = (rot ? ox + H : ox) + 'px';
+}
+const local = e => {
+  const x = e.clientX - viewOx, y = e.clientY - viewOy;
+  return rot ? [y, H - x] : [x, y];
+};
 function fit() { layout(); if (!ren) return; ren.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); ren.setSize(W, H, false); cam.aspect = W/H; camT = 0; }
 const mySeat = () => { const i = table ? table.G.seats.indexOf(table.me) : -1; return i < 0 ? 0 : i; };
 async function verifyProof(p) { try { const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(p.order) + '|' + p.salt)); const hex = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join(''); return hex === p.hash; } catch { return false; } }
@@ -601,7 +627,7 @@ function aim(now, dt) {
   if (inRoom) { el = topView ? (P5(table.G.ph) ? 1.3 : 1.5) : W < H ? .62 : .58; fov = topView ? 32 : W < H ? 62 : 50; th = mySeat()*Math.PI/2; }
   else { el = .62; th = .5 + (calm ? 0 : Math.sin(now/9000)*.16); if (lobbySide.matches) ox = -Math.min(420, W*.46)/2; else oy = H*.3; }
   if (inRoom) { // 整張桌子剛好放進 HUD 之間
-    const t = Math.tan(fov*Math.PI/360), top = land ? (topView ? 3 : 40) : 118, bot = land ? (topView ? 3 : 8) : W < 760 ? 235 : 165, kx = t*cam.aspect*(land ? .9 : .985), s = H/2/t, sn = Math.sin(el), cs = Math.cos(el);
+    const t = Math.tan(fov*Math.PI/360), top = land ? (topView ? 3 : 62) : 118, bot = land ? (topView ? 3 : 8) : W < 760 ? 235 : 165, kx = t*cam.aspect*(land ? .9 : .985), s = H/2/t, sn = Math.sin(el), cs = Math.cos(el);
     // a、b：畫面要涵蓋到離自己多近、多遠。打牌時的俯視只取對面牌牆到自己手牌
     const a = topView ? 36 : 38, b = topView ? (P5(table.G.ph) ? 23.5 : 35.5) : 38, near = d => s*a*sn/(d - a*cs), far = d => s*b*sn/(d + b*cs), u = topView ? 35.5 : 32;
     const shift = d => (near(d) + bot - H/2 + (H/2 - top - far(d)))/2, keys = land && (prac || hot(table.G.ph) || table.G.ph === PH.turn) ? sideKeys(now) : [];
@@ -636,10 +662,17 @@ function frame(now) {
       for (const s of st) { if (gatherAnim.t <= s.t) break; const k = Math.min(1, (gatherAnim.t - s.t)/s.d), e = ease(k); p = [0,1,2].map(j => p[j] + (s.p[j]-p[j])*e); p[1] += Math.sin(Math.PI*k)*s.h; q = slerp(q, s.q, e); }
       target.set([...p, ...q], i*7); kindAt[i] = -1; }
   }
-  const src = prac ? prac.P : target, f = prac ? 1 : 1 - Math.exp(-dt*16), M = body.instanceMatrix.array;
+  const src = prac ? prac.P : gatherAnim ? target : (poseNext || target), M = body.instanceMatrix.array;
+  const interp = !prac && !gatherAnim && posePrev && poseNext && tilesReady;
+  const u = interp ? Math.min(1, (now - poseAt) / poseSpan) : 1;
+  const f = prac || gatherAnim ? 1 : 1 - Math.exp(-dt*18);
   for (let i = 0; i < N; i++) { const o = i*7;
-    if (f === 1) for (let k = 0; k < 7; k++) shown[o+k] = src[o+k];
-    else { for (let k = 0; k < 3; k++) shown[o+k] += (src[o+k]-shown[o+k])*f; const q = slerp([shown[o+3], shown[o+4], shown[o+5], shown[o+6]], [src[o+3], src[o+4], src[o+5], src[o+6]], f); shown.set(q, o+3); }
+    if (!interp || u >= 1) for (let k = 0; k < 7; k++) shown[o+k] = src[o+k];
+    else {
+      for (let k = 0; k < 3; k++) shown[o+k] = posePrev[o+k] + (poseNext[o+k] - posePrev[o+k]) * u;
+      const q = slerp([posePrev[o+3], posePrev[o+4], posePrev[o+5], posePrev[o+6]], [poseNext[o+3], poseNext[o+4], poseNext[o+5], poseNext[o+6]], u);
+      shown.set(q, o+3);
+    }
     const [x, y, z, w] = [shown[o+3], shown[o+4], shown[o+5], shown[o+6]];
     M.set([1-2*(y*y+z*z), 2*(x*y+z*w), 2*(x*z-y*w), 0, 2*(x*y-z*w), 1-2*(x*x+z*z), 2*(y*z+x*w), 0, 2*(x*z+y*w), 2*(y*z-x*w), 1-2*(x*x+y*y), 0, shown[o], shown[o+1], shown[o+2], 1], i*16); }
   const E = t?.E, mv = (i, x, y, z) => { M[i*16+12] = x; M[i*16+13] = y; M[i*16+14] = z; };
@@ -720,11 +753,17 @@ function placeSeats() {
   document.body.classList.toggle('top', topView);
   if (table.G.ph === 0) { const a = mySeat()*Math.PI/2, v = new THREE.Vector3(Math.sin(a)*24.5, 0, Math.cos(a)*24.5).project(cam), ph = $('panel').offsetHeight; // 四家同一個高度；等待畫面，壓到牌沒關係
     $('panel').style.transform = `translate(-50%,0) translate(${(v.x+1)/2*W}px,${Math.min((1-v.y)/2*H - ph/2, H-ph-4)}px)`; return; }
-  for (let i = 0; i < 4; i++) { const a = i*Math.PI/2, rel = (i-mySeat()+4) % 4, el = $('seat'+i), w = el.offsetWidth/2 + 4, h = el.offsetHeight/2 + 3; let u = 0, o = 41;
-    if (rel === 2) o = -45; else if (rel) { u = rel === 1 ? 44 : -44; o = -13; } // 兩側的名牌靠遠端，讓開按鈕
+  const rim = [[-38, -38], [38, -38], [38, 38], [-38, 38]].map(([x, z]) => { const v = new THREE.Vector3(x, 1, z).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; });
+  const minX = Math.min(...rim.map(p => p[0])), maxX = Math.max(...rim.map(p => p[0])), minY = Math.min(...rim.map(p => p[1])), maxY = Math.max(...rim.map(p => p[1]));
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  for (let i = 0; i < 4; i++) { const a = i*Math.PI/2, rel = (i-mySeat()+4) % 4, el = $('seat'+i), w = el.offsetWidth/2 + 4, h = el.offsetHeight/2 + 3; let u = 0, o = 46;
+    if (rel === 2) o = -48; else if (rel) { u = rel === 1 ? 48 : -48; o = -16; } // 名牌放在桌沿外側，讓開兩側按鈕
     const th = mySeat()*Math.PI/2, v = new THREE.Vector3(u*Math.cos(th) + o*Math.sin(th), 1, -u*Math.sin(th) + o*Math.cos(th)).project(cam); let x = (v.x+1)/2*W, y = (1-v.y)/2*H;
+    if (x > minX - 2 && x < maxX + 2 && y > minY - 2 && y < maxY + 2) { const dx = x - cx, dy = y - cy, L = Math.hypot(dx, dy) || 1; x = cx + dx / L * ((maxX - minX) / 2 + w + 10); y = cy + dy / L * ((maxY - minY) / 2 + h + 10); }
     if (rel === 0 && topView && land) { x = w + 8; y = H - h - 6; }
-    el.style.transform = `translate(-50%,-50%) translate(${num(x, w, W - w - (rel === 1 && land && !P5(table.G.ph) ? 124 : 0))}px,${num(y, rel === 2 ? (land ? h : 140) : land ? (P5(table.G.ph) ? 118 : 66) + h : 96, H - (land ? h : W < 760 ? 196 : 130))}px)`; }
+    const topMin = land ? (P5(table.G.ph) ? 62 : 54) + h : 58;
+    const botMax = H - (land ? h + 6 : W < 760 ? 196 : 130);
+    el.style.transform = `translate(-50%,-50%) translate(${num(x, w, W - w - (rel === 1 && land && !P5(table.G.ph) ? 124 : 0))}px,${num(y, topMin, botMax)}px)`; }
 }
 const set = (el, s) => { if (el.textContent !== s) el.textContent = s; };
 function hudMix() { const G = table?.G; if (!G) return; const pc = Math.round(mix*100); $('mixbar').style.width = pc + '%'; set($('mixt'), `洗勻度 ${pc}%${land ? '\n' : '　'}碰撞 ${G.st[1]}${land ? '\n' : '　'}翻面 ${G.st[2]}`); }
@@ -797,6 +836,9 @@ const boot = d => { const h = /^#table-(\d{4})$/.exec(location.hash)?.[1]; if (w
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);
 
 fit(); addEventListener('resize', fit);
+addEventListener('orientationchange', () => { fit(); setTimeout(fit, 80); setTimeout(fit, 320); });
+if (window.visualViewport) { visualViewport.addEventListener('resize', fit); visualViewport.addEventListener('scroll', fit); }
+setTimeout(fit, 120); setTimeout(fit, 480);
 const CDN = 'https://cdn.jsdelivr.net/npm/';
 import(CDN + 'three@0.170.0/build/three.module.min.js').then(m => { THREE = m; stage(); requestAnimationFrame(frame);
   return import(CDN + '@dimforge/rapier3d-compat@0.14.0/rapier.es.js'); })

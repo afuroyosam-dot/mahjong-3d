@@ -41,14 +41,23 @@ export class Fog {
   of(eph) { return this.real.has(eph) ? this.real.get(eph) : -1; }
 }
 
+let shuffleSeed = (randomBytes(4).readUInt32LE(0) || 1) >>> 0;
+const shuffleRnd = () => {
+  shuffleSeed = (Math.imul(shuffleSeed, 1664525) + 1013904223) >>> 0;
+  return shuffleSeed;
+};
+
 export function shuffleOrder() {
   const a = [...Array(144).keys()];
   for (let i = 143; i > 0; i--) {
-    const j = rnd() % (i + 1);
+    const j = shuffleRnd() % (i + 1);
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
 }
+
+const qpos = v => Math.round(v * 50) / 50;
+const qrot = v => Math.round(v * 1000) / 1000;
 
 /* 誰看得到哪張牌的牌面。回傳 realId → kind，看不到的不放進去。 */
 export function visibleKinds(X, G, E, P, seat) {
@@ -154,7 +163,7 @@ export function packTiles(fog, P, vis, hide, gather) {
     if (gather) { rec.g = 1; tiles.push(rec); continue; }
     if (hide[i]) { rec.o = 1; tiles.push(rec); continue; }
     const o = i * 7;
-    rec.p = [P[o], P[o + 1], P[o + 2], P[o + 3], P[o + 4], P[o + 5], P[o + 6]];
+    rec.p = [qpos(P[o]), qpos(P[o + 1]), qpos(P[o + 2]), qrot(P[o + 3]), qrot(P[o + 4]), qrot(P[o + 5]), qrot(P[o + 6])];
     tiles.push(rec);
   }
   return tiles;

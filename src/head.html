@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <title>手洗麻將</title>
 <meta name="claude:search" content="四人連線、橫式畫面的 3D 麻將桌。玩家在大廳開桌或輸入桌號入座，人到齊後搓四張風牌抽位，用手掌搓、捏、拍桌面上 144 張有物理碰撞的牌，把牌洗亂後收成四面牌墩。接著擲骰開門、抓牌、吃碰槓胡，照台灣十六張算台。酒紅桌布、玉色牌背。Mahjong table, physics tile shuffling, multiplayer lobby, Taiwanese 16-tile mahjong.">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&family=Noto+Sans+TC:wght@500;700&display=swap">
 <style>
 :root{color-scheme:dark;--bg:#240b13;--felt:#8a2233;--ink:#fff6e6;--dim:#e3bfb4;--tile:#fbf3df;--tink:#3a0f1a;--jade:#1c8a62;--jade2:#0f5f43;--line:#ffffff2b;
 --sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;--serif:"Noto Serif TC","Songti TC","PMingLiU",serif}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);overscroll-behavior:none}
+html,body{height:100%;height:100dvh;margin:0;overflow:hidden;background:var(--bg);overscroll-behavior:none}
 body{color:var(--ink);font:500 16px/1.5 var(--sans);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
-#stage{position:fixed;left:0;top:0;transform-origin:0 0;overflow:hidden}.rot #stage{transform:rotate(90deg)}
+#stage{position:fixed;left:0;top:0;width:100%;height:100%;transform-origin:0 0;overflow:hidden;background:var(--bg)}.rot #stage{transform:rotate(90deg)}
 #view{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 button,input{font:inherit;color:inherit;border:0}
 button{cursor:pointer;min-height:44px;touch-action:manipulation}
@@ -34,7 +34,7 @@ button{cursor:pointer;min-height:44px;touch-action:manipulation}
 <style>
 #room{position:absolute;inset:0;pointer-events:none}
 #room>*{pointer-events:auto}
-#bar{position:absolute;top:10px;left:12px;right:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#bar{position:absolute;top:10px;left:12px;right:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;z-index:4}
 #bar .flat{min-width:44px;padding:8px 12px}
 #bar i{flex:1}
 #copy b{font:900 19px/1 var(--serif);letter-spacing:.05em}
@@ -91,7 +91,7 @@ button{cursor:pointer;min-height:44px;touch-action:manipulation}
 #rflags .chip{min-height:58px;line-height:1.3}.chip small{display:block;font-size:13px;font-weight:500;color:var(--dim)}.chip[aria-pressed=true] small{color:#d5f0e2}
 .chip:disabled{cursor:default}
 #info{position:absolute;left:14px;top:68px;margin:0;white-space:pre-line;font-size:15px;line-height:1.45;color:var(--ink);pointer-events:none;text-shadow:0 1px 3px #000}
-#dtip{position:absolute;left:50%;top:14px;transform:translateX(-50%);margin:0;white-space:pre-line;text-align:center;font-size:18px;line-height:1.35;font-weight:700;background:#240b13d9;border-radius:12px;padding:8px 18px;pointer-events:none;width:max-content;max-width:52%}
+#dtip{position:absolute;left:50%;top:64px;transform:translateX(-50%);margin:0;white-space:pre-line;text-align:center;font-size:18px;line-height:1.35;font-weight:700;background:#240b13d9;border-radius:12px;padding:8px 18px;pointer-events:none;width:max-content;max-width:min(520px,calc(100% - 24px));z-index:3}
 #play{position:absolute;left:0;right:0;bottom:30%;display:grid;justify-items:center;gap:12px;pointer-events:none}
 #acts{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;pointer-events:auto}
 #acts .tile{min-width:62px;font:900 23px/1.2 var(--serif);padding:8px 14px;display:flex;align-items:center;justify-content:center;gap:4px}
@@ -141,7 +141,10 @@ i{font-style:normal}#acts i,#res i{display:inline-block;width:27px;height:36px;b
 .land #ready{white-space:pre-line}
 .hotw #seats .seat{pointer-events:none}.rub #room button{pointer-events:none!important}
 .land #meter.draw{top:66px;width:128px}#meter.draw{font-size:17px;font-weight:700}
-.rot #bar{left:max(12px,env(safe-area-inset-top))}
+.rot #bar{left:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-bottom));top:max(8px,env(safe-area-inset-right))}
+.land #dtip{top:58px;font-size:16px;padding:6px 14px}
+.land #bar .key,.land #bar .flat{min-height:40px;padding:6px 12px}
+.rot #dtip{top:56px}
 </style>
 <section id="room" hidden>
   <div id="seats"></div>
