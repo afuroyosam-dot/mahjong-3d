@@ -1,0 +1,166 @@
+:root {
+  --felt: #0d5a38;
+  --wood: #6b3e22;
+  --ivory: #f4ead2;
+  --ink: #1b140e;
+  --gold: #d7b56d;
+  --panel: rgba(18, 14, 10, 0.78);
+  --line: rgba(215, 181, 109, 0.35);
+}
+
+* { box-sizing: border-box; }
+html, body, #app { margin: 0; height: 100%; overflow: hidden; background: #0a1610; }
+body {
+  font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "WenQuanYi Micro Hei", sans-serif;
+  color: var(--ivory);
+}
+#scene { display: block; width: 100%; height: 100%; touch-action: none; }
+#hud { position: absolute; inset: 0; pointer-events: none; }
+#hud button, #hud input, #hud .panel, #hud .clickable { pointer-events: auto; }
+body.shuffle-phase #hud .topbar,
+body.shuffle-phase #hud .topbar .panel { pointer-events: none; }
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 16px;
+  backdrop-filter: blur(10px);
+}
+
+.lobby {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(440px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  overflow: auto;
+}
+.account-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.account-row button { padding: 6px 10px; font-size: 13px; }
+.lobby h1 {
+  font-family: "Noto Serif TC", serif;
+  margin: 0 0 6px;
+  font-size: 28px;
+  color: var(--gold);
+}
+.lobby p { margin: 0 0 14px; opacity: 0.85; line-height: 1.5; font-size: 14px; }
+.row { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+label { font-size: 13px; opacity: 0.8; display: block; margin-bottom: 4px; }
+input, select {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #1a140f;
+  color: var(--ivory);
+  font: inherit;
+}
+button {
+  border: 0;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  background: #c9a15a;
+  color: #2a1b0c;
+}
+button.ghost { background: transparent; color: var(--ivory); border: 1px solid var(--line); }
+button:disabled { opacity: 0.45; cursor: default; }
+.seats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.seat {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px;
+  font-size: 13px;
+}
+.seat strong { color: var(--gold); }
+
+.topbar {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: flex-start;
+}
+.brand { font-family: "Noto Serif TC", serif; color: var(--gold); font-size: 18px; }
+.msg { font-size: 13px; max-width: 520px; line-height: 1.45; }
+.hash { font-size: 11px; opacity: 0.7; word-break: break-all; }
+
+.actions {
+  position: absolute;
+  left: 50%;
+  bottom: 86px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: min(920px, calc(100% - 16px));
+}
+.actions button { min-width: 72px; }
+.timer { font-variant-numeric: tabular-nums; color: var(--gold); }
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(6, 10, 8, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+}
+.result { width: min(560px, calc(100% - 24px)); max-height: 86vh; overflow: auto; }
+.result h2 { margin: 0 0 8px; color: var(--gold); font-family: "Noto Serif TC", serif; }
+.tai { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); padding: 4px 0; font-size: 14px; }
+.ok { color: #8ee0a8; }
+.bad { color: #ffb4a8; }
+.hint { font-size: 12px; opacity: 0.75; }
+.handbar {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  pointer-events: auto;
+  max-width: calc(100% - 12px);
+  overflow-x: auto;
+}
+.handbar button {
+  width: 46px;
+  height: 62px;
+  padding: 2px;
+  background: #f4ead2;
+  color: #1b140e;
+  border: 2px solid #cbb892;
+  font-size: 13px;
+  line-height: 1.1;
+  font-weight: 800;
+}
+.handbar button.sel { transform: translateY(-8px); border-color: #d7b56d; }
+
+@media (max-width: 640px) {
+  .lobby h1 { font-size: 22px; }
+  .lobby { top: 12px; transform: translate(-50%, 0); }
+  .topbar { flex-direction: column; }
+  .topbar .panel { padding: 8px 10px; }
+  .brand { font-size: 15px; }
+  .msg, .hash { font-size: 12px; }
+  body.shuffle-phase .topbar { max-height: 22vh; overflow: hidden; }
+  body.shuffle-phase .seats-hud { display: none; }
+  body.shuffle-phase .actions { bottom: 12px; }
+  .actions { bottom: 78px; }
+  .handbar button { width: 34px; height: 48px; font-size: 11px; }
+}
