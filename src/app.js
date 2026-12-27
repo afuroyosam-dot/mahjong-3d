@@ -28,7 +28,9 @@ let washLastRev = [];
 let washServerTick = 0;
 const washSumHist = makeWashSumHist();
 const washPose = new Float32Array(N * 7), washErr = new Float32Array(N * 3), washPrevShown = new Float32Array(N * 7);
-let washErrAt = 0, washNeedBlend = 0, washPendingWc = null;
+let washErrAt = 0, washNeedBlend = 0, washPendingWc = null, washBlendSpanMs = 120, washRollFrom = -1;
+const washBlendTarget = new Float32Array(N * 7);
+let callClock = makeCalloutClock();
 const isMobile = () => matchMedia('(pointer:coarse)').matches || Math.min(innerWidth, innerHeight) <= 540;
 const washReach = () => !!(prac || (table && hot(table.G.ph)));
 const handLim = () => washReach() ? HALF - 0.4 : 33.5;
@@ -369,11 +371,11 @@ function startWashLock() {
   washLock.onStep = () => washSumHist.record(washSim.tick, washSim.checksum());
   washOn = true; washLocalTick = 0;
   washSim.setMeta(washMeta.seed, washMeta.gen, washAutoMask());
-  washSumHist.clear(); washErr.fill(0); washErrAt = 0; washNeedBlend = 0; washPendingWc = null;
+  washSumHist.clear(); washErr.fill(0); washErrAt = 0; washNeedBlend = 0; washPendingWc = null; washRollFrom = -1; washBlendSpanMs = 120;
   washKind.fill(-1); washFlip = makeWashFlipAnim(); washLastRev = []; washServerTick = 0;
   washSumHist.record(washSim.tick, washSim.checksum());
 }
-function stopWashLock() { washOn = false; washSim = null; washLock = null; washStartGen = -1; washPendingWc = null; washNeedBlend = 0; washErr.fill(0); washKind.fill(-1); washFlip = makeWashFlipAnim(); washLastRev = []; washServerTick = 0; }
+function stopWashLock() { washOn = false; washSim = null; washLock = null; washStartGen = -1; washPendingWc = null; washNeedBlend = 0; washRollFrom = -1; washErr.fill(0); washKind.fill(-1); washFlip = makeWashFlipAnim(); washLastRev = []; washServerTick = 0; }
 function markWashBlend() {
   washPrevShown.set(shown);
   washNeedBlend = 1;
@@ -383,7 +385,27 @@ function finishWashBlend() {
   washSim.writePose(washPose);
   captureWashError(washPrevShown, washPose, washErr);
   washErrAt = performance.now();
+  washBlendSpanMs = washBlendSpan(washErr);
   washNeedBlend = 0;
+}
+function queueWashRollback(tick) {
+  tick = tick | 0;
+  if (washRollFrom < 0 || tick < washRollFrom) washRollFrom = tick;
+}
+function flushWashRollback() {
+  if (!washLock || !washSim) return 0;
+  let from = washRollFrom;
+  const mismatch = washLock.oldestMismatch ? washLock.oldestMismatch() : -1;
+  if (mismatch >= 0 && (from < 0 || mismatch < from)) from = mismatch;
+  washRollFrom = -1;
+  if (from < 0 || from >= washLock.tick) return 0;
+  const frame = washLock.canon[from % 120];
+  if (!frame) return 0;
+  markWashBlend();
+  const n = washLock.applyCanonical(from, frame);
+  washSumHist.record(washSim.tick, washSim.checksum());
+  finishWashBlend();
+  return n;
 }
 function replayWashFrom(tick) {
   if (!washLock || !washSim) return;
@@ -404,7 +426,7 @@ function applyWashCheck(m) {
   const tick = m.tick | 0;
   const hit = washChecksumMatch(washSumHist, tick, m.sum);
   if (!hit.known) {
-    if ((washSim.tick | 0) > tick + 8) return;
+    if ((washSim.tick | 0) > tick + 170) { washPendingWc = null; return; }
     washPendingWc = m; return;
   }
   washPendingWc = null;
@@ -451,15 +473,14 @@ function applyWashNet(m) {
   }
   if (m.t === 'wi' && washLock && Array.isArray(m.seats)) {
     const frame = { autoMask: m.auto | 0, seed: m.seed >>> 0, gen: m.gen | 0, seats: m.seats };
-    if ((m.tick | 0) < washLock.tick) {
-      markWashBlend();
-      washLock.applyCanonical(m.tick | 0, frame);
-      washSumHist.record(washSim.tick, washSim.checksum());
-      finishWashBlend();
-    } else washLock.canon[(m.tick | 0) % 120] = frame;
+    const tick = m.tick | 0;
+    washLock.canon[tick % 120] = frame;
+    if (tick < washLock.tick) {
+      const used = washLock.used[tick % 120];
+      if (!used || !framesEqual(used, frame)) queueWashRollback(tick);
+    }
   }
-  if (m.t === 'wc') applyWashCheck(m);
-  if (washPendingWc && washSim) applyWashCheck(washPendingWc);
+  if (m.t === 'wc') washPendingWc = m;
   if (washSim && Array.isArray(w.rev)) { washLastRev = w.rev; bindWashReveal(washSim, washLastRev, washKind); }
   if (washSim && Array.isArray(m.rev) && m.rev !== w.rev) { washLastRev = m.rev; bindWashReveal(washSim, washLastRev, washKind); }
 }
@@ -486,10 +507,11 @@ function tickWash(now, dt) {
   }
   if (!washOn || !washSim) startWashLock();
   washSim.setMeta(washMeta.seed, washMeta.gen, washAutoMask());
+  flushWashRollback();
   const behind = Math.max(0, (washServerTick | 0) - (washSim.tick | 0));
-  let acc = tickWash.acc = Math.min((tickWash.acc || 0) + dt, behind > 6 ? 0.2 : 0.05);
-  let n = 0, maxN = behind > 24 ? 36 : behind > 6 ? 16 : 3;
-  while (n < maxN && (acc >= 1 / 60 || washSim.tick + 2 < washServerTick)) {
+  let acc = tickWash.acc = Math.min((tickWash.acc || 0) + dt, 0.05);
+  let n = 0, maxN = behind > 8 ? 3 : 2;
+  while (n < maxN && acc >= 1 / 60) {
     const frame = emptyFrame(washSim.autoMask, washMeta.seed, washMeta.gen);
     const me = mySeat();
     if (me >= 0) frame.seats[me] = localWashInput();
@@ -510,9 +532,10 @@ function tickWash(now, dt) {
   tickWash.acc = acc;
   if (washPendingWc) applyWashCheck(washPendingWc);
   washSim.writePose(washPose);
-  const blend = washBlendWeight(performance.now() - washErrAt);
-  if (blend > 0.02) applyWashBlend(washPose, washErr, blend, shown);
-  else { shown.set(washPose); washErr.fill(0); }
+  const blend = washBlendWeight(performance.now() - washErrAt, washBlendSpanMs);
+  if (blend > 0.02) applyWashBlend(washPose, washErr, blend, washBlendTarget);
+  else { washBlendTarget.set(washPose); washErr.fill(0); }
+  followWashShown(shown, washBlendTarget);
   glueWashY(shown, washSim);
   if (washLastRev.length) bindWashReveal(washSim, washLastRev, washKind);
   syncWashFlipTargets(washFlip, washSim, now);
@@ -1073,7 +1096,7 @@ function hudPlay(who) {
   let o = null; try { o = seated && G.ph === PH.play && E && !E.r ? options(E, me) : null; } catch { o = null; }
   const claimPrompt = localClaimPromptActive(E, seated ? me : -1, o);
   const meldKey = E ? E.m.map(ms => ms.map(m => m.t + ':' + m.i.map(kOf).join('.')).join(',')).join('|') : '';
-  if (!on) { meldSeen = null; winSeen = ''; discSeen = ''; clearCall(); }
+  if (!on) { meldSeen = null; winSeen = ''; discSeen = ''; clearCall('force'); }
   else if (meldSeen === null) meldSeen = meldKey;
   else if (meldKey !== meldSeen) {
     const prev = meldSeen.split('|'), next = meldKey.split('|'); meldSeen = meldKey;
@@ -1085,10 +1108,11 @@ function hudPlay(who) {
   }
   const winKey = E?.r ? E.q + ':' + E.r.w.map(x => x.s + (x.f < 0 ? 'z' : 'h')).join() : '';
   if (winKey && winKey !== winSeen) { winSeen = winKey; for (const x of E.r.w) popAct(x.s, x.f < 0 ? '自摸！' : '胡！'); }
-  if (claimPrompt) clearCall();
+  if (claimPrompt) clearCall('claim');
   const dk = E && G.ph === PH.play && E.l >= 0 && E.lf >= 0 ? 'd:' + E.q + ':' + E.l + ':' + E.lf : '';
   if (dk && dk !== discSeen) { discSeen = dk; lastClaimK = kOf(E.l); if (shouldShowDiscardCallout(E, seated ? me : -1, o)) showCall('discard', E.lf, [lastClaimK]); }
-  if (daT && (now - daT >= 1650 || cine(now))) clearCall();
+  if (cine(now)) clearCall('force');
+  else paintCallout(calloutTick(callClock, now));
   $('sayb').hidden = !(sayT && now - sayT < 1400 && (!cine(now) || /[胡自摸]/.test($('sayb').textContent)));
   if (G.m) { const head = `${WIND[(E?.wind ?? G.m.q) % 4]}風圈 ${G.m.dl >= 0 ? WIND[E ? E.dl : G.m.dl] + '家莊' : ''}${(E ? E.lian : G.m.n) ? ' 連' + (E ? E.lian : G.m.n) : ''}`; const extra = `${E && G.ph === PH.play ? `還能摸 ${Math.max(0, (E.wlen ?? E.w.length) - limit(E))} 張` : ''}${table.hash ? `${E && G.ph === PH.play ? '\n' : ''}牌牆指紋 ${table.hash.slice(0, 12)}` : ''}`; set($('infob'), head + (infoOpen && extra ? ' ▴' : ' ▾')); set($('infod'), extra); $('infob').setAttribute('aria-expanded', infoOpen && extra ? 'true' : 'false'); $('infod').hidden = !(infoOpen && extra); }
   const key = o ? E.q + JSON.stringify(o) : '';
@@ -1114,28 +1138,39 @@ function armNudge() {
   const primary = acts.find(b => !b.classList.contains('pass')) || acts[0];
   for (const b of acts) b.classList.toggle('nudge', pulse && b === primary);
 }
-let callTimer = 0;
-function clearCall() {
-  if (callTimer) { clearTimeout(callTimer); callTimer = 0; }
-  const box = $('da'); if (box) { box.hidden = true; box.classList.remove('claim', 'flower'); box.querySelector('.tiles').replaceChildren(); }
-  if ($('hua')) $('hua').hidden = true;
-  daT = 0;
+function paintCallout(ev) {
+  const box = $('da'); if (!box) return;
+  if (!ev || ev.action === 'none' || ev.action === 'hold') {
+    if (callClock.visible && callClock.current) box.hidden = false;
+    return;
+  }
+  if (ev.action === 'hide') {
+    box.hidden = true; box.classList.remove('claim', 'flower'); box.querySelector('.tiles').replaceChildren();
+    if ($('hua')) $('hua').hidden = true;
+    daT = 0;
+    return;
+  }
+  if (ev.action === 'show' && ev.payload) {
+    const { kind, seat, kinds } = ev.payload;
+    const name = seatName(seat);
+    box.classList.toggle('claim', kind === 'claim');
+    box.classList.toggle('flower', kind === 'flower');
+    box.style.setProperty('--c', COL[seat] || COL[0]);
+    box.querySelector('.who b').textContent = [...name][0] || '';
+    box.querySelector('.who em').textContent = name;
+    box.querySelector('.tiles').innerHTML = ico(kinds[0]);
+    box.hidden = false; daT = callClock.shownAt;
+    if (kind !== 'discard') daKey = kind[0] + ':' + seat + ':' + kinds.join('.') + ':' + (table?.E?.q || 0);
+  }
+}
+function clearCall(reason) {
+  paintCallout(calloutRequestHide(callClock, performance.now(), reason || 'force'));
 }
 function showCall(kind, seat, kinds) {
   const E = table?.E, me = mySeat(), seated = table && table.G.seats[me] === table.me;
   let opt = null; try { opt = seated && E && !E.r ? options(E, me) : null; } catch { opt = null; }
-  if (!shouldShowTableCallout(kind, E, seated ? me : -1, opt)) { clearCall(); return; }
-  clearCall();
-  const box = $('da'), name = seatName(seat);
-  box.classList.toggle('claim', kind === 'claim');
-  box.classList.toggle('flower', kind === 'flower');
-  box.style.setProperty('--c', COL[seat] || COL[0]);
-  box.querySelector('.who b').textContent = [...name][0] || '';
-  box.querySelector('.who em').textContent = name;
-  box.querySelector('.tiles').innerHTML = ico(kinds[0]);
-  box.hidden = false; daT = performance.now();
-  if (kind !== 'discard') daKey = kind[0] + ':' + seat + ':' + kinds.join('.') + ':' + (table.E?.q || 0);
-  callTimer = setTimeout(clearCall, 1650);
+  if (!shouldShowTableCallout(kind, E, seated ? me : -1, opt)) { clearCall('claim'); return; }
+  paintCallout(calloutRequestShow(callClock, performance.now(), { kind, seat, kinds: kinds.slice() }));
 }
 function seatName(seat) {
   const t = table, G = t.G, id = G.seats[seat];
@@ -1476,6 +1511,7 @@ function frame(now) {
   const dt = Math.min(.05, (now-last)/1000); last = now; const t = table;
   if (t && now - syncT > 120) { syncT = now; sync(); }
   washTick();
+  if (t) paintCallout(calloutTick(callClock, now));
   const hw = !!t && (!!prac || hot(t.G.ph)); document.body.classList.toggle('hotw', hw); document.body.classList.toggle('rub', hw && !prac && ptr.size > 0); // 手還在牌上時，另一隻手碰到按鈕不算
   if (gatherAnim && (t?.G.ph === PH.build || diceHold)) {
     gatherAnim.t += dt; const plan = gatherAnim.plan, P0 = gatherAnim.P;
@@ -1795,7 +1831,7 @@ function placeSeats() {
   const minX = Math.min(...rim.map(p => p[0])), maxX = Math.max(...rim.map(p => p[0])), minY = Math.min(...rim.map(p => p[1])), maxY = Math.max(...rim.map(p => p[1]));
   const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
   const btnBox = id => stageRect($(id));
-  for (let i = 0; i < 4; i++) { const a = i*Math.PI/2, rel = (i-mySeat()+4) % 4, el = $('seat'+i), w = el.offsetWidth/2 + 4, h = el.offsetHeight/2 + 3; let u = 0, o = 46;
+  for (let i = 0; i < 4; i++) { const a = i*Math.PI/2, rel = (i-mySeat()+4) % 4, el = $('seat'+i); const ck = el.className; if (el.dataset.szk !== ck) { el.dataset.szk = ck; el.dataset.szw = String(el.offsetWidth); el.dataset.szh = String(el.offsetHeight); } const w = (+el.dataset.szw || el.offsetWidth)/2 + 4, h = (+el.dataset.szh || el.offsetHeight)/2 + 3; let u = 0, o = 46;
     if (rel === 2) o = -48; else if (rel) { u = rel === 1 ? 48 : -48; o = -16; } // 名牌放在桌沿外側，讓開兩側按鈕
     const th = mySeat()*Math.PI/2, v = new THREE.Vector3(u*Math.cos(th) + o*Math.sin(th), 1, -u*Math.sin(th) + o*Math.cos(th)).project(cam); let x = (v.x+1)/2*W, y = (1-v.y)/2*H;
     if (rel === 2) { // 對家名牌放到頂欄正中，離開牌牆
@@ -1832,9 +1868,9 @@ function hudMix() { const G = table?.G; if (!G) return; const pc = Math.round(mi
 function hud() {
   const t = table; if (!t) return; const G = t.G, seated = G.seats.includes(t.me), ids = G.seats.filter(Boolean), ok = ids.filter(id => rdOf(id) === G.k).length, pressed = myReadyOn(), act = BTN.includes(G.ph), named = G.ph !== 0 && !(G.ph >= PH.clear && G.ph <= PH.open) && !(G.ph === PH.dice && G.dp === 'pos');
   const who = id => { const i = G.seats.indexOf(id); if (isAuto(id) || (i >= 0 && G.ap?.[i])) return '託管中'; if (i >= 0 && G.au?.[i]) return '代打中'; if (isBot(id)) return '電腦' + id[3]; if (id === t.me) return t.name; if (i >= 0 && G.names?.[i]) return nick(G.names[i]); return nick(peers.find(p => p.peer === id)?.presence?.n); };
-  const hostId = G.host || G.owner, amHost = hostId === t.me, canKick = amHost && !hot(G.ph) && G.ph !== PH.turn;
-  for (let i = 0; i < 4; i++) { const id = G.seats[i], el = $('seat'+i), p = peers.find(p => p.peer === id); const kickable = canKick && id && id !== t.me && !(G.ph !== 0 && isBot(id));
-    el.className = 'seat' + (id ? '' : ' free') + (id && act && rdOf(id) === G.k ? ' ok' : '') + (id === t.me ? ' me' : '') + (G.ph ? ' on' : '') + (G.m && P5(G.ph) && (t.E ? t.E.dl : G.m.dl) === i ? ' boss' : '') + (G.ph === PH.play && t.E && t.E.t === i && t.E.s !== 'claim' ? ' turn' : '') + ((i-mySeat()+4) % 2 ? ' side' : '') + (kickable ? ' hostkick' : '');
+  const hostId = G.host || G.owner, amHost = hostId === t.me;
+  for (let i = 0; i < 4; i++) { const id = G.seats[i], el = $('seat'+i), p = peers.find(p => p.peer === id); const kickable = tableSeatKickVisible();
+    el.className = 'seat' + (id ? '' : ' free') + (id && act && rdOf(id) === G.k ? ' ok' : '') + (id === t.me ? ' me' : '') + (G.ph ? ' on' : '') + (G.m && P5(G.ph) && (t.E ? t.E.dl : G.m.dl) === i ? ' boss' : '') + (G.ph === PH.play && t.E && t.E.t === i && t.E.s !== 'claim' ? ' turn' : '') + ((i-mySeat()+4) % 2 ? ' side' : '');
     const [nm, sub] = el.children; set(nm, id ? who(id) : '沒人'); set(sub.children[0], named ? WIND[i] : ''); set(sub.children[1], id && G.m && P5(G.ph) ? String(G.m.sc[i]) : '');
     const kb = el.querySelector('.kick'); if (kb) { kb.hidden = !kickable; kb.dataset.seat = String(i); kb.dataset.id = id || ''; } }
   $('meter').hidden = !hot(G.ph) && G.ph !== PH.pick; $('meter').className = G.ph === PH.wash ? '' : 'draw'; $('tools').hidden = G.ph !== PH.wash || !seated;
@@ -1846,15 +1882,33 @@ function hud() {
   // 開洗前，座位和開始鍵都在桌面上的房間介面
   const home = G.ph === 0 ? $('panel') : $('dockrow'); if (b.parentNode !== home) home.append(b);
   drawRules(); $('panel').hidden = G.ph !== 0 || rulesOpen; $('seats').hidden = G.ph === 0;
-  if (G.ph === 0) for (let i = 0; i < 4; i++) { const id = G.seats[i], el = $('ps'+i), p = peers.find(p => p.peer === id), main = el.querySelector('.psmain') || el, kickable = canKick && id && id !== t.me;
+  if (G.ph === 0) for (let i = 0; i < 4; i++) { const id = G.seats[i], el = $('ps'+i), p = peers.find(p => p.peer === id), main = el.querySelector('.psmain') || el, kickable = lobbySeatKickVisible(G.ph, amHost, id, t.me);
     el.className = 'ps' + (id ? '' : ' free') + (id && rdOf(id) === G.k ? ' ok' : '') + (kickable ? ' hostkick' : ''); set(main.querySelector('b'), id ? [...who(id)][0] : ''); set(main.querySelector('span'), id ? who(id) : '等人'); main.disabled = !amHost || !isBot(id); main.title = amHost && isBot(id) ? '點一下請電腦離開' : '';
     const kb = el.querySelector('.kick'); if (kb) { kb.hidden = !kickable; kb.dataset.seat = String(i); kb.dataset.id = id || ''; } }
+  hudKickDrawer(who, amHost);
   $('bot').hidden = !amHost; $('bot').disabled = !amHost || !seated || ids.length > 3; b.disabled = G.ph === 0 && ids.length < 4 && !pressed;
   hudPlay(who); hudWash(); hudAutoPlay(); if (G.ph === PH.stir || G.ph === PH.pick) { $('mixbar').style.width = G.ph === PH.stir ? G.sr*100 + '%' : '100%'; set($('mixt'), G.ph === PH.stir ? '搓亂四張風牌' : !seated || picker(G) !== mySeat() ? (picker(G) < 0 ? '抽完了' : '輪到 ' + who(G.seats[picker(G)])) : '點一張抽位'); }
 }
 const askBot = i => { if (!table || (table.G.host || table.G.owner) !== table.me) return; mine.ab = [mine.ab[0]+1, i]; say({ k: 'ab', i }); sync(); };
 $('bot').onclick = () => askBot(-1);
 [0,1,2,3].forEach(i => { const el = $('ps'+i), main = el.querySelector('.psmain') || el; main.onclick = () => table && (table.G.host || table.G.owner) === table.me && isBot(table.G.seats[i]) && askBot(i); });
+function hudKickDrawer(who, amHost) {
+  const box = $('kicklist'); if (!box) return;
+  const G = table?.G;
+  if (!G || !infoOpen || G.ph === 0 || !amHost) { box.hidden = true; box.replaceChildren(); return; }
+  const rows = [];
+  for (let i = 0; i < 4; i++) {
+    const id = G.seats[i];
+    if (!drawerKickVisible(G.ph, amHost, id, table.me)) continue;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'kick'; b.hidden = false;
+    b.dataset.seat = String(i); b.dataset.id = id;
+    b.textContent = '移出 ' + who(id);
+    rows.push(b);
+  }
+  box.replaceChildren(...rows);
+  box.hidden = !rows.length;
+}
 function hudAutoPlay() {
   const btn = $('playauto'); if (!btn) return;
   const t = table, G = t?.G, seated = !!(G && G.seats.includes(t.me));
@@ -1882,7 +1936,7 @@ function bindKick(root) {
     askKick(true, seat);
   });
 }
-bindKick($('seats')); bindKick($('pseats'));
+bindKick($('seats')); bindKick($('pseats')); if ($('kicklist')) bindKick($('kicklist'));
 $('kickstay').onclick = () => askKick(false);
 $('kickgo').onclick = () => { const t = kickTarget; askKick(false); if (!t || !table) return; window.claude?.table?.kick({ seat: t.seat, id: t.id }); };
 $('kickask').onclick = e => { if (e.target === $('kickask')) askKick(false); };

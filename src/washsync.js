@@ -1,6 +1,8 @@
 /* 洗牌畫面同步：只在同一 tick 比對 checksum，校正時用視覺誤差衰減，不把牌硬拉回去。 */
 const WASH_SUM_RING = 180;
 const WASH_BLEND_MS = 120;
+const WASH_BLEND_MAX_MS = 280;
+const WASH_VIS_STEP = 1.55;
 
 function makeWashSumHist() {
   const tick = new Int32Array(WASH_SUM_RING);
@@ -36,6 +38,41 @@ function washBlendWeight(ageMs, spanMs) {
   const span = spanMs == null ? WASH_BLEND_MS : spanMs;
   if (!(ageMs >= 0) || ageMs >= span) return 0;
   return Math.exp(-ageMs / (span / 3));
+}
+
+function washBlendSpan(err) {
+  if (!err || !err.length) return WASH_BLEND_MS;
+  let mag = 0;
+  for (let i = 0; i < err.length; i += 3) {
+    const d = Math.hypot(err[i], err[i + 1]);
+    if (d > mag) mag = d;
+  }
+  return Math.max(WASH_BLEND_MS, Math.min(WASH_BLEND_MAX_MS, WASH_BLEND_MS + mag * 36));
+}
+
+function followWashShown(shown, target, maxStep) {
+  const cap = maxStep == null ? WASH_VIS_STEP : maxStep;
+  const n = Math.min(shown.length, target.length) / 7 | 0;
+  let maxD = 0;
+  for (let i = 0; i < n; i++) {
+    const o = i * 7;
+    const dx = target[o] - shown[o], dz = target[o + 2] - shown[o + 2];
+    const d = Math.hypot(dx, dz);
+    if (d > maxD) maxD = d;
+    if (d > cap && d > 1e-6) {
+      shown[o] += dx * cap / d;
+      shown[o + 2] += dz * cap / d;
+    } else {
+      shown[o] = target[o];
+      shown[o + 2] = target[o + 2];
+    }
+    shown[o + 1] = target[o + 1];
+    shown[o + 3] = target[o + 3];
+    shown[o + 4] = target[o + 4];
+    shown[o + 5] = target[o + 5];
+    shown[o + 6] = target[o + 6];
+  }
+  return maxD;
 }
 
 function captureWashError(prev, next, err) {
