@@ -39,34 +39,52 @@ function makeClient() {
       }
       for (let i = free.length - 1; i >= 0; i--) if (claimed.has(free[i])) free.splice(i, 1);
       const prev = shown.slice();
+      const rematch = [];
       for (const tile of tiles) {
         let inst = instOf.get(tile.id);
+        if (tile.p && tilesReady && !poseById.has(tile.id)) {
+          if (inst !== undefined) instOf.delete(tile.id);
+          rematch.push(tile); continue;
+        }
         if (inst === undefined) { inst = free.pop(); if (inst === undefined) continue; instOf.set(tile.id, inst); }
         if (tile.p) { target.set(tile.p, inst * 7); poseById.set(tile.id, tile.p); }
         else if (poseById.has(tile.id)) target.set(poseById.get(tile.id), inst * 7);
         else if (tilesReady && shown[inst * 7 + 1] > 0) target.set(shown.subarray(inst * 7, inst * 7 + 7), inst * 7);
         else target[inst * 7 + 1] = -20;
       }
-      for (const id of [...poseById.keys()]) if (!live.has(id)) poseById.delete(id);
-      if (tilesReady) {
-        const idAt = new Int32Array(N);
-        for (const [id, inst] of instOf) idAt[inst] = id;
+      if (rematch.length) {
+        const held = new Map();
+        for (const tile of tiles) if (!tile.p) { const inst = instOf.get(tile.id); if (inst !== undefined) held.set(inst, tile.id); }
+        const taken = new Set(instOf.values()), pool = [];
+        for (let i = 0; i < N; i++) if (!taken.has(i) || held.has(i)) pool.push(i);
+        const pairs = [];
+        for (const tile of rematch) for (const inst of pool) pairs.push([(shown[inst * 7] - tile.p[0]) ** 2 + (shown[inst * 7 + 2] - tile.p[2]) ** 2, tile.id, inst]);
+        pairs.sort((a, b) => a[0] - b[0]);
+        const claimed = new Set();
+        for (const [, id, inst] of pairs) {
+          if (instOf.has(id) || claimed.has(inst)) continue;
+          const prevId = held.get(inst); if (prevId) instOf.delete(prevId);
+          instOf.set(id, inst); claimed.add(inst);
+        }
+        const used = new Set(instOf.values());
         for (const tile of tiles) {
-          if (!tile.p) continue;
-          let inst = instOf.get(tile.id); if (inst === undefined) continue;
-          let bd = (shown[inst * 7] - tile.p[0]) ** 2 + (shown[inst * 7 + 2] - tile.p[2]) ** 2;
-          if (bd <= 30 * 30) continue;
-          let best = inst;
-          for (let i = 0; i < N; i++) {
-            const d = (shown[i * 7] - tile.p[0]) ** 2 + (shown[i * 7 + 2] - tile.p[2]) ** 2;
-            if (d < bd) { bd = d; best = i; }
-          }
-          if (best === inst) continue;
-          const other = idAt[best];
-          instOf.set(tile.id, best); idAt[best] = tile.id; target.set(tile.p, best * 7);
-          if (other) { instOf.set(other, inst); idAt[inst] = other; target.set(shown.subarray(inst * 7, inst * 7 + 7), inst * 7); }
+          if (tile.p || instOf.has(tile.id)) continue;
+          let inst = -1; for (let i = 0; i < N; i++) if (!used.has(i)) { inst = i; break; }
+          if (inst < 0) continue;
+          instOf.set(tile.id, inst); used.add(inst);
+        }
+        for (const tile of rematch) {
+          const inst = instOf.get(tile.id); if (inst === undefined) continue;
+          target.set(tile.p, inst * 7); poseById.set(tile.id, tile.p);
+        }
+        for (const tile of tiles) {
+          if (tile.p) continue;
+          const inst = instOf.get(tile.id); if (inst === undefined) continue;
+          if (poseById.has(tile.id)) target.set(poseById.get(tile.id), inst * 7);
+          else if (shown[inst * 7 + 1] > 0) target.set(shown.subarray(inst * 7, inst * 7 + 7), inst * 7);
         }
       }
+      for (const id of [...poseById.keys()]) if (!live.has(id)) poseById.delete(id);
       shown.set(target); tilesReady = true;
       return { gathering: false, remapped, prev, shown, instOf };
     }
@@ -106,9 +124,13 @@ function assertVisible(snap, label) {
       assert.equal(tile.o, 1, label + ' 沒座標時應是遮住中的牌');
     }
     const faceDown = X.upY(table.P, real) < -0.2;
+    const faceUp = X.upY(table.P, real) > 0.35;
     const openedWind = (table.G.ph === PH.open || table.G.ph === PH.seated) && X.WINDS.includes(real);
     if (faceDown && table.G.ph !== PH.look && !openedWind) {
       assert.equal(tile.k, undefined, label + ' 蓋牌漏了牌面 id=' + tile.id);
+    }
+    if (faceUp && table.G.ph === PH.dice) {
+      assert.equal(tile.k, X.kindOf(real), label + ' 抽位擲骰時翻開的牌應看得到牌面');
     }
   }
 }

@@ -24,12 +24,13 @@ function autoAt(seat, dice, el) {
   el = ((el % (SEG * 2)) + SEG * 2) % (SEG * 2);
   const d = Array.isArray(dice) ? dice : [1, 2, 3], sum = d[0] + d[1] + d[2], k = el < SEG ? 0 : 1;
   const off = (d[(seat + k) % 3] * 1.63 + sum * .71 + seat * 2.37 + k * 3.1) % SEG;
-  const [u, o] = MOVES[(sum + seat * 3 + k * (1 + d[1] % 3)) % 4](el + off * 3);
+  const mi = Math.abs(sum + seat * 3 + k * (1 + ((d[1] % 3) + 3) % 3)) % 4;
+  const [u, o] = MOVES[mi](el + off * 3);
   return [[u, o], 0];
 }
 function autoDice(seed, seat, k) {
-  const n = Math.abs(Math.floor(seed)) || 1;
-  return [1 + (n + seat * 3 + k) % 6, 1 + ((n >> 3) + seat + k * 2) % 6, 1 + ((n >> 6) + k + 1) % 6];
+  const n = Math.abs(Math.floor(Number(seed) || 1)) % 1000003 || 1;
+  return [1 + (n + seat * 3 + k) % 6, 1 + (Math.floor(n / 8) + seat + k * 2) % 6, 1 + (Math.floor(n / 64) + k + 1) % 6];
 }
 const world = (s, [u, o]) => { const c = Math.cos(s * Math.PI / 2), n = Math.sin(s * Math.PI / 2); return [num(u * c + o * n, -33.5, 33.5), num(-u * n + o * c, -33.5, 33.5)]; };
 

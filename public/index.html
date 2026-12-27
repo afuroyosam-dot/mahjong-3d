@@ -907,8 +907,13 @@ function applyTiles(tiles, ph) {
     instOf.set(id, inst); claimed.add(inst);
   }
   for (let i = free.length - 1; i >= 0; i--) if (claimed.has(free[i])) free.splice(i, 1);
+  const rematch = [];
   for (const tile of tiles) {
     let inst = instOf.get(tile.id);
+    if (tile.p && tilesReady && !poseById.has(tile.id)) { // 先前沒座標、現在回來了，依位置重接，避免對到別張牌
+      if (inst !== undefined) { instOf.delete(tile.id); idAt[inst] = 0; kindAt[inst] = -1; }
+      rematch.push(tile); continue;
+    }
     if (inst === undefined) { inst = free.pop(); if (inst === undefined) continue; instOf.set(tile.id, inst); }
     idAt[inst] = tile.id; kindAt[inst] = tile.k ?? -1;
     if (tile.p) { target.set(tile.p, inst * 7); poseById.set(tile.id, tile.p); }
@@ -916,18 +921,37 @@ function applyTiles(tiles, ph) {
     else if (tilesReady && shown[inst * 7 + 1] > 0) target.set(shown.subarray(inst * 7, inst * 7 + 7), inst * 7); // 換代號又暫無座標時，先留在原本桌上的位置
     else target[inst * 7 + 1] = -20;
   }
-  if (tilesReady) { // 遮住期間若代號對到別的格子，座標回來時依位置接回，避免橫越桌面
+  if (rematch.length) {
+    const held = new Map();
+    for (const tile of tiles) if (!tile.p) { const inst = instOf.get(tile.id); if (inst !== undefined) held.set(inst, tile.id); }
+    const taken = new Set(instOf.values()), pool = [];
+    for (let i = 0; i < N; i++) if (!taken.has(i) || held.has(i)) pool.push(i);
+    const pairs = [];
+    for (const tile of rematch) for (const inst of pool) pairs.push([(shown[inst*7]-tile.p[0])**2 + (shown[inst*7+2]-tile.p[2])**2, tile.id, inst]);
+    pairs.sort((a, b) => a[0] - b[0]);
+    const claimed = new Set();
+    for (const [, id, inst] of pairs) {
+      if (instOf.has(id) || claimed.has(inst)) continue;
+      const prevId = held.get(inst); if (prevId) instOf.delete(prevId);
+      instOf.set(id, inst); claimed.add(inst);
+    }
+    const used = new Set(instOf.values());
     for (const tile of tiles) {
-      if (!tile.p) continue;
-      let inst = instOf.get(tile.id); if (inst === undefined) continue;
-      let bd = (shown[inst*7]-tile.p[0])**2 + (shown[inst*7+2]-tile.p[2])**2;
-      if (bd <= 30*30) continue;
-      let best = inst;
-      for (let i = 0; i < N; i++) { const d = (shown[i*7]-tile.p[0])**2 + (shown[i*7+2]-tile.p[2])**2; if (d < bd) { bd = d; best = i; } }
-      if (best === inst) continue;
-      const other = idAt[best];
-      instOf.set(tile.id, best); idAt[best] = tile.id; kindAt[best] = tile.k ?? -1; target.set(tile.p, best * 7); poseById.set(tile.id, tile.p);
-      if (other) { instOf.set(other, inst); idAt[inst] = other; if (poseById.has(other)) target.set(poseById.get(other), inst * 7); else target.set(shown.subarray(inst*7, inst*7+7), inst * 7); }
+      if (tile.p || instOf.has(tile.id)) continue;
+      let inst = -1; for (let i = 0; i < N; i++) if (!used.has(i)) { inst = i; break; }
+      if (inst < 0) continue;
+      instOf.set(tile.id, inst); used.add(inst);
+    }
+    for (const tile of rematch) {
+      const inst = instOf.get(tile.id); if (inst === undefined) continue;
+      idAt[inst] = tile.id; kindAt[inst] = tile.k ?? -1; target.set(tile.p, inst * 7); poseById.set(tile.id, tile.p);
+    }
+    for (const tile of tiles) {
+      if (tile.p) continue;
+      const inst = instOf.get(tile.id); if (inst === undefined) continue;
+      idAt[inst] = tile.id; kindAt[inst] = tile.k ?? -1;
+      if (poseById.has(tile.id)) target.set(poseById.get(tile.id), inst * 7);
+      else if (shown[inst * 7 + 1] > 0) target.set(shown.subarray(inst * 7, inst * 7 + 7), inst * 7);
     }
   }
   for (const id of [...poseById.keys()]) if (!live.has(id)) poseById.delete(id);

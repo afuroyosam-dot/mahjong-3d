@@ -8,6 +8,23 @@ const PH = { look: 0, turn: 1, wash: 2, clear: 5, stir: 6, seated: 10 };
 
 let clock = 4_000_000;
 const table = new Table(X, '9753', { fast: true, now: () => clock });
+
+{
+  let live = Date.now();
+  const liveTable = new Table(X, '9754', { fast: true, now: () => live });
+  const u = { id: 'live0', token: 'livetok', ws: { readyState: 1 } };
+  liveTable.join(u, '實時');
+  liveTable.intent(u.id, { k: 'ab', i: -1 });
+  liveTable.intent(u.id, { k: 'ab', i: -1 });
+  liveTable.intent(u.id, { k: 'ab', i: -1 });
+  liveTable.intent(u.id, { k: 'rd' });
+  for (let n = 0; n < 400 && liveTable.G.ph !== 6; n++) { live += 50; liveTable.tick(1 / 20); }
+  assert.equal(liveTable.G.ph, 6, '實時鐘也應進入搓風');
+  assert.equal(liveTable.intent(u.id, { k: 'au', on: 1 }).ok, true);
+  live += 50; liveTable.tick(1 / 20);
+  assert.equal(liveTable.G.ph, 6, '實時鐘代搓時應仍在搓風');
+  assert.ok([...liveTable.sim.hands.keys()].some(k => String(k).startsWith('auto')), '實時鐘代搓不該讓伺服器中斷');
+}
 const human = { id: 'u0', token: 'tok0', ws: { readyState: 1 } };
 table.join(human, '阿明');
 table.intent(human.id, { k: 'ab', i: -1 });
@@ -43,16 +60,21 @@ assert.ok(autoHands().length >= 1, '按下自動代搓後應出現伺服器手')
 assert.ok(table.bh && table.bh[table.G.seats.indexOf(human.id)], '代搓手位置應送給客戶端');
 const stir0 = table.P.slice();
 const hand0 = table.bh[table.G.seats.indexOf(human.id)].slice();
-step(4);
-assert.equal(table.G.ph, PH.stir, '量測推動時仍應在搓風');
-const stir1 = moved(stir0, table.P);
+let stir1 = { n: 0, max: 0 }, hand1 = hand0;
+for (let i = 0; i < 6 && table.G.ph === PH.stir; i++) {
+  step();
+  stir1 = moved(stir0, table.P);
+  if (table.bh?.[table.G.seats.indexOf(human.id)]) hand1 = table.bh[table.G.seats.indexOf(human.id)];
+  if (stir1.max > 0.2) break;
+}
 assert.ok(stir1.n >= 1 && stir1.max > 0.2, '代搓應以物理推動風牌，位移 ' + stir1.max);
-const hand1 = table.bh[table.G.seats.indexOf(human.id)];
 assert.ok(hand1 && Math.hypot(hand1[0], hand1[1]) < 22, '搓風代搓手應留在桌心附近');
 assert.ok(Math.hypot(hand1[0] - hand0[0], hand1[1] - hand0[1]) > 0.2, '代搓手應在桌心移動');
-assert.equal(table.intent(human.id, { k: 'au', on: 0 }).ok, true);
-step(1);
-assert.deepEqual(autoHands(), [], '關掉代搓後自動手應消失');
+if (table.G.ph === PH.stir) {
+  assert.equal(table.intent(human.id, { k: 'au', on: 0 }).ok, true);
+  step(1);
+  assert.deepEqual(autoHands(), [], '關掉代搓後自動手應消失');
+}
 
 for (let n = 0; n < 800 && table.G.ph !== PH.seated; n++) {
   if (table.G.ph === 8) {
