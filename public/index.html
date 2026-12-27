@@ -57,6 +57,28 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 .seat.boss u{display:grid}.seat b:empty,.seat em:empty{display:none}
 .seat.side{flex-direction:column;gap:3px;padding:5px 9px}.seat.side .n{max-width:106px}
 .seat.free .n{color:var(--dim)}.seat.ok{box-shadow:0 0 0 2.5px var(--tile)}.seat.turn{box-shadow:0 0 0 3px #ffd86b}.seat.on{pointer-events:none}
+.seat.talk,.ps.talk b{box-shadow:0 0 0 3px #7dffb3,0 0 14px #7dffb388}
+.seat .spk{display:none;width:14px;height:10px;background:linear-gradient(#7dffb3,#7dffb3) 0 60%/3px 40% no-repeat,linear-gradient(#7dffb3,#7dffb3) 5px 20%/3px 80% no-repeat,linear-gradient(#7dffb3,#7dffb3) 10px 40%/3px 60% no-repeat}
+.seat.talk .spk{display:inline-block}
+.seat .bub,.ps .bub{display:none;position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);width:max-content;max-width:12em;padding:4px 8px;border-radius:10px;background:#fff6e6;color:#3a0f1a;font-size:13px;font-weight:700;line-height:1.25;white-space:nowrap;box-shadow:0 6px 14px #0007;z-index:6}
+.seat .bub:not([hidden]),.ps .bub:not([hidden]){display:block}
+#mic{min-width:5.6em;padding:6px 10px;font-size:13px}
+#mic.live{background:#1c8a62;color:#fff;animation:micpulse 1.1s ease-in-out infinite}
+#mic.gated{background:#8a5a12;color:#fff}
+#mic.off{opacity:.92}
+@keyframes micpulse{50%{filter:brightness(1.18);box-shadow:0 0 0 3px #7dffb388}}
+#sndpanel{position:absolute;top:54px;right:12px;z-index:7;width:min(240px,calc(100% - 24px));padding:10px 12px;border-radius:12px;background:#4a0f1cf2;box-shadow:inset 0 0 0 2px #ffffff24,0 10px 24px #0008;display:grid;gap:8px}
+#sndpanel[hidden]{display:none!important}
+#sndpanel label{display:grid;gap:3px;font-size:13px;color:var(--dim)}
+#sndpanel input[type=range]{width:100%}
+#sndpanel button{min-height:36px;border-radius:8px;background:#3a0f1acc;padding:6px 10px;text-align:left}
+#sndpanel button[aria-pressed=true]{background:var(--jade2);color:var(--ink)}
+.land #sndpanel{top:48px;right:8px;width:min(300px,62vw);padding:6px 8px;gap:4px 8px;grid-template-columns:1fr 1fr}
+.land #sndpanel button{min-height:30px;font-size:12px;padding:3px 8px}
+.land #sndpanel label{font-size:11px;gap:1px}
+.land #sndpanel input[type=range]{height:18px}
+.land #sndpanel #aichat{grid-column:1/-1}
+.land #mic{min-width:4.8em;font-size:12px;padding:5px 8px}
 .seat .kick,.ps .kick{display:none;min-width:36px;min-height:36px;padding:0 8px;border-radius:8px;background:#c4212d;color:#fff;font:700 16px/1 var(--sans);box-shadow:none}
 .seat .kick{display:none!important;pointer-events:none!important}
 .ps.hostkick{pointer-events:auto}
@@ -218,7 +240,15 @@ body.shake #stage{animation:shake .42s ease-in-out}
     <button class="flat" id="cam">俯視</button>
     <button class="tile" id="playauto" hidden aria-pressed="false">自動代打</button>
     <select class="flat" id="voice2" aria-label="語音"></select>
-    <button class="flat" id="snd" aria-pressed="true">聲音開</button>
+    <button class="flat" id="mic" aria-pressed="false">麥克風關</button>
+    <button class="flat" id="snd" aria-pressed="true" aria-expanded="false" aria-controls="sndpanel">聲音開</button>
+  </div>
+  <div id="sndpanel" hidden>
+    <button type="button" id="sndmaster" aria-pressed="true">聲音開</button>
+    <button type="button" id="micmode" aria-pressed="false">自由開麥</button>
+    <label>人聲／牌咖聊天<input id="chatvol" type="range" min="0" max="100" value="100"></label>
+    <label>報牌語音<input id="callvol" type="range" min="0" max="100" value="100"></label>
+    <button type="button" id="aichat" aria-pressed="true">AI 牌咖聊天 開</button>
   </div>
   <button class="tile" id="preset" hidden>洗牌預設<small></small></button>
   <div id="prac" hidden>
@@ -1795,7 +1825,7 @@ window.claude = (() => {
   let ws = null, me = '', token = '', up = false, wait = 500, ready;
   const first = new Promise(r => ready = r);
   const conn = new Set(), lobbySubs = new Set();
-  let lobbyTables = [], tableHandler = null, poseHandler = null, rejectHandler = null, kickHandler = null, washHandler = null, tableCode = '', lastSt = null, lastPose = null;
+  let lobbyTables = [], tableHandler = null, poseHandler = null, rejectHandler = null, kickHandler = null, washHandler = null, rtcHandler = null, tableCode = '', lastSt = null, lastPose = null;
   try { token = sessionStorage.getItem('mj-token') || ''; } catch {}
   const post = m => { if (up) ws.send(JSON.stringify(m)); };
   function open() {
@@ -1819,6 +1849,7 @@ window.claude = (() => {
       if (m.t === 'pong') return;
       if (m.t === 'no') { rejectHandler?.(m); return; }
       if (m.t === 'kick') { tableCode = ''; tableHandler = null; kickHandler?.(m); post({ t: 'join', r: 'lobby' }); return; }
+      if (m.t === 'ai_speak' || String(m.t || '').startsWith('rtc_')) { rtcHandler?.(m); return; }
     };
     ws.onclose = e => {
       if (e.code === 4000) { up = false; conn.forEach(f => f(false)); return; }
@@ -1855,7 +1886,10 @@ window.claude = (() => {
     onPose(f) { poseHandler = f; if (f && lastPose) f(lastPose); },
     onWash(f) { washHandler = f; },
     onReject(f) { rejectHandler = f; },
-    onKick(f) { kickHandler = f; }
+    onKick(f) { kickHandler = f; },
+    onRtc(f) { rtcHandler = f; },
+    rtc(m) { post(m); },
+    speech(text) { post({ t: 'player_speech', text }); }
   };
   return {
     use: async n => n === 'room' ? (await Promise.race([first, new Promise(r => setTimeout(() => r(false), 8000))])) && lobbyApi : null,
@@ -3473,6 +3507,605 @@ function drawerKickVisible(ph, isHost, id, me) {
   return (ph | 0) !== 0 && !!isHost && !!id && id !== me;
 }
 
+/* 防自觸：報牌／流程語音／AI 聊天播放期間暫停收音，並過濾剛唸過的牌名回音。 */
+const GATE_TAIL_MS = 400;
+const ECHO_WINDOW_MS = 1500;
+
+const TILE_SPEECH = {
+  m1: '一萬', m2: '二萬', m3: '三萬', m4: '四萬', m5: '五萬', m6: '六萬', m7: '七萬', m8: '八萬', m9: '九萬',
+  p1: '一筒', p2: '二筒', p3: '三筒', p4: '四筒', p5: '五筒', p6: '六筒', p7: '七筒', p8: '八筒', p9: '九筒',
+  s1: '一條', s2: '二條', s3: '三條', s4: '四條', s5: '五條', s6: '六條', s7: '七條', s8: '八條', s9: '九條',
+  z1: '東風', z2: '南風', z3: '西風', z4: '北風', z5: '紅中', z6: '發財', z7: '白板',
+  chi: '吃', pon: '碰', kong: '槓', ankong: '暗槓', addkong: '加槓', flower: '補花',
+  ting: '聽', hu: '胡', zimo: '自摸', pass: '過', draw: '流局'
+};
+
+const TILE_ALIASES = {
+  一萬: ['一萬', '1萬'], 二萬: ['二萬', '2萬'], 三萬: ['三萬', '3萬'], 四萬: ['四萬', '4萬'], 五萬: ['五萬', '5萬'],
+  六萬: ['六萬', '6萬'], 七萬: ['七萬', '7萬'], 八萬: ['八萬', '8萬'], 九萬: ['九萬', '9萬'],
+  一筒: ['一筒', '一餅', '1筒'], 二筒: ['二筒', '二餅'], 三筒: ['三筒', '三餅'], 四筒: ['四筒', '四餅'], 五筒: ['五筒', '五餅'],
+  六筒: ['六筒', '六餅'], 七筒: ['七筒', '七餅'], 八筒: ['八筒', '八餅'], 九筒: ['九筒', '九餅'],
+  一條: ['一條', '一索', '1條'], 二條: ['二條', '二索'], 三條: ['三條', '三索'], 四條: ['四條', '四索'], 五條: ['五條', '五索'],
+  六條: ['六條', '六索'], 七條: ['七條', '七索'], 八條: ['八條', '八索'], 九條: ['九條', '九索'],
+  東風: ['東風', '東'], 南風: ['南風', '南'], 西風: ['西風', '西'], 北風: ['北風', '北'],
+  紅中: ['紅中', '中'], 發財: ['發財', '發'], 白板: ['白板', '白']
+};
+
+function makeAudioGate() {
+  return {
+    gameVoiceBusy: false,
+    aiVoiceBusy: false,
+    busyUntil: 0,
+    recentCallouts: []
+  };
+}
+
+function clipSpeech(clip) {
+  return TILE_SPEECH[clip] || '';
+}
+
+function noteCallout(gate, now, clipOrName) {
+  if (!gate) return;
+  const name = TILE_SPEECH[clipOrName] || String(clipOrName || '').trim();
+  if (!name) return;
+  gate.recentCallouts.push({ name, at: now });
+  if (gate.recentCallouts.length > 12) gate.recentCallouts.splice(0, gate.recentCallouts.length - 12);
+}
+
+function setGameVoiceBusy(gate, busy, now, clip) {
+  if (!gate) return;
+  gate.gameVoiceBusy = !!busy;
+  if (busy && clip) noteCallout(gate, now, clip);
+  if (!busy && !gate.aiVoiceBusy) gate.busyUntil = now + GATE_TAIL_MS;
+}
+
+function setAiVoiceBusy(gate, busy, now) {
+  if (!gate) return;
+  gate.aiVoiceBusy = !!busy;
+  if (!busy && !gate.gameVoiceBusy) gate.busyUntil = now + GATE_TAIL_MS;
+}
+
+function gateBusy(gate, now) {
+  if (!gate) return false;
+  pruneCallouts(gate, now);
+  return !!(gate.gameVoiceBusy || gate.aiVoiceBusy || now < gate.busyUntil);
+}
+
+function pruneCallouts(gate, now) {
+  if (!gate) return;
+  gate.recentCallouts = (gate.recentCallouts || []).filter(x => now - x.at <= ECHO_WINDOW_MS);
+}
+
+function normSpeech(text) {
+  return String(text || '').replace(/[\s，。！？、,.!?~～…]/g, '');
+}
+
+function isCalloutEcho(gate, now, text) {
+  if (!gate) return false;
+  pruneCallouts(gate, now);
+  const raw = normSpeech(text);
+  if (!raw) return false;
+  for (const item of gate.recentCallouts) {
+    const aliases = TILE_ALIASES[item.name] || [item.name];
+    if (aliases.some(a => raw === a)) return true;
+    if (raw.length <= 3 && aliases.some(a => raw.includes(a) && raw.length <= a.length + 1)) return true;
+  }
+  return false;
+}
+
+function shouldAcceptSpeech(gate, now, text) {
+  if (gateBusy(gate, now)) return false;
+  if (isCalloutEcho(gate, now, text)) return false;
+  const t = String(text || '').trim();
+  return t.length >= 1;
+}
+
+function micHudLabel(on, gated, ptt, holding) {
+  if (!on) return '麥克風關';
+  if (gated) return '播報中暫停收音';
+  if (ptt && !holding) return '按住說話';
+  return '麥克風開';
+}
+
+/* 真人語音：同桌最多四家的 WebRTC mesh，低座位號負責發 offer。 */
+const DEFAULT_ICE = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun.cloudflare.com:3478' }
+];
+
+function makeVoiceChat(opts = {}) {
+  const send = opts.send || (() => {});
+  const onRemoteLevel = opts.onRemoteLevel || (() => {});
+  const peers = new Map();
+  let ice = DEFAULT_ICE.slice();
+  let localStream = null;
+  let mySeat = -1;
+  let chatVol = 1;
+  const audioHost = typeof document !== 'undefined' ? document.createElement('div') : null;
+  if (audioHost) { audioHost.id = 'rtc-audio'; audioHost.hidden = true; document.body.appendChild(audioHost); }
+
+  async function loadIce() {
+    try {
+      const r = await fetch('/api/rtc-config');
+      if (r.ok) {
+        const j = await r.json();
+        if (Array.isArray(j?.iceServers) && j.iceServers.length) ice = j.iceServers;
+      }
+    } catch {}
+  }
+
+  function setVolume(v) {
+    chatVol = Math.max(0, Math.min(1, v));
+    for (const p of peers.values()) if (p.audio) p.audio.volume = chatVol;
+  }
+
+  function closePeer(seat) {
+    const p = peers.get(seat);
+    if (!p) return;
+    try { p.pc.close(); } catch {}
+    try { p.audio?.remove(); } catch {}
+    try { p.src?.disconnect(); p.an?.disconnect(); } catch {}
+    peers.delete(seat);
+    onRemoteLevel(seat, 0);
+  }
+
+  function closeAll() {
+    for (const seat of [...peers.keys()]) closePeer(seat);
+  }
+
+  function meter(seat, stream) {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ac = opts.getAudioContext?.() || new Ctx();
+      const src = ac.createMediaStreamSource(stream);
+      const an = ac.createAnalyser();
+      an.fftSize = 512;
+      src.connect(an);
+      const data = new Uint8Array(an.frequencyBinCount);
+      const tick = () => {
+        const p = peers.get(seat);
+        if (!p || p.an !== an) return;
+        an.getByteTimeDomainData(data);
+        let sum = 0;
+        for (let i = 0; i < data.length; i++) { const v = (data[i] - 128) / 128; sum += v * v; }
+        onRemoteLevel(seat, Math.sqrt(sum / data.length));
+        p.raf = requestAnimationFrame(tick);
+      };
+      const slot = peers.get(seat);
+      if (slot) { slot.src = src; slot.an = an; }
+      tick();
+    } catch {}
+  }
+
+  function attachRemote(seat, stream) {
+    const p = peers.get(seat); if (!p) return;
+    let audio = p.audio;
+    if (!audio) {
+      audio = document.createElement('audio');
+      audio.autoplay = true;
+      audio.playsInline = true;
+      audio.setAttribute('playsinline', '');
+      audioHost?.appendChild(audio);
+      p.audio = audio;
+    }
+    audio.srcObject = stream;
+    audio.volume = chatVol;
+    audio.play?.().catch(() => {});
+    meter(seat, stream);
+  }
+
+  function ensurePc(seat) {
+    if (peers.has(seat)) return peers.get(seat);
+    const pc = new RTCPeerConnection({ iceServers: ice });
+    const slot = { pc, makingOffer: false, ignoreOffer: false, polite: mySeat > seat, audio: null, pendingIce: [] };
+    peers.set(seat, slot);
+    if (localStream) for (const tr of localStream.getTracks()) pc.addTrack(tr, localStream);
+    pc.onicecandidate = e => { if (e.candidate) send({ t: 'rtc_ice', toSeat: seat, candidate: e.candidate }); };
+    pc.ontrack = e => attachRemote(seat, e.streams[0] || new MediaStream([e.track]));
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') closePeer(seat);
+    };
+    pc.onnegotiationneeded = async () => {
+      if (mySeat < 0 || mySeat > seat) return;
+      try {
+        slot.makingOffer = true;
+        await pc.setLocalDescription(await pc.createOffer());
+        send({ t: 'rtc_offer', toSeat: seat, sdp: pc.localDescription });
+      } catch {}
+      finally { slot.makingOffer = false; }
+    };
+    return slot;
+  }
+
+  async function flushIce(slot) {
+    const q = slot.pendingIce.splice(0);
+    for (const c of q) { try { await slot.pc.addIceCandidate(c); } catch {} }
+  }
+
+  async function onSignal(msg) {
+    if (!msg) return;
+    if (msg.t === 'rtc_drop') { closePeer(msg.seat); return; }
+    if (msg.t === 'rtc_peers') {
+      const live = new Set((msg.seats || []).filter(s => s.human && s.seat !== mySeat).map(s => s.seat));
+      for (const seat of [...peers.keys()]) if (!live.has(seat)) closePeer(seat);
+      if (localStream) for (const seat of live) ensurePc(seat);
+      return;
+    }
+    const from = msg.fromSeat;
+    if (from == null || from === mySeat) return;
+    const slot = ensurePc(from);
+    const pc = slot.pc;
+    try {
+      if (msg.t === 'rtc_offer') {
+        const collision = slot.makingOffer || pc.signalingState !== 'stable';
+        slot.ignoreOffer = !slot.polite && collision;
+        if (slot.ignoreOffer) return;
+        if (collision) await pc.setLocalDescription({ type: 'rollback' });
+        await pc.setRemoteDescription(msg.sdp);
+        await flushIce(slot);
+        await pc.setLocalDescription(await pc.createAnswer());
+        send({ t: 'rtc_answer', toSeat: from, sdp: pc.localDescription });
+      } else if (msg.t === 'rtc_answer') {
+        if (pc.signalingState === 'have-local-offer') {
+          await pc.setRemoteDescription(msg.sdp);
+          await flushIce(slot);
+        }
+      } else if (msg.t === 'rtc_ice' && msg.candidate) {
+        if (!pc.remoteDescription) slot.pendingIce.push(msg.candidate);
+        else await pc.addIceCandidate(msg.candidate);
+      }
+    } catch {}
+  }
+
+  async function setLocalStream(stream) {
+    localStream = stream;
+    for (const [seat, slot] of peers) {
+      const senders = slot.pc.getSenders();
+      const tracks = stream ? stream.getAudioTracks() : [];
+      if (!tracks.length) {
+        for (const s of senders) { try { s.replaceTrack(null); } catch {} }
+        continue;
+      }
+      if (senders.length) { try { await senders[0].replaceTrack(tracks[0]); } catch {} }
+      else slot.pc.addTrack(tracks[0], stream);
+      if (mySeat >= 0 && mySeat < seat && slot.pc.signalingState === 'stable') {
+        try {
+          slot.makingOffer = true;
+          await slot.pc.setLocalDescription(await slot.pc.createOffer());
+          send({ t: 'rtc_offer', toSeat: seat, sdp: slot.pc.localDescription });
+        } catch {}
+        finally { slot.makingOffer = false; }
+      }
+    }
+  }
+
+  function setSeat(seat) { mySeat = seat; }
+
+  function syncHumans(seats) {
+    const live = (seats || []).filter(s => s !== mySeat && s >= 0);
+    for (const seat of [...peers.keys()]) if (!live.includes(seat)) closePeer(seat);
+    if (localStream) for (const seat of live) ensurePc(seat);
+  }
+
+  loadIce();
+  return { setLocalStream, setSeat, onSignal, syncHumans, closeAll, closePeer, setVolume, loadIce };
+}
+
+/* 統一房間麥克風：開關、按住說話、語音辨識、AI 對話泡泡與說話光圈。 */
+const MIC_CONSTRAINTS = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } };
+
+function storeGet(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch { return d; } }
+function storeSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
+
+function makeMicSystem(hooks = {}) {
+  const gate = makeAudioGate();
+  const chat = makeVoiceChat({
+    send: m => hooks.sendRtc?.(m),
+    onRemoteLevel: (seat, lv) => { remoteLv[seat] = lv; paintSpeak(); },
+    getAudioContext: () => hooks.getAudioContext?.()
+  });
+  let stream = null, rec = null, recOn = false, vadTimer = 0, mediaRec = null, chunks = [];
+  let micOn = false, ptt = storeGet('mj-ptt', '0') === '1', holding = false;
+  let chatVol = +storeGet('mj-chat-vol', '1') || 1;
+  let callVol = +storeGet('mj-call-vol', '1') || 1;
+  let aiChat = storeGet('mj-ai-chat', '1') !== '0';
+  let localLv = 0, meterRaf = 0, localAn = null;
+  const remoteLv = [0, 0, 0, 0];
+  const aiSpeak = [null, null, null, null];
+  const bubbles = [null, null, null, null];
+  let lastHumanSpeech = 0;
+
+  const $ = id => document.getElementById(id);
+
+  function gated() { return gateBusy(gate, performance.now()); }
+
+  function paintMicBtn() {
+    const btn = $('mic'); if (!btn) return;
+    const g = micOn && gated();
+    btn.textContent = micHudLabel(micOn, g, ptt, holding);
+    btn.setAttribute('aria-pressed', micOn ? 'true' : 'false');
+    btn.classList.toggle('live', micOn && !g);
+    btn.classList.toggle('gated', g);
+    btn.classList.toggle('off', !micOn);
+  }
+
+  function paintSpeak() {
+    const now = performance.now();
+    for (let s = 0; s < 4; s++) {
+      const el = $('seat' + s); if (!el) continue;
+      const ai = aiSpeak[s] && now < aiSpeak[s].until;
+      const human = (s === hooks.localSeat?.() ? localLv : remoteLv[s]) > 0.045;
+      el.classList.toggle('talk', !!(ai || human));
+      const bub = el.querySelector('.bub');
+      if (bub) {
+        const b = bubbles[s];
+        if (b && now < b.until) { bub.hidden = false; bub.textContent = b.text; }
+        else { bub.hidden = true; }
+      }
+      const ps = $('ps' + s), pb = ps?.querySelector('.bub');
+      if (pb) {
+        const b = bubbles[s];
+        if (b && now < b.until) { pb.hidden = false; pb.textContent = b.text; }
+        else pb.hidden = true;
+      }
+    }
+    const psTalk = s => {
+      const el = $('ps' + s); if (!el) return;
+      const ai = aiSpeak[s] && now < aiSpeak[s].until;
+      const human = (s === hooks.localSeat?.() ? localLv : remoteLv[s]) > 0.045;
+      el.classList.toggle('talk', !!(ai || human));
+    };
+    for (let s = 0; s < 4; s++) psTalk(s);
+    const duck = [...aiSpeak].some(x => x && now < x.until) || remoteLv.some(v => v > 0.05) || localLv > 0.06;
+    hooks.setDuck?.(duck);
+    paintMicBtn();
+  }
+
+  function showBubble(seat, text, holdMs) {
+    const line = String(text || '').slice(0, 28);
+    bubbles[seat] = { text: line, until: performance.now() + (holdMs || 2800) };
+    paintSpeak();
+  }
+
+  function noteGameVoice(busy, clip) {
+    const now = performance.now();
+    setGameVoiceBusy(gate, busy, now, clip);
+    if (busy) pauseListen();
+    else setTimeout(() => { if (!gateBusy(gate, performance.now())) resumeListen(); paintMicBtn(); }, GATE_TAIL_MS + 20);
+    paintMicBtn();
+  }
+  function noteAiVoice(busy) {
+    setAiVoiceBusy(gate, busy, performance.now());
+    if (busy) pauseListen();
+    else setTimeout(() => { if (!gateBusy(gate, performance.now())) resumeListen(); paintMicBtn(); }, GATE_TAIL_MS + 20);
+    paintMicBtn();
+  }
+
+  async function ensureStream() {
+    if (stream) return stream;
+    stream = await navigator.mediaDevices.getUserMedia(MIC_CONSTRAINTS);
+    hooks.unlockAudio?.();
+    startLocalMeter(stream);
+    await chat.setLocalStream(stream);
+    return stream;
+  }
+
+  function startLocalMeter(st) {
+    try {
+      const ac = hooks.getAudioContext?.();
+      if (!ac) return;
+      const src = ac.createMediaStreamSource(st);
+      localAn = ac.createAnalyser(); localAn.fftSize = 512; src.connect(localAn);
+      const data = new Uint8Array(localAn.frequencyBinCount);
+      const tick = () => {
+        if (!localAn) return;
+        localAn.getByteTimeDomainData(data);
+        let sum = 0; for (let i = 0; i < data.length; i++) { const v = (data[i] - 128) / 128; sum += v * v; }
+        localLv = micOn && (!ptt || holding) ? Math.sqrt(sum / data.length) : 0;
+        paintSpeak();
+        meterRaf = requestAnimationFrame(tick);
+      };
+      cancelAnimationFrame(meterRaf); tick();
+    } catch {}
+  }
+
+  function stopStream() {
+    try { stream?.getTracks().forEach(t => t.stop()); } catch {}
+    stream = null; localLv = 0; localAn = null;
+    cancelAnimationFrame(meterRaf);
+    chat.setLocalStream(null);
+  }
+
+  function pauseListen() {
+    recOn = false;
+    try { rec?.stop(); } catch {}
+  }
+  function resumeListen() {
+    if (!micOn) return;
+    if (ptt && !holding) return;
+    if (gated()) return;
+    startRecogniser();
+  }
+
+  function acceptText(text) {
+    const now = performance.now();
+    if (!shouldAcceptSpeech(gate, now, text)) return;
+    lastHumanSpeech = now;
+    hooks.sendSpeech?.(String(text).trim());
+  }
+
+  function startRecogniser() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { startVad(); return; }
+    if (rec) { try { rec.start(); recOn = true; } catch {} return; }
+    rec = new SR();
+    rec.lang = 'zh-TW'; rec.continuous = true; rec.interimResults = false;
+    rec.onresult = e => {
+      if (!micOn || gated() || (ptt && !holding)) return;
+      const last = e.results[e.results.length - 1];
+      const text = last?.[0]?.transcript || '';
+      if (text) acceptText(text);
+    };
+    rec.onend = () => { recOn = false; if (micOn && !gated() && (!ptt || holding)) try { rec.start(); recOn = true; } catch {} };
+    rec.onerror = () => { recOn = false; };
+    try { rec.start(); recOn = true; } catch { startVad(); }
+  }
+
+  function startVad() {
+    if (vadTimer) return;
+    vadTimer = setInterval(() => {
+      if (!micOn || gated() || (ptt && !holding) || !stream) return;
+      if (localLv > 0.07) beginChunk();
+      else if (mediaRec && mediaRec.state === 'recording' && localLv < 0.035) endChunk();
+    }, 180);
+  }
+
+  function beginChunk() {
+    if (mediaRec || !stream) return;
+    chunks = [];
+    try {
+      mediaRec = new MediaRecorder(stream);
+      mediaRec.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
+      mediaRec.onstop = async () => {
+        const blob = new Blob(chunks, { type: mediaRec?.mimeType || 'audio/webm' });
+        mediaRec = null;
+        if (blob.size < 800 || gated()) return;
+        try {
+          const r = await fetch('/api/stt', { method: 'POST', headers: { 'content-type': blob.type || 'audio/webm' }, body: blob });
+          const j = await r.json();
+          if (j?.text) acceptText(j.text);
+        } catch {}
+      };
+      mediaRec.start();
+    } catch { mediaRec = null; }
+  }
+  function endChunk() {
+    try { if (mediaRec && mediaRec.state === 'recording') mediaRec.stop(); } catch {}
+  }
+
+  async function setMic(on) {
+    hooks.unlockAudio?.();
+    micOn = !!on;
+    if (micOn) {
+      try { await ensureStream(); }
+      catch { micOn = false; hooks.note?.('無法開啟麥克風，請允許權限後再試。'); }
+    } else {
+      pauseListen(); endChunk(); stopStream(); holding = false;
+    }
+    hooks.sendRtc?.({ t: 'rtc_mic_state', on: micOn });
+    if (micOn) resumeListen();
+    paintMicBtn(); paintSpeak();
+  }
+
+  function setPtt(on) {
+    ptt = !!on; storeSet('mj-ptt', ptt ? '1' : '0');
+    if (ptt) pauseListen();
+    else if (micOn) resumeListen();
+    paintPanel(); paintMicBtn();
+  }
+
+  function paintPanel() {
+    const pttBtn = $('micmode'); if (pttBtn) { pttBtn.textContent = ptt ? '按住說話' : '自由開麥'; pttBtn.setAttribute('aria-pressed', ptt ? 'true' : 'false'); }
+    const ai = $('aichat'); if (ai) { ai.textContent = aiChat ? 'AI 牌咖聊天 開' : 'AI 牌咖聊天 關'; ai.setAttribute('aria-pressed', aiChat ? 'true' : 'false'); }
+    if ($('chatvol')) $('chatvol').value = String(Math.round(chatVol * 100));
+    if ($('callvol')) $('callvol').value = String(Math.round(callVol * 100));
+  }
+
+  function bind() {
+    const mic = $('mic');
+    if (mic) {
+      const down = e => { if (!ptt || !micOn) return; e.preventDefault(); holding = true; resumeListen(); paintMicBtn(); };
+      const up = () => { if (!ptt) return; holding = false; pauseListen(); endChunk(); paintMicBtn(); };
+      mic.addEventListener('pointerdown', down);
+      mic.addEventListener('pointerup', up);
+      mic.addEventListener('pointerleave', up);
+      mic.addEventListener('pointercancel', up);
+      mic.onclick = () => { if (ptt) { if (!micOn) setMic(true); return; } setMic(!micOn); };
+    }
+    $('snd')?.addEventListener('click', e => {
+      e.preventDefault();
+      const p = $('sndpanel'); if (!p) return;
+      p.hidden = !p.hidden;
+    });
+    $('sndmaster')?.addEventListener('click', () => hooks.toggleSound?.());
+    $('micmode')?.addEventListener('click', () => setPtt(!ptt));
+    $('aichat')?.addEventListener('click', () => { aiChat = !aiChat; storeSet('mj-ai-chat', aiChat ? '1' : '0'); paintPanel(); });
+    $('chatvol')?.addEventListener('input', e => { chatVol = (+e.target.value || 0) / 100; storeSet('mj-chat-vol', String(chatVol)); chat.setVolume(chatVol); hooks.setChatVol?.(chatVol); });
+    $('callvol')?.addEventListener('input', e => { callVol = (+e.target.value || 0) / 100; storeSet('mj-call-vol', String(callVol)); hooks.setCallVol?.(callVol); });
+    document.addEventListener('pointerdown', e => {
+      const p = $('sndpanel'); if (!p || p.hidden) return;
+      if (p.contains(e.target) || e.target.id === 'snd') return;
+      p.hidden = true;
+    });
+    paintPanel(); paintMicBtn();
+    chat.setVolume(chatVol);
+    hooks.setChatVol?.(chatVol);
+    hooks.setCallVol?.(callVol);
+  }
+
+  async function playAiSpeak(msg) {
+    if (!aiChat) { showBubble(msg.seat, msg.text, 2800); return; }
+    const seat = msg.seat | 0;
+    showBubble(seat, msg.text, 6000);
+    noteAiVoice(true);
+    aiSpeak[seat] = { until: performance.now() + 5000 };
+    paintSpeak();
+    const done = () => {
+      aiSpeak[seat] = { until: performance.now() + 200 };
+      const b = bubbles[seat]; if (b) b.until = performance.now() + 1500;
+      noteAiVoice(false); paintSpeak();
+    };
+    if (!msg.audioB64) { setTimeout(done, 1800); return; }
+    try {
+      hooks.unlockAudio?.();
+      const ac = hooks.getAudioContext?.();
+      const raw = Uint8Array.from(atob(msg.audioB64), c => c.charCodeAt(0));
+      if (ac) {
+        const buf = await ac.decodeAudioData(raw.buffer.slice(0));
+        const src = ac.createBufferSource(), g = ac.createGain();
+        src.buffer = buf; g.gain.value = chatVol; src.connect(g).connect(ac.destination); src.start();
+        aiSpeak[seat] = { until: performance.now() + buf.duration * 1000 + 200 };
+        src.onended = done;
+        return;
+      }
+      const a = new Audio(URL.createObjectURL(new Blob([raw], { type: 'audio/mpeg' })));
+      a.volume = chatVol; a.onended = done; await a.play();
+    } catch { setTimeout(done, 1600); }
+  }
+
+  function onNet(msg) {
+    if (!msg) return;
+    if (msg.t === 'ai_speak') { playAiSpeak(msg); return; }
+    if (String(msg.t || '').startsWith('rtc_')) chat.onSignal(msg);
+  }
+
+  function onTable(G, seat) {
+    chat.setSeat(seat);
+    const humans = [];
+    (G?.seats || []).forEach((id, s) => { if (id && !/^bot\d$/.test(id) && !/^ap\d$/.test(id)) humans.push(s); });
+    chat.syncHumans(humans);
+  }
+
+  function leave() {
+    setMic(false);
+    chat.closeAll();
+    for (let i = 0; i < 4; i++) { aiSpeak[i] = null; bubbles[i] = null; remoteLv[i] = 0; }
+  }
+
+  bind();
+  setInterval(paintSpeak, 240);
+
+  return {
+    gate, noteGameVoice, noteAiVoice, onNet, onTable, leave, showBubble, setMic,
+    get micOn() { return micOn; },
+    get callVol() { return callVol; },
+    get chatVol() { return chatVol; },
+    get aiChat() { return aiChat; },
+    gated, paintMicBtn
+  };
+}
+
 {
 const $ = i => document.getElementById(i), WIND = '東南西北', COL = ['#ffd24a', '#64b8ff', '#ff94bd', '#86e0b4'];
 const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2;
@@ -3569,6 +4202,7 @@ async function enter(code, create) {
   net0?.onWash(m => { if (table) applyWashNet(m); });
   net0?.onReject(m => { if (table) { table.note = m.why || '這個動作不行'; table.noteT = performance.now(); hud(); } });
   net0?.onKick(m => kickedOut(m?.why || '你已被房主移出牌桌'));
+  net0?.onRtc(m => micSys?.onNet(m));
   let room = null, note = '';
   if (lobby) try { note = ''; room = await lobby.join('table-' + code); } catch (e) { note = e?.code === 'not_permitted' ? '你沒有連線權限，先開單人桌。' : '連不上那一桌，先開單人桌。'; }
   else note = '沒有多人連線，這是單人桌。';
@@ -3587,6 +4221,7 @@ async function enter(code, create) {
   net?.onWash(applyWashNet);
   net?.onReject(m => { if (table) { table.note = m.why || '這個動作不行'; table.noteT = performance.now(); hud(); } });
   net?.onKick(m => kickedOut(m?.why || '你已被房主移出牌桌'));
+  net?.onRtc(m => micSys?.onNet(m));
   if (enter.pending) { const st = enter.pending; enter.pending = null; applyState(st); }
   say({ k: 'n', n: name });
   say({ k: 'voice', v: voiceMode });
@@ -3605,7 +4240,7 @@ function applyState(st) {
   else t.autoT0 = 0;
   if (st.tiles && !(st.g?.ph === PH.wash && washOn && washView)) applyTiles(st.tiles, st.g?.ph);
   if (st.dice) t.G.dc = st.dice;
-  hud(); hearTable(); hearRoom();
+  hud(); hearTable(); hearRoom(); micSys?.onTable(t.G, localSeat());
 }
 function pushPoseSample() {
   const now = performance.now();
@@ -4007,6 +4642,7 @@ function exit() {
   lobby?.presence({ t: null }).catch(() => {});
   try { history.replaceState(null, '', location.pathname + location.search); } catch {}
   target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); predOn = false; predSeeded = false; if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; handOrder = []; handManual = false; handRound = ''; $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; phaseVoiceTrack.reset(); roomVoiceTrack.reset(); stopVoice(true);
+  micSys?.leave();
   $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; fit(); drawLobby();
 }
 function kickedOut(why) {
@@ -4018,6 +4654,7 @@ function kickedOut(why) {
   try { history.replaceState(null, '', location.pathname + location.search); } catch {}
   target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); predOn = false; predSeeded = false; if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; handOrder = []; handManual = false; handRound = ''; $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; phaseVoiceTrack.reset(); stopVoice(true);
   roomVoiceTrack.reset();
+  micSys?.leave();
   $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; if ($('code')) $('code').value = ''; fit(); drawLobby();
 }
 const say = p => { const net = window.claude?.table; if (!table || !net) return; if (p.k) net.send(p); else if (p.h !== undefined) net.send({ k: 'h', h: p.h }); else if (p.n) net.send({ k: 'n', n: p.n }); else if (p.rd !== undefined) net.send({ k: 'rd', on: p.on ?? (p.rd ? 1 : 0) }); else if (p.fl) net.send({ k: 'fl', id: p.fl[1] }); else if (p.sl) net.send({ k: 'sl', x: p.sl[1], z: p.sl[2] }); else if (p.pt) net.send({ k: 'pt', w: p.pt[1] }); else if (p.ab) net.send({ k: 'ab', i: p.ab[1] }); else if (p.au !== undefined) net.send({ k: 'au', on: p.au }); else if (p.a) { const a = p.a; net.send({ k: 'a', q: a[1], a: a[2], v: a[3], x: a[4] }); } };
@@ -4501,7 +5138,7 @@ function seatName(seat) {
   const t = table, G = t.G, id = G.seats[seat];
   if (isAuto(id) || G.ap?.[seat]) return '託管中';
   if (G.au?.[seat]) return '代打中';
-  if (isBot(id)) return '電腦' + id[3];
+  if (isBot(id)) return G.personas?.[seat] || G.names?.[seat] || ('電腦' + id[3]);
   if (id === t.me) return t.name;
   if (G.names?.[seat]) return nick(G.names[seat]);
   return nick(peers.find(p => p.peer === id)?.presence?.n);
@@ -4906,12 +5543,14 @@ const stats0 = G => { if (G.ph === PH.wash) { G.st = [0, 0, 0]; hitSeen = 0; } }
 let ac, nz;
 function audio() { if (ac) { ac.resume?.(); warmVoices(); return; } try { ac = new AudioContext(); nz = ac.createBuffer(1, 2400, ac.sampleRate); const d = nz.getChannelData(0); let s = 11; for (let i = 0; i < d.length; i++) { s = s*16807 % 2147483647; d[i] = (s/1073741823-1)*Math.exp(-i/260); } ac.resume?.(); warmVoices(); } catch {} }
 let clackAt = 0;
+let duckGame = false, callVol = 1, chatVol = 1;
+function gameGain() { return (sound ? 1 : 0) * callVol * (duckGame ? 0.45 : 1); }
 function clack(n, loud) {
   if (!sound || !ac) return;
   const t = ac.currentTime; if (t - clackAt < (isMobile() ? 0.04 : 0.028)) return; clackAt = t;
   n = Math.min(isMobile() ? 3 : 4, n);
   for (let i = 0; i < n; i++) { const a = t + i*.011, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), v = (hitSeen*31 + i*57) % 100/100;
-    s.buffer = nz; s.playbackRate.value = .8 + v*.7; f.type = 'bandpass'; f.frequency.value = 1700 + v*2300; f.Q.value = 3.2; g.gain.value = (.12 + num(loud, 0, 1)*.8)/Math.sqrt(n); s.connect(f).connect(g).connect(ac.destination); s.start(a); s.onended = () => { try { s.disconnect(); f.disconnect(); g.disconnect(); } catch {} }; }
+    s.buffer = nz; s.playbackRate.value = .8 + v*.7; f.type = 'bandpass'; f.frequency.value = 1700 + v*2300; f.Q.value = 3.2; g.gain.value = gameGain() * (.12 + num(loud, 0, 1)*.8)/Math.sqrt(n); s.connect(f).connect(g).connect(ac.destination); s.start(a); s.onended = () => { try { s.disconnect(); f.disconnect(); g.disconnect(); } catch {} }; }
 }
 
 /* ---------- 語音：打牌、吃碰槓、補花、胡牌 ---------- */
@@ -4990,6 +5629,7 @@ function stopVoice(hard) {
   if (vHtml) { try { vHtml.pause(); } catch {} vHtml = null; }
   try { speechSynthesis.cancel(); } catch {}
   voiceBusy = false; vClip = '';
+  micSys?.noteGameVoice(false);
 }
 function speakZh(text) {
   if (!text || !sound || voiceMode === 'off') { voiceBusy = false; vClip = ''; drainVoice(); return; }
@@ -4997,9 +5637,10 @@ function speakZh(text) {
     const u = new SpeechSynthesisUtterance(String(text));
     u.lang = 'zh-TW'; u.rate = 1.02;
     voiceBusy = true; vClip = 'tts';
-    u.onend = u.onerror = () => { voiceBusy = false; vClip = ''; drainVoice(); };
+    micSys?.noteGameVoice(true, 'tts');
+    u.onend = u.onerror = () => { voiceBusy = false; vClip = ''; micSys?.noteGameVoice(false); drainVoice(); };
     speechSynthesis.speak(u);
-  } catch { voiceBusy = false; vClip = ''; drainVoice(); }
+  } catch { voiceBusy = false; vClip = ''; micSys?.noteGameVoice(false); drainVoice(); }
 }
 async function playVoiceClip(pack, clip, preview, fallback) {
   if (!pack && !fallback) return;
@@ -5008,24 +5649,25 @@ async function playVoiceClip(pack, clip, preview, fallback) {
   audio();
   stopVoice(false);
   voiceBusy = true; vClip = clip || 'tts';
+  micSys?.noteGameVoice(true, clip);
   const data = pack && clip ? await loadVoice(pack, clip) : null;
   if (!data) {
     if (fallback) { speakZh(fallback); return; }
-    voiceBusy = false; vClip = ''; drainVoice(); return;
+    voiceBusy = false; vClip = ''; micSys?.noteGameVoice(false); drainVoice(); return;
   }
-  if (!preview && (!sound || voiceMode === 'off')) { voiceBusy = false; vClip = ''; drainVoice(); return; }
+  if (!preview && (!sound || voiceMode === 'off')) { voiceBusy = false; vClip = ''; micSys?.noteGameVoice(false); drainVoice(); return; }
   if (data.duration && ac) {
     try {
       const src = ac.createBufferSource(), g = ac.createGain();
-      src.buffer = data; g.gain.value = 1; src.connect(g).connect(ac.destination); src.start();
+      src.buffer = data; g.gain.value = gameGain(); src.connect(g).connect(ac.destination); src.start();
       vSrc = src; vGain = g;
-      src.onended = () => { if (vSrc === src) { vSrc = vGain = null; voiceBusy = false; vClip = ''; drainVoice(); } };
+      src.onended = () => { if (vSrc === src) { vSrc = vGain = null; voiceBusy = false; vClip = ''; micSys?.noteGameVoice(false); drainVoice(); } };
       return;
     } catch {}
   }
   const url = typeof data === 'string' ? data : voiceUrl(pack, clip);
-  try { const a = new Audio(url); vHtml = a; a.onended = () => { if (vHtml === a) { vHtml = null; voiceBusy = false; vClip = ''; drainVoice(); } }; await a.play(); }
-  catch { voiceBusy = false; vClip = ''; drainVoice(); }
+  try { const a = new Audio(url); a.volume = gameGain(); vHtml = a; a.onended = () => { if (vHtml === a) { vHtml = null; voiceBusy = false; vClip = ''; micSys?.noteGameVoice(false); drainVoice(); } }; await a.play(); }
+  catch { voiceBusy = false; vClip = ''; micSys?.noteGameVoice(false); drainVoice(); }
 }
 function drainVoice() {
   if (voiceBusy || !voiceQ.length) return;
@@ -5148,8 +5790,8 @@ const send = () => {
 };
 
 /* ---------- 介面 ---------- */
-$('pseats').innerHTML = [0,1,2,3].map(i => `<div class="ps" id="ps${i}" style="--c:${COL[i]}"><button type="button" class="psmain"><b></b><span></span></button><button type="button" class="kick" hidden>×</button></div>`).join('');
-$('seats').innerHTML = [0,1,2,3].map(i => `<div class="seat" id="seat${i}"><span class="n"></span><div><b></b><em></em><u>莊</u></div><button type="button" class="kick" hidden>×</button></div>`).join('');
+$('pseats').innerHTML = [0,1,2,3].map(i => `<div class="ps" id="ps${i}" style="--c:${COL[i]}"><button type="button" class="psmain"><b></b><span></span></button><span class="bub" hidden></span><button type="button" class="kick" hidden>×</button></div>`).join('');
+$('seats').innerHTML = [0,1,2,3].map(i => `<div class="seat" id="seat${i}"><span class="n"></span><div><b></b><em></em><u>莊</u></div><i class="spk" aria-hidden="true"></i><span class="bub" hidden></span><button type="button" class="kick" hidden>×</button></div>`).join('');
 function placeSeats() {
   document.body.classList.toggle('top', topView);
   if (table.G.ph === 0) { const a = mySeat()*Math.PI/2, v = new THREE.Vector3(Math.sin(a)*24.5, 0, Math.cos(a)*24.5).project(cam), ph = $('panel').offsetHeight; // 四家同一個高度；等待畫面，壓到牌沒關係
@@ -5162,7 +5804,7 @@ function placeSeats() {
     if (rel === 2) o = -48; else if (rel) { u = rel === 1 ? 48 : -48; o = -16; } // 名牌放在桌沿外側，讓開兩側按鈕
     const th = mySeat()*Math.PI/2, v = new THREE.Vector3(u*Math.cos(th) + o*Math.sin(th), 1, -u*Math.sin(th) + o*Math.cos(th)).project(cam); let x = (v.x+1)/2*W, y = (1-v.y)/2*H;
     if (rel === 2) { // 對家名牌放到頂欄正中，離開牌牆
-      const leave = btnBox('leave'), copy = btnBox('copy'), look = btnBox('cam'), snd = btnBox('snd');
+      const leave = btnBox('leave'), copy = btnBox('copy'), look = btnBox('cam'), snd = btnBox('mic') || btnBox('snd');
       x = W / 2; y = (Math.min(leave.t, look.t) + Math.max(leave.b, look.b)) / 2;
       const minX = Math.max(leave.r, copy.r) + w + 8, maxX = Math.min(look.l, snd.l) - w - 8;
       if (minX <= maxX) x = num(x, minX, maxX);
@@ -5194,7 +5836,7 @@ addEventListener('pointerdown', e => { if (!infoOpen || $('info').contains(e.tar
 function hudMix() { const G = table?.G; if (!G) return; const pc = Math.round(mix*100); $('mixbar').style.width = pc + '%'; set($('mixt'), `洗勻度 ${pc}%${land ? '\n' : '　'}碰撞 ${G.st[1]}${land ? '\n' : '　'}翻面 ${G.st[2]}`); }
 function hud() {
   const t = table; if (!t) return; const G = t.G, seated = G.seats.includes(t.me), ids = G.seats.filter(Boolean), ok = ids.filter(id => rdOf(id) === G.k).length, pressed = myReadyOn(), act = BTN.includes(G.ph), named = G.ph !== 0 && !(G.ph >= PH.clear && G.ph <= PH.open) && !(G.ph === PH.dice && G.dp === 'pos');
-  const who = id => { const i = G.seats.indexOf(id); if (isAuto(id) || (i >= 0 && G.ap?.[i])) return '託管中'; if (i >= 0 && G.au?.[i]) return '代打中'; if (isBot(id)) return '電腦' + id[3]; if (id === t.me) return t.name; if (i >= 0 && G.names?.[i]) return nick(G.names[i]); return nick(peers.find(p => p.peer === id)?.presence?.n); };
+  const who = id => { const i = G.seats.indexOf(id); if (isAuto(id) || (i >= 0 && G.ap?.[i])) return '託管中'; if (i >= 0 && G.au?.[i]) return '代打中'; if (isBot(id)) return G.personas?.[i] || G.names?.[i] || ('電腦' + id[3]); if (id === t.me) return t.name; if (i >= 0 && G.names?.[i]) return nick(G.names[i]); return nick(peers.find(p => p.peer === id)?.presence?.n); };
   const hostId = G.host || G.owner, amHost = hostId === t.me;
   for (let i = 0; i < 4; i++) { const id = G.seats[i], el = $('seat'+i), p = peers.find(p => p.peer === id); const kickable = tableSeatKickVisible();
     el.className = 'seat' + (id ? '' : ' free') + (id && act && rdOf(id) === G.k ? ' ok' : '') + (id === t.me ? ' me' : '') + (G.ph ? ' on' : '') + (G.m && P5(G.ph) && (t.E ? t.E.dl : G.m.dl) === i ? ' boss' : '') + (G.ph === PH.play && t.E && t.E.t === i && t.E.s !== 'claim' ? ' turn' : '') + ((i-mySeat()+4) % 2 ? ' side' : '');
@@ -5293,13 +5935,27 @@ $('stay').onclick = () => askLeave(false); $('go').onclick = () => { askLeave(fa
 $('bye').onclick = e => { if (e.target === $('bye')) askLeave(false); };
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('bye').hidden) askLeave(false); if (e.key === 'Escape' && $('kickask') && !$('kickask').hidden) askKick(false); });
 $('cam').onclick = () => { topView = !topView; $('cam').textContent = topView ? '入座' : '俯視'; };
-$('snd').onclick = () => { sound = !sound; $('snd').textContent = sound ? '聲音開' : '聲音關'; $('snd').setAttribute('aria-pressed', sound); audio(); if (!sound) { voiceQ.length = 0; stopVoice(true); } };
+function toggleMasterSound() { sound = !sound; $('snd').textContent = sound ? '聲音開' : '聲音關'; $('snd').setAttribute('aria-pressed', sound); if ($('sndmaster')) { $('sndmaster').textContent = sound ? '聲音開' : '聲音關'; $('sndmaster').setAttribute('aria-pressed', sound); } audio(); if (!sound) { voiceQ.length = 0; stopVoice(true); } }
+let micSys = null;
 $('copy').onclick = async () => { const t = table; try { await navigator.clipboard.writeText(t.code); t.note = '桌號複製好了，朋友在大廳輸入就能入座。'; } catch { t.note = `桌號是 ${t.code}，請朋友在大廳輸入。`; } t.noteT = performance.now(); hud(); };
 $('open').onclick = () => { audio(); kickNotice = ''; const u = crypto.getRandomValues(new Uint16Array(1))[0]; enter(String(1000 + u % 9000), true); };
 $('joinf').onsubmit = e => { e.preventDefault(); audio(); kickNotice = ''; const c = $('code').value.replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0)-65248)).replace(/\D/g, ''); if (c.length === 4) enter(c, false); else { $('net').textContent = '桌號是四個數字。'; $('code').focus(); } };
 $('name').value = store('mj-name') || '';
 $('name').onchange = () => store('mj-name', nick($('name').value));
 bindVoiceUi();
+micSys = makeMicSystem({
+  sendRtc: m => window.claude?.table?.rtc?.(m),
+  sendSpeech: text => window.claude?.table?.speech?.(text),
+  localSeat: () => localSeat(),
+  getAudioContext: () => ac,
+  unlockAudio: () => audio(),
+  toggleSound: () => toggleMasterSound(),
+  setDuck: on => { duckGame = !!on; if (vGain) try { vGain.gain.value = gameGain(); } catch {} if (vHtml) vHtml.volume = gameGain(); },
+  setCallVol: v => { callVol = v; if (vGain) try { vGain.gain.value = gameGain(); } catch {} if (vHtml) vHtml.volume = gameGain(); },
+  setChatVol: v => { chatVol = v; },
+  note: msg => { if (table) { table.note = msg; table.noteT = performance.now(); hud(); } }
+});
+window.mjMic = micSys;
 document.addEventListener('visibilitychange', () => { // 主機切走畫面時，交棒給還在看的人
   const t = table; if (!t || t.room.solo) return; const others = peers.some(p => !p.sameTab && !p.presence.away);
   if (document.hidden) { mine.hands = [0, 0]; if (t.host && others) stepDown({ away: true, h: 0 }); else say({ away: true, h: 0 }); } else { t.lost = performance.now(); say({ away: false }); sync(); }
@@ -5337,7 +5993,7 @@ import(CDN + 'three@0.170.0/build/three.module.min.js').then(m => { THREE = m; s
   return import(CDN + '@dimforge/rapier3d-compat@0.14.0/rapier.es.js'); })
   .then(async m => { R = m.default?.init ? m.default : m; await R.init(); sim = makeSim(R); hud(); })
   .catch(e => { console.error(e); $('net').textContent = '3D 牌桌載入失敗，請重新整理再試一次。'; if (table) { table.note = '3D 牌桌載入失敗，請重新整理再試一次。'; table.noteT = performance.now() + 1e9; hud(); } });
-window.mj = { faces: () => { const E = table.E, F = face.instanceMatrix.array; return E.h.map(h => h.filter(i => F[i*16] || F[i*16+5] || F[i*16+9]).length); }, options, bot, get table() { return table; }, get sim() { return sim; }, get target() { return target; }, shown, get peers() { return peers; }, get poseBin() { return poseBin; }, get poseDelay() { return poseDelay; }, get poseCount() { return poseCount; }, get predOn() { return predOn; }, get pred() { return pred; }, get washOn() { return washOn; }, get washSim() { return washView; }, get washView() { return washView; }, get washFace() { return washView?.face; }, get washInterp() { return washInterp; }, get washRollbackWork() { return washRollbackWork; }, get idAt() { return idAt; }, get washKind() { return washKind; }, get washFlip() { return washFlip; }, get washServerTick() { return washServerTick; }, washRenderKind: i => washRenderKind(i, washView, washFlip, washKind, kindAt), get hands() { return mine.hands; }, get handOrder() { return handOrder.slice(); }, get autoSort() { return autoSort; }, setAutoSort, sortHand: sortHandNow, huTier, huVoiceKey, huTags, hud, ico, paintCry, handLim, at: p => { const v = new THREE.Vector3(...p).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; }, client: p => { const [x, y] = mj.at(p); return rot ? [H-y, x] : [x, y]; } };
+window.mj = { faces: () => { const E = table.E, F = face.instanceMatrix.array; return E.h.map(h => h.filter(i => F[i*16] || F[i*16+5] || F[i*16+9]).length); }, options, bot, get mic() { return micSys; }, get table() { return table; }, get sim() { return sim; }, get target() { return target; }, shown, get peers() { return peers; }, get poseBin() { return poseBin; }, get poseDelay() { return poseDelay; }, get poseCount() { return poseCount; }, get predOn() { return predOn; }, get pred() { return pred; }, get washOn() { return washOn; }, get washSim() { return washView; }, get washView() { return washView; }, get washFace() { return washView?.face; }, get washInterp() { return washInterp; }, get washRollbackWork() { return washRollbackWork; }, get idAt() { return idAt; }, get washKind() { return washKind; }, get washFlip() { return washFlip; }, get washServerTick() { return washServerTick; }, washRenderKind: i => washRenderKind(i, washView, washFlip, washKind, kindAt), get hands() { return mine.hands; }, get handOrder() { return handOrder.slice(); }, get autoSort() { return autoSort; }, setAutoSort, sortHand: sortHandNow, huTier, huVoiceKey, huTags, hud, ico, paintCry, handLim, at: p => { const v = new THREE.Vector3(...p).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; }, client: p => { const [x, y] = mj.at(p); return rot ? [H-y, x] : [x, y]; } };
 }
 
 </script>

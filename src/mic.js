@@ -1,0 +1,313 @@
+/* 統一房間麥克風：開關、按住說話、語音辨識、AI 對話泡泡與說話光圈。 */
+const MIC_CONSTRAINTS = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } };
+
+function storeGet(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch { return d; } }
+function storeSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
+
+export function makeMicSystem(hooks = {}) {
+  const gate = makeAudioGate();
+  const chat = makeVoiceChat({
+    send: m => hooks.sendRtc?.(m),
+    onRemoteLevel: (seat, lv) => { remoteLv[seat] = lv; paintSpeak(); },
+    getAudioContext: () => hooks.getAudioContext?.()
+  });
+  let stream = null, rec = null, recOn = false, vadTimer = 0, mediaRec = null, chunks = [];
+  let micOn = false, ptt = storeGet('mj-ptt', '0') === '1', holding = false;
+  let chatVol = +storeGet('mj-chat-vol', '1') || 1;
+  let callVol = +storeGet('mj-call-vol', '1') || 1;
+  let aiChat = storeGet('mj-ai-chat', '1') !== '0';
+  let localLv = 0, meterRaf = 0, localAn = null;
+  const remoteLv = [0, 0, 0, 0];
+  const aiSpeak = [null, null, null, null];
+  const bubbles = [null, null, null, null];
+  let lastHumanSpeech = 0;
+
+  const $ = id => document.getElementById(id);
+
+  function gated() { return gateBusy(gate, performance.now()); }
+
+  function paintMicBtn() {
+    const btn = $('mic'); if (!btn) return;
+    const g = micOn && gated();
+    btn.textContent = micHudLabel(micOn, g, ptt, holding);
+    btn.setAttribute('aria-pressed', micOn ? 'true' : 'false');
+    btn.classList.toggle('live', micOn && !g);
+    btn.classList.toggle('gated', g);
+    btn.classList.toggle('off', !micOn);
+  }
+
+  function paintSpeak() {
+    const now = performance.now();
+    for (let s = 0; s < 4; s++) {
+      const el = $('seat' + s); if (!el) continue;
+      const ai = aiSpeak[s] && now < aiSpeak[s].until;
+      const human = (s === hooks.localSeat?.() ? localLv : remoteLv[s]) > 0.045;
+      el.classList.toggle('talk', !!(ai || human));
+      const bub = el.querySelector('.bub');
+      if (bub) {
+        const b = bubbles[s];
+        if (b && now < b.until) { bub.hidden = false; bub.textContent = b.text; }
+        else { bub.hidden = true; }
+      }
+      const ps = $('ps' + s), pb = ps?.querySelector('.bub');
+      if (pb) {
+        const b = bubbles[s];
+        if (b && now < b.until) { pb.hidden = false; pb.textContent = b.text; }
+        else pb.hidden = true;
+      }
+    }
+    const psTalk = s => {
+      const el = $('ps' + s); if (!el) return;
+      const ai = aiSpeak[s] && now < aiSpeak[s].until;
+      const human = (s === hooks.localSeat?.() ? localLv : remoteLv[s]) > 0.045;
+      el.classList.toggle('talk', !!(ai || human));
+    };
+    for (let s = 0; s < 4; s++) psTalk(s);
+    const duck = [...aiSpeak].some(x => x && now < x.until) || remoteLv.some(v => v > 0.05) || localLv > 0.06;
+    hooks.setDuck?.(duck);
+    paintMicBtn();
+  }
+
+  function showBubble(seat, text, holdMs) {
+    const line = String(text || '').slice(0, 28);
+    bubbles[seat] = { text: line, until: performance.now() + (holdMs || 2800) };
+    paintSpeak();
+  }
+
+  function noteGameVoice(busy, clip) {
+    const now = performance.now();
+    setGameVoiceBusy(gate, busy, now, clip);
+    if (busy) pauseListen();
+    else setTimeout(() => { if (!gateBusy(gate, performance.now())) resumeListen(); paintMicBtn(); }, GATE_TAIL_MS + 20);
+    paintMicBtn();
+  }
+  function noteAiVoice(busy) {
+    setAiVoiceBusy(gate, busy, performance.now());
+    if (busy) pauseListen();
+    else setTimeout(() => { if (!gateBusy(gate, performance.now())) resumeListen(); paintMicBtn(); }, GATE_TAIL_MS + 20);
+    paintMicBtn();
+  }
+
+  async function ensureStream() {
+    if (stream) return stream;
+    stream = await navigator.mediaDevices.getUserMedia(MIC_CONSTRAINTS);
+    hooks.unlockAudio?.();
+    startLocalMeter(stream);
+    await chat.setLocalStream(stream);
+    return stream;
+  }
+
+  function startLocalMeter(st) {
+    try {
+      const ac = hooks.getAudioContext?.();
+      if (!ac) return;
+      const src = ac.createMediaStreamSource(st);
+      localAn = ac.createAnalyser(); localAn.fftSize = 512; src.connect(localAn);
+      const data = new Uint8Array(localAn.frequencyBinCount);
+      const tick = () => {
+        if (!localAn) return;
+        localAn.getByteTimeDomainData(data);
+        let sum = 0; for (let i = 0; i < data.length; i++) { const v = (data[i] - 128) / 128; sum += v * v; }
+        localLv = micOn && (!ptt || holding) ? Math.sqrt(sum / data.length) : 0;
+        paintSpeak();
+        meterRaf = requestAnimationFrame(tick);
+      };
+      cancelAnimationFrame(meterRaf); tick();
+    } catch {}
+  }
+
+  function stopStream() {
+    try { stream?.getTracks().forEach(t => t.stop()); } catch {}
+    stream = null; localLv = 0; localAn = null;
+    cancelAnimationFrame(meterRaf);
+    chat.setLocalStream(null);
+  }
+
+  function pauseListen() {
+    recOn = false;
+    try { rec?.stop(); } catch {}
+  }
+  function resumeListen() {
+    if (!micOn) return;
+    if (ptt && !holding) return;
+    if (gated()) return;
+    startRecogniser();
+  }
+
+  function acceptText(text) {
+    const now = performance.now();
+    if (!shouldAcceptSpeech(gate, now, text)) return;
+    lastHumanSpeech = now;
+    hooks.sendSpeech?.(String(text).trim());
+  }
+
+  function startRecogniser() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { startVad(); return; }
+    if (rec) { try { rec.start(); recOn = true; } catch {} return; }
+    rec = new SR();
+    rec.lang = 'zh-TW'; rec.continuous = true; rec.interimResults = false;
+    rec.onresult = e => {
+      if (!micOn || gated() || (ptt && !holding)) return;
+      const last = e.results[e.results.length - 1];
+      const text = last?.[0]?.transcript || '';
+      if (text) acceptText(text);
+    };
+    rec.onend = () => { recOn = false; if (micOn && !gated() && (!ptt || holding)) try { rec.start(); recOn = true; } catch {} };
+    rec.onerror = () => { recOn = false; };
+    try { rec.start(); recOn = true; } catch { startVad(); }
+  }
+
+  function startVad() {
+    if (vadTimer) return;
+    vadTimer = setInterval(() => {
+      if (!micOn || gated() || (ptt && !holding) || !stream) return;
+      if (localLv > 0.07) beginChunk();
+      else if (mediaRec && mediaRec.state === 'recording' && localLv < 0.035) endChunk();
+    }, 180);
+  }
+
+  function beginChunk() {
+    if (mediaRec || !stream) return;
+    chunks = [];
+    try {
+      mediaRec = new MediaRecorder(stream);
+      mediaRec.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
+      mediaRec.onstop = async () => {
+        const blob = new Blob(chunks, { type: mediaRec?.mimeType || 'audio/webm' });
+        mediaRec = null;
+        if (blob.size < 800 || gated()) return;
+        try {
+          const r = await fetch('/api/stt', { method: 'POST', headers: { 'content-type': blob.type || 'audio/webm' }, body: blob });
+          const j = await r.json();
+          if (j?.text) acceptText(j.text);
+        } catch {}
+      };
+      mediaRec.start();
+    } catch { mediaRec = null; }
+  }
+  function endChunk() {
+    try { if (mediaRec && mediaRec.state === 'recording') mediaRec.stop(); } catch {}
+  }
+
+  async function setMic(on) {
+    hooks.unlockAudio?.();
+    micOn = !!on;
+    if (micOn) {
+      try { await ensureStream(); }
+      catch { micOn = false; hooks.note?.('無法開啟麥克風，請允許權限後再試。'); }
+    } else {
+      pauseListen(); endChunk(); stopStream(); holding = false;
+    }
+    hooks.sendRtc?.({ t: 'rtc_mic_state', on: micOn });
+    if (micOn) resumeListen();
+    paintMicBtn(); paintSpeak();
+  }
+
+  function setPtt(on) {
+    ptt = !!on; storeSet('mj-ptt', ptt ? '1' : '0');
+    if (ptt) pauseListen();
+    else if (micOn) resumeListen();
+    paintPanel(); paintMicBtn();
+  }
+
+  function paintPanel() {
+    const pttBtn = $('micmode'); if (pttBtn) { pttBtn.textContent = ptt ? '按住說話' : '自由開麥'; pttBtn.setAttribute('aria-pressed', ptt ? 'true' : 'false'); }
+    const ai = $('aichat'); if (ai) { ai.textContent = aiChat ? 'AI 牌咖聊天 開' : 'AI 牌咖聊天 關'; ai.setAttribute('aria-pressed', aiChat ? 'true' : 'false'); }
+    if ($('chatvol')) $('chatvol').value = String(Math.round(chatVol * 100));
+    if ($('callvol')) $('callvol').value = String(Math.round(callVol * 100));
+  }
+
+  function bind() {
+    const mic = $('mic');
+    if (mic) {
+      const down = e => { if (!ptt || !micOn) return; e.preventDefault(); holding = true; resumeListen(); paintMicBtn(); };
+      const up = () => { if (!ptt) return; holding = false; pauseListen(); endChunk(); paintMicBtn(); };
+      mic.addEventListener('pointerdown', down);
+      mic.addEventListener('pointerup', up);
+      mic.addEventListener('pointerleave', up);
+      mic.addEventListener('pointercancel', up);
+      mic.onclick = () => { if (ptt) { if (!micOn) setMic(true); return; } setMic(!micOn); };
+    }
+    $('snd')?.addEventListener('click', e => {
+      e.preventDefault();
+      const p = $('sndpanel'); if (!p) return;
+      p.hidden = !p.hidden;
+    });
+    $('sndmaster')?.addEventListener('click', () => hooks.toggleSound?.());
+    $('micmode')?.addEventListener('click', () => setPtt(!ptt));
+    $('aichat')?.addEventListener('click', () => { aiChat = !aiChat; storeSet('mj-ai-chat', aiChat ? '1' : '0'); paintPanel(); });
+    $('chatvol')?.addEventListener('input', e => { chatVol = (+e.target.value || 0) / 100; storeSet('mj-chat-vol', String(chatVol)); chat.setVolume(chatVol); hooks.setChatVol?.(chatVol); });
+    $('callvol')?.addEventListener('input', e => { callVol = (+e.target.value || 0) / 100; storeSet('mj-call-vol', String(callVol)); hooks.setCallVol?.(callVol); });
+    document.addEventListener('pointerdown', e => {
+      const p = $('sndpanel'); if (!p || p.hidden) return;
+      if (p.contains(e.target) || e.target.id === 'snd') return;
+      p.hidden = true;
+    });
+    paintPanel(); paintMicBtn();
+    chat.setVolume(chatVol);
+    hooks.setChatVol?.(chatVol);
+    hooks.setCallVol?.(callVol);
+  }
+
+  async function playAiSpeak(msg) {
+    if (!aiChat) { showBubble(msg.seat, msg.text, 2800); return; }
+    const seat = msg.seat | 0;
+    showBubble(seat, msg.text, 6000);
+    noteAiVoice(true);
+    aiSpeak[seat] = { until: performance.now() + 5000 };
+    paintSpeak();
+    const done = () => {
+      aiSpeak[seat] = { until: performance.now() + 200 };
+      const b = bubbles[seat]; if (b) b.until = performance.now() + 1500;
+      noteAiVoice(false); paintSpeak();
+    };
+    if (!msg.audioB64) { setTimeout(done, 1800); return; }
+    try {
+      hooks.unlockAudio?.();
+      const ac = hooks.getAudioContext?.();
+      const raw = Uint8Array.from(atob(msg.audioB64), c => c.charCodeAt(0));
+      if (ac) {
+        const buf = await ac.decodeAudioData(raw.buffer.slice(0));
+        const src = ac.createBufferSource(), g = ac.createGain();
+        src.buffer = buf; g.gain.value = chatVol; src.connect(g).connect(ac.destination); src.start();
+        aiSpeak[seat] = { until: performance.now() + buf.duration * 1000 + 200 };
+        src.onended = done;
+        return;
+      }
+      const a = new Audio(URL.createObjectURL(new Blob([raw], { type: 'audio/mpeg' })));
+      a.volume = chatVol; a.onended = done; await a.play();
+    } catch { setTimeout(done, 1600); }
+  }
+
+  function onNet(msg) {
+    if (!msg) return;
+    if (msg.t === 'ai_speak') { playAiSpeak(msg); return; }
+    if (String(msg.t || '').startsWith('rtc_')) chat.onSignal(msg);
+  }
+
+  function onTable(G, seat) {
+    chat.setSeat(seat);
+    const humans = [];
+    (G?.seats || []).forEach((id, s) => { if (id && !/^bot\d$/.test(id) && !/^ap\d$/.test(id)) humans.push(s); });
+    chat.syncHumans(humans);
+  }
+
+  function leave() {
+    setMic(false);
+    chat.closeAll();
+    for (let i = 0; i < 4; i++) { aiSpeak[i] = null; bubbles[i] = null; remoteLv[i] = 0; }
+  }
+
+  bind();
+  setInterval(paintSpeak, 240);
+
+  return {
+    gate, noteGameVoice, noteAiVoice, onNet, onTable, leave, showBubble, setMic,
+    get micOn() { return micOn; },
+    get callVol() { return callVol; },
+    get chatVol() { return chatVol; },
+    get aiChat() { return aiChat; },
+    gated, paintMicBtn
+  };
+}

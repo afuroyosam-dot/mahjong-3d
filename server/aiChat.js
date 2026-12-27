@@ -1,0 +1,447 @@
+/* AI 牌咖：只用公開桌況回話與吐槽，絕不讀任何人的手牌或牌牆內容。 */
+import { VOICE_IDS, synthesizeTts } from './tts.js';
+
+const isBot = id => typeof id === 'string' && /^bot\d$/.test(id);
+const isAuto = id => typeof id === 'string' && /^ap\d$/.test(id);
+const isCpu = id => isBot(id) || isAuto(id);
+
+export const PERSONAS = [
+  { key: 'xiong', name: '阿雄', actor: 'hardy', title: '熱血大叔' },
+  { key: 'rou', name: '小柔', actor: 'lucy', title: '迷信小姊姊' },
+  { key: 'kai', name: '阿凱', actor: 'xiaobao', title: '毒舌軍師' }
+];
+
+export const ACTOR_FALLBACK = ['xiaobai', 'djallen', 'tiffy', 'hardy', 'lucy', 'xiaobao'];
+export const EVENT_COOLDOWN_MS = 14000;
+export const LLM_TIMEOUT_MS = 4000;
+
+const TILE = ['一萬', '二萬', '三萬', '四萬', '五萬', '六萬', '七萬', '八萬', '九萬', '一筒', '二筒', '三筒', '四筒', '五筒', '六筒', '七筒', '八筒', '九筒', '一條', '二條', '三條', '四條', '五條', '六條', '七條', '八條', '九條', '東風', '南風', '西風', '北風', '紅中', '發財', '白板'];
+const FLOWER = ['春', '夏', '秋', '冬', '梅', '蘭', '竹', '菊'];
+const WIND = ['東', '南', '西', '北'];
+const MELD_NAME = { c: '吃', p: '碰', k: '明槓', a: '暗槓', j: '加槓' };
+
+const KIND = i => i < 136 ? (i >> 2) : 34 + i - 136;
+const tileName = k => k >= 34 && k <= 41 ? FLOWER[k - 34] : (TILE[k] || '');
+
+const BANKS = {
+  hardy: {
+    greet: ['來喔衝啊今晚手氣旺', '坐下來啦別客氣儘管打', '阿雄在這桌誰敢放槍'],
+    luck: ['衰小沒關係再摸一張', '風水輪流轉等等就來', '唉唷這把先讓你們囂張'],
+    brag: ['看到沒這才叫打牌', '衝就對了怕什麼', '阿雄出手很少失手啦'],
+    tease: ['打太保守啦衝一下', '這樣摸要摸到天亮喔', '喂放槍也太大方了吧'],
+    hurry: ['快點啦牌都涼了', '想那麼久手氣會跑掉', '輪到你了別睡著啊'],
+    win: ['讓你們的啦下次再來', '自摸就是這麼剛好', '看到沒大叔還沒老'],
+    lose: ['讓你們的啦不算不算', '這把風水不對下次再衝', '沒關係阿雄還有很多台'],
+    hu: ['哇靠放槍也太準了吧', '這張打出去是要送分喔', '放槍的那位今晚要請客'],
+    zimo: ['自摸啦衝啊今晚旺', '自己摸自己的最過癮', '這張就是等我的啦'],
+    kong: ['槓下去氣勢就來了', '開槓補牌搞不好有花', '槓一個給你們看看'],
+    pon: ['碰得好這張我等很久', '不要搶我要的牌啦', '碰完記得快點出牌'],
+    flower: ['補花補到手軟最好', '花越多台越多衝啊', '這花來得正是時候'],
+    flower_streak: ['連摸花牌也太扯', '花神附身了是不是', '再補下去要八仙啦'],
+    draw: ['流局也好重新來過', '這局沒人胡再洗一次', '流局連莊氣勢還在'],
+    lian: ['連莊了還不趕快守', '莊家連莊你們小心', '連莊拉莊台數很痛喔'],
+    idle: ['這桌氣氛不錯繼續', '打牌就要有來有往', '下一張摸什麼我幫你看']
+  },
+  lucy: {
+    greet: ['哈囉今天手氣一定很好', '人家準備好要摸花了', '坐這邊風水看起來不錯'],
+    luck: ['嗚今天好像有點背', '等一下我轉個方位', '手氣差就摸摸花牌補運'],
+    brag: ['嘿嘿這把感覺會胡', '運氣來了擋都擋不住', '看吧我說今天旺吧'],
+    tease: ['你打太慢人家等到花都謝了', '這樣保守會被摸走喔', '哎呀你怎麼一直放槍'],
+    hurry: ['快點啦人家等到睡著', '輪到你了不要發呆嘛', '再拖下去風水都跑了'],
+    win: ['耶胡了今天真的旺', '我就說這方位有保佑', '嘿嘿運氣站在我這邊'],
+    lose: ['嗚被胡好心痛喔', '沒關係下把再求神', '這把風水被你們搶走了'],
+    hu: ['不要搶我的牌啦', '啊你這樣放槍我會怕', '這張打出去也太危險'],
+    zimo: ['自摸了運氣來了耶', '自己摸到最開心了', '這張就是我求來的'],
+    kong: ['槓了補牌搞不好有花', '開槓感覺運氣要轉了', '哇槓得好有氣勢'],
+    pon: ['不要搶我的牌啦', '那張人家也想要耶', '被碰走好心痛喔'],
+    flower: ['哇摸到花超開心的', '花牌來了今天有望', '補花補運最好了'],
+    flower_streak: ['又是花牌運氣爆棚', '連摸花是不是太旺了', '再來一張花我要尖叫'],
+    draw: ['流局也好重新求個運', '沒人胡那就再洗一次', '流局感覺是在換風水'],
+    lian: ['連莊了莊家好兇喔', '又連莊人家壓力好大', '連莊拉莊台數好可怕'],
+    idle: ['這桌風水好像不錯', '等等我先摸摸牌背', '下一張希望是好牌']
+  },
+  xiaobao: {
+    greet: ['坐。先看三輪再講話。', '牌還沒摸完別急著吹。', '這桌我先記著。'],
+    luck: ['不是背，是你打錯。', '運氣只是藉口。', '先把危險張留下來。'],
+    brag: ['剛好而已，別得意。', '這手普通。', '還早，牌牆還長。'],
+    tease: ['這叫打牌？叫捐血。', '你那張早該扣住。', '放槍放得挺乾脆。'],
+    hurry: ['想好了沒。', '再拖，黃花菜都涼了。', '出牌。'],
+    win: ['算到了。', '這不是運氣。', '收工。'],
+    lose: ['看漏一張。', '下把再算。', '這鍋我先記下。'],
+    hu: ['放槍。漂亮。', '那張不該打。', '送分送得很準。'],
+    zimo: ['自摸。乾淨。', '自己摸到，沒話說。', '這張等很久了。'],
+    kong: ['槓。補牌再說。', '開槓，風險也開了。', '槓完先看牌尾。'],
+    pon: ['碰。節奏斷了。', '這碰不便宜。', '拿走可以，別後悔。'],
+    flower: ['花。台數加上去。', '補花，繼續。', '花不傷手，繼續摸。'],
+    flower_streak: ['連花。少見。', '花連著來，牌型要變。', '再補下去要小心花胡。'],
+    draw: ['流局。重來。', '沒人胡，洗掉。', '流局也是結果。'],
+    lian: ['連莊。台數在漲。', '莊還沒下來。', '連莊兩次以上，小心拉莊。'],
+    idle: ['先看河。', '還早。', '記牌，別靠感覺。']
+  }
+};
+
+function clipLine(s) {
+  const t = String(s || '').replace(/\s+/g, '').trim();
+  return t.slice(0, 28);
+}
+
+function hashPick(list, seed) {
+  if (!list?.length) return '';
+  const n = Math.abs(seed | 0);
+  return list[n % list.length];
+}
+
+export function actorVoiceId(actor) {
+  return VOICE_IDS[actor] || '';
+}
+
+function humanActor(table, seat) {
+  const id = table?.G?.seats?.[seat];
+  if (!id || isCpu(id)) return '';
+  const p = table.players?.get(id) || [...(table.ghosts?.values?.() || [])].find(g => g.id === id);
+  const v = p?.voice;
+  return ['xiaobao', 'lucy', 'tiffy', 'hardy', 'xiaobai', 'djallen'].includes(v) ? v : '';
+}
+
+export function assignPersonas(table) {
+  const seats = table?.G?.seats || [0, 0, 0, 0];
+  const usedActors = new Set();
+  for (let s = 0; s < 4; s++) {
+    const v = humanActor(table, s);
+    if (v) usedActors.add(v);
+  }
+  const takenPersona = new Set();
+  const out = [null, null, null, null];
+  let pIdx = 0;
+  for (let s = 0; s < 4; s++) {
+    const id = seats[s];
+    if (!isBot(id)) continue;
+    let persona = null;
+    for (let k = 0; k < PERSONAS.length; k++) {
+      const cand = PERSONAS[(pIdx + k) % PERSONAS.length];
+      if (takenPersona.has(cand.key)) continue;
+      persona = cand;
+      break;
+    }
+    pIdx++;
+    if (!persona) persona = PERSONAS[s % PERSONAS.length];
+    takenPersona.add(persona.key);
+    let actor = persona.actor;
+    if (usedActors.has(actor)) {
+      actor = ACTOR_FALLBACK.find(a => !usedActors.has(a)) || persona.actor;
+    }
+    usedActors.add(actor);
+    out[s] = { ...persona, actor, seat: s, bot: id };
+  }
+  return out;
+}
+
+export function publicContextFromTable(table, chat = []) {
+  const G = table?.G || {};
+  const E = table?.E || null;
+  const personas = assignPersonas(table);
+  const names = G.seats?.map((id, s) => {
+    if (personas[s]) return personas[s].name;
+    return table.seatName ? table.seatName(id) : '';
+  }) || ['', '', '', ''];
+  const ctx = {
+    ph: G.ph | 0,
+    wind: E ? (WIND[(E.wind | 0) % 4] + '風') : '',
+    dealer: E ? E.dl : (G.m?.dl ?? -1),
+    lian: E ? (E.lian | 0) : (G.m?.n | 0),
+    wall: E ? (E.w?.length | 0) : 0,
+    lastDiscard: E && E.l >= 0 ? tileName(KIND(E.l)) : '',
+    lastFrom: E ? (E.lf ?? -1) : -1,
+    scores: Array.isArray(G.m?.sc) ? G.m.sc.slice(0, 4) : [0, 0, 0, 0],
+    result: E?.r ? { k: E.r.k, winners: (E.r.w || []).map(w => ({ seat: w.s, from: w.f })) } : null,
+    seats: [0, 1, 2, 3].map(s => {
+      const id = G.seats?.[s];
+      const melds = E ? (E.m[s] || []).map(m => ({
+        t: MELD_NAME[m.t] || m.t,
+        tiles: m.t === 'a' ? ['蓋牌', '蓋牌', '蓋牌', '蓋牌'] : (m.i || []).map(i => tileName(KIND(i)))
+      })) : [];
+      const flowers = E ? (E.f[s] || []).map(i => tileName(KIND(i))) : [];
+      return {
+        seat: s,
+        name: names[s] || '',
+        bot: isBot(id),
+        persona: personas[s] ? personas[s].name : '',
+        actor: personas[s] ? personas[s].actor : (table.voices?.()[s] || ''),
+        flowers,
+        melds,
+        score: Array.isArray(G.m?.sc) ? G.m.sc[s] : 0
+      };
+    }),
+    discards: E ? (E.d || []).map(i => tileName(KIND(i))).filter(Boolean) : [],
+    chat: (chat || []).slice(-4).map(x => ({ who: String(x.who || ''), text: String(x.text || '').slice(0, 40) }))
+  };
+  return sanitizePublicContext(ctx);
+}
+
+const LEAK_KEYS = /^(h|hand|hands|wallTiles|hidden|concealed)$/i;
+
+export function sanitizePublicContext(ctx) {
+  const walk = (v, key) => {
+    if (LEAK_KEYS.test(key || '')) return undefined;
+    if (Array.isArray(v)) return v.map(x => walk(x, '')).filter(x => x !== undefined);
+    if (v && typeof v === 'object') {
+      const o = {};
+      for (const [k, val] of Object.entries(v)) {
+        if (LEAK_KEYS.test(k)) continue;
+        const next = walk(val, k);
+        if (next !== undefined) o[k] = next;
+      }
+      return o;
+    }
+    return v;
+  };
+  return walk(ctx, '');
+}
+
+export function contextHasHiddenTiles(ctx, hiddenNames) {
+  const blob = JSON.stringify(ctx || {});
+  return (hiddenNames || []).some(n => n && blob.includes(n));
+}
+
+export function detectIntent(text) {
+  const t = String(text || '');
+  if (/你好|哈囉|嗨|安安|大家好/.test(t)) return 'greet';
+  if (/衰|背|爛|靠北|倒霉|運氣差/.test(t)) return 'luck';
+  if (/厲害|屌|強|胡了|贏/.test(t)) return 'brag';
+  if (/放槍|笨蛋|白痴|廢|雷/.test(t)) return 'tease';
+  if (/快|等|慢|拖/.test(t)) return 'hurry';
+  if (/贏了|我胡|自摸/.test(t)) return 'win';
+  if (/輸|被胡|沒了/.test(t)) return 'lose';
+  return 'idle';
+}
+
+export function addressedPersona(text, personas) {
+  const t = String(text || '');
+  return (personas || []).find(p => p && (t.includes(p.name) || t.includes(p.title))) || null;
+}
+
+export function pickReplySeat(table, text, lastSeat = -1) {
+  const personas = assignPersonas(table);
+  const bots = personas.map((p, s) => p ? s : -1).filter(s => s >= 0);
+  if (!bots.length) return -1;
+  const named = addressedPersona(text, personas);
+  if (named) return named.seat;
+  const next = bots.find(s => s > lastSeat);
+  return next ?? bots[0];
+}
+
+function recentHas(recent, line) {
+  return (recent || []).some(x => x === line);
+}
+
+export function fallbackReply(persona, intent, recent = [], seed = Date.now()) {
+  const actor = persona?.actor && BANKS[persona.actor] ? persona.actor : (persona?.key === 'rou' ? 'lucy' : persona?.key === 'kai' ? 'xiaobao' : 'hardy');
+  const bank = BANKS[actor] || BANKS.hardy;
+  const list = bank[intent] || bank.idle;
+  for (let i = 0; i < list.length; i++) {
+    const line = clipLine(list[(Math.abs(seed) + i) % list.length]);
+    if (!recentHas(recent, line)) return line;
+  }
+  return clipLine(hashPick(list, seed) || '嗯。');
+}
+
+export function eventIntent(type) {
+  if (type === 'hu') return 'hu';
+  if (type === 'zimo') return 'zimo';
+  if (type === 'kong') return 'kong';
+  if (type === 'pon') return 'pon';
+  if (type === 'flower') return 'flower';
+  if (type === 'flower_streak') return 'flower_streak';
+  if (type === 'draw') return 'draw';
+  if (type === 'lian') return 'lian';
+  return 'idle';
+}
+
+export function shouldBanterEvent(type, rng = Math.random) {
+  if (type === 'pon') return rng() < 0.3;
+  if (type === 'flower') return rng() < 0.45;
+  return ['hu', 'zimo', 'kong', 'flower_streak', 'draw', 'lian'].includes(type);
+}
+
+function llmPrompt(persona, ctx, userText, event) {
+  return [
+    '你是台灣麻將桌上的牌咖，不是助理，也不是客服。',
+    `你叫${persona.name}，個性：${persona.title}。`,
+    '只用繁體中文、台灣口語，回 1 到 2 句，大約 10 到 28 字。',
+    '可以吐槽、講風水、催出牌，但禁止提到任何人的手牌、牌牆內容或未公開的牌。',
+    '只能根據公開資訊：捨牌、明牌、花牌、分數、莊家、圈風、剩牌數。',
+    '公開桌況：' + JSON.stringify(ctx),
+    event ? ('剛剛發生：' + event) : ('玩家說：' + userText),
+    '只輸出那一句台詞，不要引號，不要解釋。'
+  ].join('\n');
+}
+
+async function withTimeout(promise, ms) {
+  let timer;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise((_, bad) => { timer = setTimeout(() => bad(new Error('timeout')), ms); })
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function callLlm(prompt, opts = {}) {
+  const env = opts.env || process.env;
+  const fetchFn = opts.fetch || fetch;
+  const timeout = opts.timeout ?? LLM_TIMEOUT_MS;
+  const tryJson = async (url, headers, body) => {
+    const res = await withTimeout(fetchFn(url, { method: 'POST', headers, body: JSON.stringify(body) }), timeout);
+    if (!res.ok) throw new Error('llm');
+    return res.json();
+  };
+  if (env.XAI_API_KEY) {
+    const data = await tryJson('https://api.x.ai/v1/chat/completions', {
+      'content-type': 'application/json', authorization: 'Bearer ' + env.XAI_API_KEY
+    }, { model: env.XAI_MODEL || 'grok-3-mini-fast', messages: [{ role: 'user', content: prompt }], max_tokens: 80, temperature: 0.9 });
+    return String(data?.choices?.[0]?.message?.content || '').trim();
+  }
+  if (env.OPENAI_API_KEY) {
+    const base = env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
+    const data = await tryJson(base.replace(/\/$/, '') + '/chat/completions', {
+      'content-type': 'application/json', authorization: 'Bearer ' + env.OPENAI_API_KEY
+    }, { model: env.OPENAI_MODEL || 'gpt-4o-mini', messages: [{ role: 'user', content: prompt }], max_tokens: 80, temperature: 0.9 });
+    return String(data?.choices?.[0]?.message?.content || '').trim();
+  }
+  if (env.GEMINI_API_KEY) {
+    const model = env.GEMINI_MODEL || 'gemini-2.5-flash';
+    const data = await tryJson(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.GEMINI_API_KEY}`, {
+      'content-type': 'application/json'
+    }, { contents: [{ parts: [{ text: prompt }] }] });
+    return String(data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+  }
+  if (env.ANTHROPIC_API_KEY) {
+    const data = await tryJson('https://api.anthropic.com/v1/messages', {
+      'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01'
+    }, { model: env.ANTHROPIC_MODEL || 'claude-3-5-haiku-latest', max_tokens: 80, messages: [{ role: 'user', content: prompt }] });
+    return String(data?.content?.[0]?.text || '').trim();
+  }
+  return '';
+}
+
+export function makeDirector(opts = {}) {
+  const rooms = new Map();
+  const nowFn = opts.now || (() => Date.now());
+  const rng = opts.rng || Math.random;
+  function room(code) {
+    if (!rooms.has(code)) rooms.set(code, { lastEventAt: 0, lastReplySeat: -1, lastHumanAt: 0, speakingUntil: 0, chat: [], recent: [] });
+    return rooms.get(code);
+  }
+  async function speak(table, seat, text, sendSpeak) {
+    const personas = assignPersonas(table);
+    const persona = personas[seat];
+    if (!persona || !text) return null;
+    const line = clipLine(text);
+    const st = room(table.code);
+    st.chat.push({ who: persona.name, text: line });
+    if (st.chat.length > 8) st.chat.shift();
+    st.recent.push(line);
+    if (st.recent.length > 12) st.recent.shift();
+    st.lastReplySeat = seat;
+    const audioB64 = await synthesizeTts(persona.actor, line, opts.tts || {});
+    const payload = { t: 'ai_speak', seat, name: persona.name, actor: persona.actor, text: line, audioB64: audioB64 || null };
+    st.speakingUntil = nowFn() + (audioB64 ? 4200 : 2200);
+    sendSpeak?.(payload);
+    return payload;
+  }
+  async function replyText(table, persona, userText, event) {
+    const st = room(table.code);
+    const ctx = publicContextFromTable(table, st.chat);
+    let line = '';
+    try { line = clipLine(await callLlm(llmPrompt(persona, ctx, userText, event), opts.llm || {})); } catch { line = ''; }
+    if (!line) line = fallbackReply(persona, event ? eventIntent(event) : detectIntent(userText), st.recent, nowFn());
+    return line;
+  }
+  return {
+    room,
+    drop(code) { rooms.delete(code); },
+    async onPlayerSpeech(table, text, sendSpeak) {
+      const clean = String(text || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 80);
+      if (!clean || !table) return null;
+      const st = room(table.code);
+      const now = nowFn();
+      st.lastHumanAt = now;
+      st.chat.push({ who: '玩家', text: clean });
+      if (st.chat.length > 8) st.chat.shift();
+      const seat = pickReplySeat(table, clean, st.lastReplySeat);
+      if (seat < 0) return null;
+      const persona = assignPersonas(table)[seat];
+      const line = await replyText(table, persona, clean, '');
+      return speak(table, seat, line, sendSpeak);
+    },
+    async onGameEvent(table, ev, sendSpeak) {
+      if (!table || !ev) return null;
+      const st = room(table.code);
+      const now = nowFn();
+      if (now - st.lastEventAt < EVENT_COOLDOWN_MS) return null;
+      if (now < st.speakingUntil) return null;
+      if (now - st.lastHumanAt < 4000) return null;
+      if (!shouldBanterEvent(ev.type, rng)) return null;
+      const bots = assignPersonas(table).map((p, s) => p ? s : -1).filter(s => s >= 0);
+      if (!bots.length) return null;
+      let seat = bots.find(s => s !== ev.seat);
+      if (ev.type === 'hu' || ev.type === 'zimo') seat = bots.includes(ev.seat) ? ev.seat : (bots[0]);
+      if (ev.type === 'pon' && bots.includes(ev.from)) seat = ev.from;
+      if (seat == null || seat < 0) seat = bots[0];
+      const persona = assignPersonas(table)[seat];
+      const line = await replyText(table, persona, '', ev.type);
+      st.lastEventAt = now;
+      return speak(table, seat, line, sendSpeak);
+    }
+  };
+}
+
+export function chatPublicSnap(table) {
+  const E = table?.E;
+  const G = table?.G;
+  if (!E || !G) return { ph: G?.ph | 0, melds: ['', '', '', ''], fx: G?.fx?.[0] | 0, fxSeat: G?.fx?.[1] ?? -1, win: '', lian: G?.m?.n | 0 };
+  return {
+    ph: G.ph | 0,
+    melds: (E.m || [[], [], [], []]).map(ms => ms.map(m => m.t).join('')),
+    fx: Array.isArray(G.fx) ? G.fx[0] | 0 : 0,
+    fxSeat: Array.isArray(G.fx) ? G.fx[1] : -1,
+    win: E.r ? E.q + E.r.k + (E.r.w || []).map(x => x.s + ':' + x.f).join() : '',
+    result: E.r ? { k: E.r.k, w: (E.r.w || []).map(x => ({ s: x.s, f: x.f })) } : null,
+    lian: E.lian | 0,
+    dealer: E.dl
+  };
+}
+
+export function diffChatEvents(prev, next, flowerRun) {
+  const events = [];
+  if (!next) return { events, flowerRun: flowerRun || { seat: -1, n: 0 } };
+  let run = flowerRun || { seat: -1, n: 0 };
+  if (next.win && next.win !== prev?.win) {
+    if (next.result?.k === 'draw') events.push({ type: 'draw' });
+    else if (next.result?.k === 'hu') {
+      for (const w of next.result.w || []) events.push({ type: w.f < 0 ? 'zimo' : 'hu', seat: w.s, from: w.f });
+    }
+    if ((next.lian | 0) >= 2) events.push({ type: 'lian', n: next.lian });
+  }
+  if (prev) {
+    for (let s = 0; s < 4; s++) {
+      const a = prev.melds?.[s] || '', b = next.melds?.[s] || '';
+      if (b.length > a.length) {
+        const t = b[b.length - 1];
+        if (t === 'p') events.push({ type: 'pon', seat: s });
+        if (t === 'k' || t === 'a' || t === 'j') events.push({ type: 'kong', seat: s });
+      } else {
+        for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] === 'p' && b[i] === 'j') events.push({ type: 'kong', seat: s });
+      }
+    }
+    if ((next.fx | 0) > (prev.fx | 0)) {
+      const seat = next.fxSeat;
+      if (run.seat === seat) run = { seat, n: run.n + 1 };
+      else run = { seat, n: 1 };
+      events.push({ type: run.n >= 2 ? 'flower_streak' : 'flower', seat, n: run.n });
+    }
+  }
+  return { events, flowerRun: run };
+}

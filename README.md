@@ -34,6 +34,9 @@ npm test
 | `PORT` | 連接埠 | 3000 |
 | `ORIGIN` | 只接受這些網址的連線，逗號分隔，例如 `https://mahjong.example.com` | 不限制 |
 | `GRACE` | 斷線後由電腦接手座位的毫秒數；本人帶原本的 token 仍可坐回 | 60000 |
+| `ELEVENLABS_API_KEY` | AI 牌咖語音合成與備援語音辨識 | 無（沒有金鑰時只顯示對話泡泡） |
+| `XAI_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` | AI 牌咖對話模型，依此順序自動選用 | 無（改用內建台灣麻將台詞庫） |
+| `ICE_SERVERS_JSON` | WebRTC STUN/TURN 清單 JSON | Google / Cloudflare STUN |
 
 `GET /healthz` 回 `ok`，可給主機做健康檢查。
 

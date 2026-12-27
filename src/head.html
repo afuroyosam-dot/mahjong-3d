@@ -57,6 +57,28 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 .seat.boss u{display:grid}.seat b:empty,.seat em:empty{display:none}
 .seat.side{flex-direction:column;gap:3px;padding:5px 9px}.seat.side .n{max-width:106px}
 .seat.free .n{color:var(--dim)}.seat.ok{box-shadow:0 0 0 2.5px var(--tile)}.seat.turn{box-shadow:0 0 0 3px #ffd86b}.seat.on{pointer-events:none}
+.seat.talk,.ps.talk b{box-shadow:0 0 0 3px #7dffb3,0 0 14px #7dffb388}
+.seat .spk{display:none;width:14px;height:10px;background:linear-gradient(#7dffb3,#7dffb3) 0 60%/3px 40% no-repeat,linear-gradient(#7dffb3,#7dffb3) 5px 20%/3px 80% no-repeat,linear-gradient(#7dffb3,#7dffb3) 10px 40%/3px 60% no-repeat}
+.seat.talk .spk{display:inline-block}
+.seat .bub,.ps .bub{display:none;position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);width:max-content;max-width:12em;padding:4px 8px;border-radius:10px;background:#fff6e6;color:#3a0f1a;font-size:13px;font-weight:700;line-height:1.25;white-space:nowrap;box-shadow:0 6px 14px #0007;z-index:6}
+.seat .bub:not([hidden]),.ps .bub:not([hidden]){display:block}
+#mic{min-width:5.6em;padding:6px 10px;font-size:13px}
+#mic.live{background:#1c8a62;color:#fff;animation:micpulse 1.1s ease-in-out infinite}
+#mic.gated{background:#8a5a12;color:#fff}
+#mic.off{opacity:.92}
+@keyframes micpulse{50%{filter:brightness(1.18);box-shadow:0 0 0 3px #7dffb388}}
+#sndpanel{position:absolute;top:54px;right:12px;z-index:7;width:min(240px,calc(100% - 24px));padding:10px 12px;border-radius:12px;background:#4a0f1cf2;box-shadow:inset 0 0 0 2px #ffffff24,0 10px 24px #0008;display:grid;gap:8px}
+#sndpanel[hidden]{display:none!important}
+#sndpanel label{display:grid;gap:3px;font-size:13px;color:var(--dim)}
+#sndpanel input[type=range]{width:100%}
+#sndpanel button{min-height:36px;border-radius:8px;background:#3a0f1acc;padding:6px 10px;text-align:left}
+#sndpanel button[aria-pressed=true]{background:var(--jade2);color:var(--ink)}
+.land #sndpanel{top:48px;right:8px;width:min(300px,62vw);padding:6px 8px;gap:4px 8px;grid-template-columns:1fr 1fr}
+.land #sndpanel button{min-height:30px;font-size:12px;padding:3px 8px}
+.land #sndpanel label{font-size:11px;gap:1px}
+.land #sndpanel input[type=range]{height:18px}
+.land #sndpanel #aichat{grid-column:1/-1}
+.land #mic{min-width:4.8em;font-size:12px;padding:5px 8px}
 .seat .kick,.ps .kick{display:none;min-width:36px;min-height:36px;padding:0 8px;border-radius:8px;background:#c4212d;color:#fff;font:700 16px/1 var(--sans);box-shadow:none}
 .seat .kick{display:none!important;pointer-events:none!important}
 .ps.hostkick{pointer-events:auto}
@@ -218,7 +240,15 @@ body.shake #stage{animation:shake .42s ease-in-out}
     <button class="flat" id="cam">俯視</button>
     <button class="tile" id="playauto" hidden aria-pressed="false">自動代打</button>
     <select class="flat" id="voice2" aria-label="語音"></select>
-    <button class="flat" id="snd" aria-pressed="true">聲音開</button>
+    <button class="flat" id="mic" aria-pressed="false">麥克風關</button>
+    <button class="flat" id="snd" aria-pressed="true" aria-expanded="false" aria-controls="sndpanel">聲音開</button>
+  </div>
+  <div id="sndpanel" hidden>
+    <button type="button" id="sndmaster" aria-pressed="true">聲音開</button>
+    <button type="button" id="micmode" aria-pressed="false">自由開麥</button>
+    <label>人聲／牌咖聊天<input id="chatvol" type="range" min="0" max="100" value="100"></label>
+    <label>報牌語音<input id="callvol" type="range" min="0" max="100" value="100"></label>
+    <button type="button" id="aichat" aria-pressed="true">AI 牌咖聊天 開</button>
   </div>
   <button class="tile" id="preset" hidden>洗牌預設<small></small></button>
   <div id="prac" hidden>

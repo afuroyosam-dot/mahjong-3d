@@ -1,5 +1,6 @@
 /* 伺服器權威牌桌：物理、規則、計時、電腦都在這裡跑。瀏覽器只送意圖。 */
 import { Fog, commitWall, visibleKinds, occluded, wallSlots, filterGame, packTiles, synthId, shuffleOrder, isFaceUpTile } from './fog.js';
+import { assignPersonas, chatPublicSnap, diffChatEvents } from '../server/aiChat.js';
 import { poseStreaming, poseMoved, encodeKeyframe, encodeDelta, makePoseBuf, qPos, qQuat } from './pose.js';
 import { washSeed, autoHandsFor } from './autoshuffle.js';
 import {
@@ -62,6 +63,7 @@ export class Table {
     this.washFacePrev = new Uint8Array(144);
     this.X.washFace = this.washFace;
     this.stir = null; this.stirAcc = 0; this.stirPrevH = [null, null, null, null];
+    this.chatEvents = []; this.chatPrev = null; this.flowerRun = { seat: -1, n: 0 }; this.micOn = [0, 0, 0, 0];
   }
   t() { return this.now(); }
   get owner() { return this.host; }
@@ -246,7 +248,11 @@ export class Table {
   }
   seatName(id) {
     if (isAuto(id)) return '託管中';
-    if (isBot(id)) return '電腦' + id[3];
+    if (isBot(id)) {
+      const seat = this.G.seats.indexOf(id);
+      const persona = seat >= 0 ? assignPersonas(this)[seat] : null;
+      return persona?.name || ('電腦' + id[3]);
+    }
     const p = this.players.get(id);
     if (p?.autoplay) return '代打中';
     return p?.name || [...this.ghosts.values()].find(x => x.id === id)?.name || '';
@@ -267,17 +273,32 @@ export class Table {
       const v = cleanVoice(p?.voice);
       if (VOICE_IDS.includes(v)) { out[s] = v; used.add(v); }
     }
+    const personas = assignPersonas(this);
     let k = 0;
     for (let s = 0; s < 4; s++) {
       if (out[s]) continue;
       const id = this.G.seats[s];
       if (!id) continue;
+      if (personas[s]?.actor) { out[s] = personas[s].actor; used.add(out[s]); continue; }
       while (k < 12 && used.has(VOICE_IDS[k % 6])) k++;
       out[s] = VOICE_IDS[k % 6];
       used.add(out[s]);
       k++;
     }
     return out;
+  }
+  noteChat() {
+    const next = chatPublicSnap(this);
+    const prev = this.chatPrev;
+    this.chatPrev = next;
+    if (!prev) return;
+    const diff = diffChatEvents(prev, next, this.flowerRun);
+    this.flowerRun = diff.flowerRun;
+    if (diff.events.length) this.chatEvents.push(...diff.events);
+  }
+  drainChatEvents() {
+    const ev = this.chatEvents; this.chatEvents = [];
+    return ev;
   }
   intent(id, m) {
     const p = this.players.get(id); if (!p || p.gone) return { ok: false, why: '不在桌上' };
@@ -470,7 +491,7 @@ export class Table {
     seq.forEach((ids, k) => ids.forEach(i => (at[i] ||= []).push(k)));
     this.E = E; this.goal = {}; this.parkDice(G.m.dl, true); G.ph = PH.deal; G.k++;
     this.spread(E, i => { const a = at[i]; return a ? a[0] * .17 : 0; }, .4);
-    this.dealT = this.t() + (this.fast ? 400 : seq.length * 170 + 700); this.dirty = true; this.phase(PH.dice);
+    this.dealT = this.t() + (this.fast ? 400 : seq.length * 170 + 700); this.dirty = true; this.phase(PH.dice); this.noteChat();
   }
   rowOf(E, s) {
     const X = this.X, w = E.r?.w.find(x => x.s === s), show = !!w || (E.r && this.G.sh?.[s]);
@@ -507,7 +528,7 @@ export class Table {
     }
   }
   perform(s, a, v, extra) { const E = this.E; if (!this.X.act(E, s, a, v)) return false; if (a === 'd') this.throwOut(s, v, extra); this.after(); return true; }
-  after() { const E = this.E; if (E.s === 'claim' || E.s === 'rob') { const all = [0, 1, 2, 3].every(p => !this.X.options(E, p)); if (!all || Object.keys(E.rs).length) this.X.resolve(E, false); } if (E.r) this.finishHand(); this.changed(); }
+  after() { const E = this.E; if (E.s === 'claim' || E.s === 'rob') { const all = [0, 1, 2, 3].every(p => !this.X.options(E, p)); if (!all || Object.keys(E.rs).length) this.X.resolve(E, false); } if (E.r) this.finishHand(); this.changed(); this.noteChat(); }
   finishHand() {
     const G = this.G; if (G.ph !== PH.play) return;
     G.last = { ...G.m }; const m = this.X.settle(G.m, this.E); G.m = m; G.sh = [0, 0, 0, 0]; G.ph = PH.end; G.k++; this.phase(PH.play);
@@ -517,7 +538,7 @@ export class Table {
   bloom(now, wait) {
     const G = this.G, E = this.E, ev = this.X.flowerStep(E);
     if (ev?.[0] === 'show') { G.fx = [(G.fx?.[0] || 0) + 1, ev[1], ...ev[2].map(this.X.kindOf)]; this.sim.S.hits += 3; this.sim.S.loud = .7; }
-    if (E.r && G.ph === PH.play) this.finishHand(); this.changed();
+    if (E.r && G.ph === PH.play) this.finishHand(); this.changed(); this.noteChat();
     this.dealT = now + (this.fast ? 80 : (ev ? (ev[0] === 'show' ? wait + 250 : wait - 150) : 100));
   }
   nextHand() {
@@ -1012,7 +1033,7 @@ export class Table {
     for (let i = 0; i < 144; i++) this.fog.wasUp[i] = X.upY(this.P, i) > -0.25 ? 1 : 0;
     const tiles = lite ? undefined : packTiles(this.fog, this.P, vis, hide, this.gathering || G.ph === PH.build);
     const hostSeat = this.G.seats.indexOf(this.host);
-    const g = filterGame(X, { ...G, seats: G.seats, names: this.G.seats.map(id => this.seatName(id)), ready: this.G.seats.map(id => this.rdOf(id) === G.k), owner: this.host, host: this.host, hostSeat, ap: this.G.seats.map((_, s) => this.mindlessSeat(s) ? 1 : 0), au: this.G.seats.map((_, s) => this.autoPlaySeat(s) ? 1 : 0), voices: this.voices(), as: this.autoFlags(), autoT0: this.autoStir ? this.autoT0 : 0 }, this.E, seat, this.fog);
+    const g = filterGame(X, { ...G, seats: G.seats, names: this.G.seats.map(id => this.seatName(id)), ready: this.G.seats.map(id => this.rdOf(id) === G.k), owner: this.host, host: this.host, hostSeat, ap: this.G.seats.map((_, s) => this.mindlessSeat(s) ? 1 : 0), au: this.G.seats.map((_, s) => this.autoPlaySeat(s) ? 1 : 0), voices: this.voices(), personas: assignPersonas(this).map(p => p ? p.name : ''), as: this.autoFlags(), autoT0: this.autoStir ? this.autoT0 : 0 }, this.E, seat, this.fog);
     const viewE = g.view;
     delete g.view;
     const view = (G.ph === PH.stir || G.ph === PH.line || G.ph === PH.pick) ? { windIds: X.WINDS.map(i => this.fog.eph[i]) } : viewE;
