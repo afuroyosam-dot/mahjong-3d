@@ -21,7 +21,7 @@ function leakScan(snap, table, pid) {
     if (table.G.ph === 13 || table.G.ph === 12) for (const i of E.w) hidden.push(i);
   }
   if ((table.G.ph === 2 || table.G.ph === 3) && table.P) {
-    for (let i = 0; i < 144; i++) if (X.upY(table.P, i) < -0.2) hidden.push(i);
+    for (let i = 0; i < 144; i++) if (X.upY(table.P, i) <= -0.25) hidden.push(i);
   }
   for (const tile of snap.tiles || []) {
     if (tile.k !== undefined) {

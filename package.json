@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node build.js",
     "start": "node server.js",
-    "test": "node test/rules.test.cjs && node test/physics.test.cjs && node test/server.test.js && node test/multiplayer.test.js && node test/fog.test.js && node test/wind-freeze.test.js && node test/claim.test.js && node test/auto-draw.test.js && node test/wall-stable.test.js && node test/zoom-lock.test.js && node test/tile-visible.test.js && node test/auto-stir.test.js && node test/kick.test.js && node test/pose-sync.test.js && node test/lobby-list.test.js"
+    "test": "node test/rules.test.cjs && node test/physics.test.cjs && node test/server.test.js && node test/multiplayer.test.js && node test/fog.test.js && node test/wind-freeze.test.js && node test/claim.test.js && node test/auto-draw.test.js && node test/wall-stable.test.js && node test/zoom-lock.test.js && node test/tile-visible.test.js && node test/auto-stir.test.js && node test/kick.test.js && node test/pose-sync.test.js && node test/wind-pick.test.js && node test/lobby-list.test.js"
   },
   "engines": {
     "node": ">=20"

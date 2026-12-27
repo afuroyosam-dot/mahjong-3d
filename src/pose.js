@@ -1,7 +1,7 @@
 /* 洗牌牌位：緊湊二進位關鍵幀／差分幀。代號仍是防作弊臨時代號，不是真實牌號。 */
 export const POSE_MAGIC0 = 0x4d, POSE_MAGIC1 = 0x4a, POSE_VER = 1;
 export const POSE_KEY = 1, POSE_DELTA = 2;
-export const POSE_F_POSE = 1, POSE_F_HIDE = 2, POSE_F_GATHER = 4, POSE_F_KIND = 8;
+export const POSE_F_POSE = 1, POSE_F_HIDE = 2, POSE_F_GATHER = 4, POSE_F_KIND = 8, POSE_F_CLEAR = 16;
 export const POS_SCALE = 100, QUAT_SCALE = 32767;
 export const POSE_POS_EPS = 0.035, POSE_QUAT_EPS = 0.012;
 
@@ -97,6 +97,7 @@ export function encodeDelta(changes, seq, ph, flags, buf, count) {
     if (t.o) f |= POSE_F_HIDE;
     if (t.g) f |= POSE_F_GATHER;
     if (t.k !== undefined && t.k !== null && t.k >= 0) f |= POSE_F_KIND;
+    else if (t.c) f |= POSE_F_CLEAR;
     view.setUint8(o++, f);
     if (f & POSE_F_KIND) view.setUint8(o++, t.k & 255);
     if (f & POSE_F_POSE) o = writePose(view, o, t.p);
@@ -133,6 +134,7 @@ export function decodePose(data) {
       const slot = u8[o++], f = u8[o++];
       const rec = { slot };
       if (f & POSE_F_KIND) rec.k = u8[o++];
+      if (f & POSE_F_CLEAR) rec.c = 1;
       if (f & POSE_F_HIDE) rec.o = 1;
       if (f & POSE_F_GATHER) rec.g = 1;
       if (f & POSE_F_POSE) { o = readPose(view, o, pose); rec.p = pose.slice(); }

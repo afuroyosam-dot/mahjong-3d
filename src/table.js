@@ -663,7 +663,7 @@ export class Table {
       const moved = !gather && !hideNow && (!this.poseHas[i] || poseMoved(this.P, i, this.poseQ));
       if (!moved && kinds[i] === kind && this.poseHide[i] === hideNow) continue;
       const rec = this.poseDelta[n++];
-      rec.slot = s; rec.o = hideNow; rec.g = gather ? 1 : 0; rec.k = kind >= 0 ? kind : undefined;
+      rec.slot = s; rec.o = hideNow; rec.g = gather ? 1 : 0; rec.k = kind >= 0 ? kind : undefined; rec.c = kind < 0 && kinds[i] >= 0 ? 1 : 0;
       if (!gather && !hideNow) {
         const o = i * 7, q = rec.p || (rec.p = [0, 0, 0, 0, 0, 0, 1]);
         q[0] = this.P[o]; q[1] = this.P[o + 1]; q[2] = this.P[o + 2]; q[3] = this.P[o + 3]; q[4] = this.P[o + 4]; q[5] = this.P[o + 5]; q[6] = this.P[o + 6];
@@ -707,14 +707,15 @@ export class Table {
       if (X.upY(this.P, i) < -0.4 && vis.has(i) === false && this.fog.wasUp?.[i]) this.fog.remap(i);
     }
     this.fog.wasUp ||= new Uint8Array(144);
-    for (let i = 0; i < 144; i++) this.fog.wasUp[i] = X.upY(this.P, i) > 0.35 ? 1 : 0;
+    for (let i = 0; i < 144; i++) this.fog.wasUp[i] = X.upY(this.P, i) > -0.25 ? 1 : 0;
     const tiles = lite ? undefined : packTiles(this.fog, this.P, vis, hide, this.gathering || G.ph === PH.build);
     const hostSeat = this.G.seats.indexOf(this.host);
     const g = filterGame(X, { ...G, seats: G.seats, names: this.G.seats.map(id => this.seatName(id)), ready: this.G.seats.map(id => this.rdOf(id) === G.k), owner: this.host, host: this.host, hostSeat, ap: this.G.seats.map((_, s) => this.mindlessSeat(s) ? 1 : 0), as: this.G.seats.map(id => this.players.get(id)?.autoStir ? 1 : 0) }, this.E, seat, this.fog);
     const viewE = g.view;
     delete g.view;
+    const view = G.ph === PH.pick ? { windIds: X.WINDS.map(i => this.fog.eph[i]) } : viewE;
     return {
-      t: 'st', code: this.code, me: playerId, seat, g, view: viewE, tiles,
+      t: 'st', code: this.code, me: playerId, seat, g, view, tiles,
       host: this.host, hostId: this.host, hostSeat, isHost: playerId === this.host,
       dice: G.dc || 0, hash: this.hash, proof: G.ph === PH.end || G.ph === PH.look ? this.proof : null,
       bh: hot(G.ph) ? this.bh : null, sim: this.needsSim(), bin: lite ? 1 : 0
