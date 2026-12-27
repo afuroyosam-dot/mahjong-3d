@@ -59,6 +59,7 @@ export class Table {
     this.autoStir = false; this.autoT0 = 0;
     this.washActs = [null, null, null, null]; this.washCanon = null; this.washSum = 0;
     this.washFace = new Int8Array(144); this.washNeedSnap = false; this.washPrevH = [null, null, null, null];
+    this.washFacePrev = new Uint8Array(144);
     this.X.washFace = this.washFace;
     this.stir = null; this.stirAcc = 0; this.stirPrevH = [null, null, null, null];
   }
@@ -645,6 +646,8 @@ export class Table {
     this.washPrevH = [null, null, null, null];
     this.wash.writePose(this.P);
     this.syncWashFace();
+    this.washFacePrev.fill(0);
+    for (let i = 0; i < 144; i++) this.washFacePrev[i] = this.wash.face[i] > 0 ? 1 : 0;
     this.washStart = this.wash.packSnapshot();
     this.washNeedSnap = true;
     this.washCanon = emptyFrame(this.washAuto, this.washSeed0, this.washGen);
@@ -657,7 +660,7 @@ export class Table {
     this.sim.load(this.P);
     this.sim.release();
     this.wash = null; this.washLock = null; this.washStart = null; this.washNeedSnap = false;
-    this.washFace.fill(-1); this.X.washFace = this.washFace;
+    this.washFace.fill(-1); this.X.washFace = this.washFace; this.washFacePrev.fill(0);
   }
   autoMask() { return this.autoStir ? 1 : 0; }
   autoFlags() { return [0, 1, 2, 3].map(() => this.autoStir ? 1 : 0); }
@@ -709,13 +712,34 @@ export class Table {
     this.sim.S.hits += this.wash.hits; this.wash.hits = 0;
     this.sim.S.flips = this.wash.flips;
     if (n) this.dirty = true;
+    if (this.noteWashFaceUps()) this.forcePush = true;
+  }
+  noteWashFaceUps() {
+    if (!this.wash) return false;
+    let up = false;
+    for (let i = 0; i < 144; i++) {
+      const now = this.wash.face[i] > 0 ? 1 : 0;
+      if (now && !this.washFacePrev[i]) up = true;
+      this.washFacePrev[i] = now;
+    }
+    return up;
+  }
+  washReveal() {
+    if (!this.wash) return [];
+    this.wash.writePose(this.P);
+    const rev = [];
+    for (let i = 0; i < 144; i++) {
+      if (this.wash.face[i] <= 0) continue;
+      rev.push([Math.round(this.P[i * 7] * 50) / 50, Math.round(this.P[i * 7 + 2] * 50) / 50, this.X.kindOf(i)]);
+    }
+    return rev;
   }
   washPublic() {
     if (!this.wash) return null;
     const snap = this.washNeedSnap ? this.washStart : null;
     return {
       tick: this.washTick, seed: this.washSeed0, gen: this.washGen, auto: this.washAuto,
-      sum: this.washSum, frame: this.washCanon, start: snap,
+      sum: this.washSum, frame: this.washCanon, start: snap, rev: this.washReveal(),
       check: this.washTick > 0 && this.washTick % WASH_CHECK_EVERY === 0 ? this.washSum : 0,
       snap: this.washTick > 0 && this.washTick % WASH_CHECK_EVERY === 0 ? this.wash.packSnapshot() : null
     };

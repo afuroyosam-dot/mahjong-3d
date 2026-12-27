@@ -22,6 +22,10 @@ const poseGaps = new Float32Array(16);
 let pred = null, predOn = false, predHide = new Uint8Array(N), predSeeded = false;
 let washSim = null, washLock = null, washOn = false, washLocalTick = 0, washMeta = { seed: 1, gen: 0, auto: 0, synced: 0 }, washLastSend = 0, washPrev = [0, 0, 0, 0], washStartGen = -1;
 const washFaceHold = new Int8Array(N);
+const washKind = new Int16Array(N).fill(-1);
+let washFlip = makeWashFlipAnim();
+let washLastRev = [];
+let washServerTick = 0;
 const washSumHist = makeWashSumHist();
 const washPose = new Float32Array(N * 7), washErr = new Float32Array(N * 3), washPrevShown = new Float32Array(N * 7);
 let washErrAt = 0, washNeedBlend = 0, washPendingWc = null;
@@ -177,6 +181,7 @@ function applyPose(buf) {
     poseSeq = f.seq;
     for (let s = 0; s < f.slots.length; s++) poseSlotIds[s] = f.slots[s].id;
     applyTiles(f.slots, f.ph);
+    if (f.ph === PH.wash && washSim) bindWashPoseKinds(washSim, f.slots, washKind);
     return;
   }
   if (poseSeq < 0 || ((f.seq - poseSeq) & 65535) !== 1) return; // 掉幀就等下一張關鍵幀，避免牌位錯亂
@@ -187,7 +192,7 @@ function applyPose(buf) {
     const id = poseSlotIds[ch.slot]; if (!id) continue;
     let inst = instOf.get(id); if (inst === undefined) continue;
     if (ch.k !== undefined) kindAt[inst] = ch.k;
-    else if (ch.c && !tileLooksFaceUp(inst)) kindAt[inst] = -1; // 正面朝上的牌即使差分收回也不准變白板
+    else if (ch.c && !tileLooksFaceUp(inst) && !(table?.G.ph === PH.wash && washSim?.face?.[inst] > 0)) kindAt[inst] = -1; // 正面朝上的牌即使差分收回也不准變白板
     idAt[inst] = id;
     if (ch.p) { target.set(ch.p, inst * 7); poseById.set(id, ch.p); }
     else if (poseById.has(id)) target.set(poseById.get(id), inst * 7);
@@ -199,6 +204,16 @@ function applyPose(buf) {
     if (ch.o) predHide[inst] = 1; else if (ch.p) predHide[inst] = 0;
   }
   syncPredAuth();
+  if (table?.G.ph === PH.wash && washSim) {
+    const revealed = [];
+    for (const ch of f.changes) {
+      if (ch.k === undefined) continue;
+      const id = poseSlotIds[ch.slot]; if (!id) continue;
+      const p = ch.p || poseById.get(id);
+      if (p) revealed.push({ k: ch.k, p });
+    }
+    bindWashPoseKinds(washSim, revealed, washKind);
+  }
   pushPoseSample();
 }
 function inflateView(v, rule) {
@@ -304,6 +319,7 @@ function applyTiles(tiles, ph) {
   syncPredAuth();
   pushPoseSample();
   if (ph === PH.wash && !nb) nb = neighbours(target);
+  if (ph === PH.wash && washSim) bindWashPoseKinds(washSim, tiles, washKind);
 }
 function wallPoseOf(w) {
   const o = WD;
@@ -354,9 +370,10 @@ function startWashLock() {
   washOn = true; washLocalTick = 0;
   washSim.setMeta(washMeta.seed, washMeta.gen, washAutoMask());
   washSumHist.clear(); washErr.fill(0); washErrAt = 0; washNeedBlend = 0; washPendingWc = null;
+  washKind.fill(-1); washFlip = makeWashFlipAnim(); washLastRev = []; washServerTick = 0;
   washSumHist.record(washSim.tick, washSim.checksum());
 }
-function stopWashLock() { washOn = false; washSim = null; washLock = null; washStartGen = -1; washPendingWc = null; washNeedBlend = 0; washErr.fill(0); }
+function stopWashLock() { washOn = false; washSim = null; washLock = null; washStartGen = -1; washPendingWc = null; washNeedBlend = 0; washErr.fill(0); washKind.fill(-1); washFlip = makeWashFlipAnim(); washLastRev = []; washServerTick = 0; }
 function markWashBlend() {
   washPrevShown.set(shown);
   washNeedBlend = 1;
@@ -416,6 +433,8 @@ function applyWashNet(m) {
   if (w.seed) washMeta.seed = w.seed >>> 0;
   if (w.gen != null) washMeta.gen = w.gen | 0;
   if (w.auto != null) { washMeta.auto = w.auto | 0; washMeta.synced = 1; }
+  if (w.tick != null) washServerTick = Math.max(washServerTick, w.tick | 0);
+  if (m.tick != null) washServerTick = Math.max(washServerTick, m.tick | 0);
   if (w.start && w.start.tiles) {
     const gen = (w.start.gen ?? w.gen ?? washMeta.gen) | 0;
     if (!washSim) startWashLock();
@@ -441,6 +460,8 @@ function applyWashNet(m) {
   }
   if (m.t === 'wc') applyWashCheck(m);
   if (washPendingWc && washSim) applyWashCheck(washPendingWc);
+  if (washSim && Array.isArray(w.rev)) { washLastRev = w.rev; bindWashReveal(washSim, washLastRev, washKind); }
+  if (washSim && Array.isArray(m.rev) && m.rev !== w.rev) { washLastRev = m.rev; bindWashReveal(washSim, washLastRev, washKind); }
 }
 function localWashInput() {
   const inp = emptyInput();
@@ -465,9 +486,10 @@ function tickWash(now, dt) {
   }
   if (!washOn || !washSim) startWashLock();
   washSim.setMeta(washMeta.seed, washMeta.gen, washAutoMask());
-  let acc = tickWash.acc = Math.min((tickWash.acc || 0) + dt, 0.05);
-  let n = 0;
-  while (acc >= 1 / 60 && n < 3) {
+  const behind = Math.max(0, (washServerTick | 0) - (washSim.tick | 0));
+  let acc = tickWash.acc = Math.min((tickWash.acc || 0) + dt, behind > 6 ? 0.2 : 0.05);
+  let n = 0, maxN = behind > 24 ? 36 : behind > 6 ? 16 : 3;
+  while (n < maxN && (acc >= 1 / 60 || washSim.tick + 2 < washServerTick)) {
     const frame = emptyFrame(washSim.autoMask, washMeta.seed, washMeta.gen);
     const me = mySeat();
     if (me >= 0) frame.seats[me] = localWashInput();
@@ -478,7 +500,7 @@ function tickWash(now, dt) {
     }
     washLock.step(frame);
     washSumHist.record(washSim.tick, washSim.checksum());
-    acc -= 1 / 60; n++;
+    acc = Math.max(0, acc - 1 / 60); n++;
     if (now - washLastSend > 12) {
       washLastSend = now;
       const inp = frame.seats[me] || emptyInput();
@@ -492,10 +514,17 @@ function tickWash(now, dt) {
   if (blend > 0.02) applyWashBlend(washPose, washErr, blend, shown);
   else { shown.set(washPose); washErr.fill(0); }
   glueWashY(shown, washSim);
+  if (washLastRev.length) bindWashReveal(washSim, washLastRev, washKind);
+  syncWashFlipTargets(washFlip, washSim, now);
+  applyWashFlipVisual(shown, washSim, washFlip, washKind, now);
+  settleWashKinds(washSim, washFlip, washKind, washLastRev);
   for (let i = 0; i < N; i++) {
     const face = washSim.face[i] > 0 ? 1 : -1;
     if (washFaceHold[i] === 0) washFaceHold[i] = face;
     else if (face !== washFaceHold[i]) washFaceHold[i] = face;
+    const rk = washRenderKind(i, washSim, washFlip, washKind, kindAt);
+    if (rk >= 0) kindAt[i] = rk;
+    else if (washFlip.ang[i] >= Math.PI / 2 && washSim.face[i] <= 0 && washFlip.t0[i] < 0) kindAt[i] = -1;
   }
   return true;
 }
@@ -1489,7 +1518,7 @@ function frame(now) {
     if (drag?.dice) m.position.set(drag.x + (k-1)*1.8, 4, drag.z); }); diceM.forEach(m => m.userData.on = m.visible);
   body.instanceMatrix.needsUpdate = true; face.instanceMatrix.array.set(M);
   if (face) { const F = face.instanceMatrix.array, off = face.geometry.getAttribute('aOff');
-    for (let i = 0; i < N; i++) { const k = prac ? kindOf(i) : kindAt[i];
+    for (let i = 0; i < N; i++) { const k = prac ? kindOf(i) : (washOn && washSim ? washRenderKind(i, washSim, washFlip, washKind, kindAt) : kindAt[i]);
       if (k < 0) { F.fill(0, i*16, i*16+15); if (off) { off.array[i*2] = 0; off.array[i*2+1] = 0; } }
       else if (off) { off.array[i*2] = (k % 8)/8; off.array[i*2+1] = 1 - (Math.floor(k/8)+1)/6; } }
     if (off) off.needsUpdate = true; }
@@ -1927,5 +1956,5 @@ import(CDN + 'three@0.170.0/build/three.module.min.js').then(m => { THREE = m; s
   return import(CDN + '@dimforge/rapier3d-compat@0.14.0/rapier.es.js'); })
   .then(async m => { R = m.default?.init ? m.default : m; await R.init(); sim = makeSim(R); hud(); })
   .catch(e => { console.error(e); $('net').textContent = '3D 牌桌載入失敗，請重新整理再試一次。'; if (table) { table.note = '3D 牌桌載入失敗，請重新整理再試一次。'; table.noteT = performance.now() + 1e9; hud(); } });
-window.mj = { faces: () => { const E = table.E, F = face.instanceMatrix.array; return E.h.map(h => h.filter(i => F[i*16] || F[i*16+5] || F[i*16+9]).length); }, options, bot, get table() { return table; }, get sim() { return sim; }, get target() { return target; }, shown, get peers() { return peers; }, get poseBin() { return poseBin; }, get poseDelay() { return poseDelay; }, get poseCount() { return poseCount; }, get predOn() { return predOn; }, get pred() { return pred; }, get washOn() { return washOn; }, get washSim() { return washSim; }, get hands() { return mine.hands; }, get handOrder() { return handOrder.slice(); }, get autoSort() { return autoSort; }, setAutoSort, sortHand: sortHandNow, huTier, huVoiceKey, huTags, hud, ico, paintCry, handLim, at: p => { const v = new THREE.Vector3(...p).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; }, client: p => { const [x, y] = mj.at(p); return rot ? [H-y, x] : [x, y]; } };
+window.mj = { faces: () => { const E = table.E, F = face.instanceMatrix.array; return E.h.map(h => h.filter(i => F[i*16] || F[i*16+5] || F[i*16+9]).length); }, options, bot, get table() { return table; }, get sim() { return sim; }, get target() { return target; }, shown, get peers() { return peers; }, get poseBin() { return poseBin; }, get poseDelay() { return poseDelay; }, get poseCount() { return poseCount; }, get predOn() { return predOn; }, get pred() { return pred; }, get washOn() { return washOn; }, get washSim() { return washSim; }, get washKind() { return washKind; }, get washFlip() { return washFlip; }, get washServerTick() { return washServerTick; }, washRenderKind: i => washRenderKind(i, washSim, washFlip, washKind, kindAt), get hands() { return mine.hands; }, get handOrder() { return handOrder.slice(); }, get autoSort() { return autoSort; }, setAutoSort, sortHand: sortHandNow, huTier, huVoiceKey, huTags, hud, ico, paintCry, handLim, at: p => { const v = new THREE.Vector3(...p).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; }, client: p => { const [x, y] = mj.at(p); return rot ? [H-y, x] : [x, y]; } };
 }
