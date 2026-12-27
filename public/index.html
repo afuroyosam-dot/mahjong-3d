@@ -7,7 +7,6 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&family=Noto+Sans+TC:wght@500;700&display=swap">
 <style>
-@font-face{font-family:"TileKai";src:url("tile-kai.woff2") format("woff2");font-weight:500;font-style:normal;font-display:block}
 :root{color-scheme:dark;--bg:#240b13;--felt:#8a2233;--ink:#fff6e6;--dim:#e3bfb4;--tile:#fbf3df;--tink:#3a0f1a;--jade:#1c8a62;--jade2:#0f5f43;--line:#ffffff2b;
 --sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;--serif:"Noto Serif TC","Songti TC","PMingLiU",serif}
 *{box-sizing:border-box;min-width:0}
@@ -117,7 +116,10 @@ i{font-style:normal}#acts i,#res i{display:inline-block;width:27px;height:36px;b
 #bye>div,#kickask>div{width:min(400px,calc(100% - 32px));background:#4a0f1c;border-radius:16px;box-shadow:inset 0 0 0 2px #ffffff24,0 12px 40px #000a;padding:20px 24px 26px;text-align:center}
 #bye h2,#kickask h2{font:900 26px/1.2 var(--serif);margin:0 0 8px}#bye p,#kickask p{margin:0 0 20px;font-size:16px;text-wrap:balance}#bye>div>div,#kickask>div>div{display:flex;gap:22px;justify-content:center}#bye .tile,#kickask .tile{min-width:120px}
 #go,#kickgo{background:#c4212d;color:#fff}
-#hua{position:absolute;left:0;top:0;display:grid;grid-template-columns:auto auto;align-items:center;gap:0 12px;background:#240b13e6;border-radius:12px;padding:8px 14px;pointer-events:none;z-index:3;box-shadow:0 8px 22px #0008;animation:pop .22s ease-out}
+#hua,#da{position:absolute;left:0;top:0;display:grid;grid-template-columns:auto auto;align-items:center;gap:0 12px;background:#240b13e6;border-radius:12px;padding:8px 14px;pointer-events:none;z-index:3;box-shadow:0 8px 22px #0008;animation:pop .22s ease-out}
+#da{left:50%;top:58px;transform:translateX(-50%);z-index:4}
+#da span{font-size:15px;font-weight:700;white-space:nowrap}#da b{grid-row:2;font:900 22px/1.1 var(--serif);color:#ffd86b}#da i{grid-column:2;grid-row:1/3;display:block;width:48px;height:64px;border-radius:6px;background:var(--atlas) 0 0/800% 600%;box-shadow:0 3px 0 var(--jade),0 5px 0 var(--jade2)}
+.land #da{top:52px}
 #hua span{font-size:15px;font-weight:700;white-space:nowrap}#hua b{grid-row:2;font:900 27px/1.1 var(--serif);color:#ffd86b}#hua div{grid-column:2;grid-row:1/3;display:flex;gap:5px}
 #hua i{display:block;width:42px;height:56px;border-radius:6px;background:var(--atlas) 0 0/800% 600%;box-shadow:0 3px 0 var(--jade),0 5px 0 var(--jade2)}
 @keyframes pop{from{opacity:0;scale:.8}}
@@ -179,6 +181,7 @@ i{font-style:normal}#acts i,#res i{display:inline-block;width:27px;height:36px;b
   <p id="dtip" role="status" hidden></p>
   <div id="play"><div id="acts"></div><div id="clock" hidden><span></span></div></div>
   <div id="hua" role="status" hidden><span></span><b>補花</b><div></div></div>
+  <div id="da" role="status" hidden><span></span><b></b><i></i></div>
   <div id="cry" role="status" hidden><div></div><b></b><span></span></div>
   <button class="tile" id="back" hidden>結算</button>
   <div id="res" role="dialog" aria-label="結算" hidden></div>
@@ -746,7 +749,7 @@ window.claude = (() => {
   let ws = null, me = '', token = '', up = false, wait = 500, ready;
   const first = new Promise(r => ready = r);
   const conn = new Set(), lobbySubs = new Set();
-  let lobbyTables = [], tableHandler = null, poseHandler = null, rejectHandler = null, kickHandler = null, tableCode = '';
+  let lobbyTables = [], tableHandler = null, poseHandler = null, rejectHandler = null, kickHandler = null, tableCode = '', lastSt = null, lastPose = null;
   try { token = sessionStorage.getItem('mj-token') || ''; } catch {}
   const post = m => { if (up) ws.send(JSON.stringify(m)); };
   function open() {
@@ -755,7 +758,7 @@ window.claude = (() => {
     ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', token }));
     ws.onmessage = e => {
       const raw = e.data;
-      if (raw && typeof raw !== 'string') { poseHandler?.(raw); return; }
+      if (raw && typeof raw !== 'string') { lastPose = raw; poseHandler?.(raw); return; }
       let m; try { m = JSON.parse(raw); } catch { return; }
       if (m.t === 'hi') {
         me = m.id; token = m.token; try { sessionStorage.setItem('mj-token', token); } catch {}
@@ -765,7 +768,8 @@ window.claude = (() => {
         return;
       }
       if (m.t === 'lb') { lobbyTables = m.tables || []; lobbySubs.forEach(f => f(lobbyTables)); return; }
-      if (m.t === 'st') { tableHandler?.(m); return; }
+      if (m.t === 'st') { lastSt = m; tableHandler?.(m); return; }
+      if (m.t === 'pong') return;
       if (m.t === 'no') { rejectHandler?.(m); return; }
       if (m.t === 'kick') { tableCode = ''; tableHandler = null; kickHandler?.(m); post({ t: 'join', r: 'lobby' }); return; }
     };
@@ -776,6 +780,7 @@ window.claude = (() => {
     };
   }
   open();
+  setInterval(() => { if (up) post({ t: 'ping' }); }, 8000);
   const lobbyApi = {
     peers: () => [],
     connected: () => up,
@@ -785,7 +790,7 @@ window.claude = (() => {
     async leave() { post({ t: 'leave' }); tableCode = ''; },
     async join(n) {
       const code = String(n).replace(/^table-/, '');
-      tableCode = code;
+      tableCode = code; lastSt = null; lastPose = null;
       post({ t: 'join', r: 'table-' + code, n: window.__mjName || '' });
       return tableApi;
     }
@@ -799,8 +804,8 @@ window.claude = (() => {
     async leave() { post({ t: 'leave' }); tableCode = ''; tableHandler = null; },
     send(intent) { post({ t: 'in', ...intent }); },
     kick(target) { post({ t: 'kick', ...(target && typeof target === 'object' ? target : { id: target }) }); },
-    onState(f) { tableHandler = f; },
-    onPose(f) { poseHandler = f; },
+    onState(f) { tableHandler = f; if (f && lastSt) f(lastSt); },
+    onPose(f) { poseHandler = f; if (f && lastPose) f(lastPose); },
     onReject(f) { rejectHandler = f; },
     onKick(f) { kickHandler = f; }
   };
@@ -977,7 +982,7 @@ const nick = v => String(v || '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u2
 let R, THREE, sim, lobby = null, table = null; // table：目前這桌
 let target = freshLayout();            // 伺服器送來或練習用的牌位
 const shown = target.slice();          // 畫面上的牌位（平滑後）
-let posePrev = null, poseNext = null, poseAt = 0, poseSpan = 56;
+let posePrev = null, poseNext = null, poseAt = 0, poseSpan = 56, poseSeq = -1;
 const poseById = new Map();
 const POSE_RING = 10, poseRing = Array.from({ length: POSE_RING }, () => new Float32Array(N * 7)), poseStamp = new Float64Array(POSE_RING);
 let poseHead = 0, poseCount = 0, poseDelay = 64, poseArrAt = 0, poseGapN = 0, poseGapI = 0, poseBin = 0, poseSlotIds = new Uint16Array(N);
@@ -1014,12 +1019,13 @@ const netReady = (async () => {
   try { const r = window.claude?.use ? await window.claude.use('room') : null; if (r) { lobby = r; r.onPeers(list => { lobby._tables = list; drawLobby(list); }, () => { lobby = null; drawLobby(); }); r.onConnection(drawLobby, () => {}); } } catch { lobby = null; }
   drawLobby(null, true); return lobby;
 })();
+const tableCode = c => String(c || '').replace(/^table-/, '');
 function drawLobby(_, end) {
   if (end) settled = true;
   const list = new Map();
   const src = Array.isArray(_) ? _ : (lobby?._tables || []);
-  for (const t of src) if (t && /^\d{4}$/.test(t.c)) list.set(t.c, t);
-  if (lobby && Array.isArray(lobby._tables)) for (const t of lobby._tables) if (t && /^\d{4}$/.test(t.c)) list.set(t.c, t);
+  for (const t of src) { const c = tableCode(t?.c); if (t && /^\d{4}$/.test(c)) list.set(c, { ...t, c }); }
+  if (lobby && Array.isArray(lobby._tables)) for (const t of lobby._tables) { const c = tableCode(t?.c); if (t && /^\d{4}$/.test(c)) list.set(c, { ...t, c }); }
   $('tables').replaceChildren(...[...list.values()].slice(0, 12).map(t => {
     const li = document.createElement('li'), b = document.createElement('button');
     const a = document.createElement('b'), s = document.createElement('span'), n = document.createElement('span');
@@ -1032,26 +1038,33 @@ function drawLobby(_, end) {
 
 async function enter(code, create) {
   if (table || enter.busy) return; enter.busy = true;
+  code = tableCode(code);
   const name = nick($('name').value); store('mj-name', name);
+  window.__mjName = name;
   $('open').disabled = $('join').disabled = true;
   await Promise.race([netReady, new Promise(r => setTimeout(r, 6000))]);
+  const net0 = window.claude?.table;
+  net0?.onState(st => { if (table) applyState(st); else enter.pending = st; });
+  net0?.onPose(buf => { if (table) applyPose(buf); });
+  net0?.onReject(m => { if (table) { table.note = m.why || '這個動作不行'; table.noteT = performance.now(); hud(); } });
+  net0?.onKick(m => kickedOut(m?.why || '你已被房主移出牌桌'));
   let room = null, note = '';
   if (lobby) try { note = ''; room = await lobby.join('table-' + code); } catch (e) { note = e?.code === 'not_permitted' ? '你沒有連線權限，先開單人桌。' : '連不上那一桌，先開單人桌。'; }
   else note = '沒有多人連線，這是單人桌。';
   $('open').disabled = $('join').disabled = false; enter.busy = false;
   if (!room && !create && !enter.kept) { // 連不上就明說，不要假裝進了房
     $('net').textContent = lobby ? '連不上這一桌，請稍後再試。' : window.MJ_SELF_HOSTED ? '連不上伺服器，請檢查網路後再試一次。' : '這支手機連不上多人連線，進不了別人的桌。用公開連結開啟的人無法連線，要登入 Claude，並由桌主用帳號邀請。'; $('net').scrollIntoView({ block: 'nearest' }); return; }
-  window.__mjName = name;
   table = { code, room: room || solo(), name, G: newGame(), host: false, epoch: 0, seen: 0, t0: performance.now(), lost: performance.now(), rd: 0, note, noteT: performance.now(), me: window.claude?.me?.() || '' };
   if (!room) create = true;
   const kept = enter.kept; enter.kept = null;
-  target = freshLayout(); nb = null; mix = 0; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); poseCount = 0; poseHead = 0; poseArrAt = 0; poseBin = 0; poseGapN = 0;
+  target = freshLayout(); nb = null; mix = 0; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); poseCount = 0; poseHead = 0; poseArrAt = 0; poseBin = 0; poseGapN = 0; poseSeq = -1;
   table.unsub = () => {};
   const net = window.claude?.table;
   net?.onState(applyState);
   net?.onPose(applyPose);
   net?.onReject(m => { if (table) { table.note = m.why || '這個動作不行'; table.noteT = performance.now(); hud(); } });
   net?.onKick(m => kickedOut(m?.why || '你已被房主移出牌桌'));
+  if (enter.pending) { const st = enter.pending; enter.pending = null; applyState(st); }
   say({ k: 'n', n: name });
   try { history.replaceState(null, '', '#table-' + code); } catch {}
   $('lobby').hidden = $('top').hidden = true; $('room').hidden = false; $('rc').textContent = room ? code : '單人桌'; $('copy').disabled = !room; $('copy').firstChild.textContent = room ? '桌號 ' : '未連線 ';
@@ -1072,7 +1085,7 @@ function pushPoseSample() {
     poseGaps[poseGapI] = now - poseArrAt; poseGapI = (poseGapI + 1) % 16; poseGapN = Math.min(16, poseGapN + 1);
     let sum = 0, mx = 0; for (let i = 0; i < poseGapN; i++) { const g = poseGaps[i]; sum += g; if (g > mx) mx = g; }
     const avg = sum / poseGapN;
-    poseDelay = Math.max(55, Math.min(75, avg * 1.35 + Math.max(0, mx - avg) * 0.35));
+    poseDelay = Math.max(55, Math.min(92, avg * 1.35 + Math.max(0, mx - avg) * 0.45));
   }
   poseArrAt = now;
   poseRing[poseHead].set(target); poseStamp[poseHead] = now;
@@ -1113,10 +1126,13 @@ function applyPose(buf) {
   const f = decodePose(data instanceof ArrayBuffer ? new Uint8Array(data) : data); if (!f) return;
   poseBin++;
   if (f.key) {
+    poseSeq = f.seq;
     for (let s = 0; s < f.slots.length; s++) poseSlotIds[s] = f.slots[s].id;
     applyTiles(f.slots, f.ph);
     return;
   }
+  if (poseSeq < 0 || ((f.seq - poseSeq) & 65535) !== 1) return; // 掉幀就等下一張關鍵幀，避免牌位錯亂
+  poseSeq = f.seq;
   const gathering = f.ph === PH.build || (f.flags & 1);
   if (gathering) { if (!gatherAnim) startGatherAnim(); return; }
   for (const ch of f.changes) {
@@ -1542,12 +1558,16 @@ function release(e) {
 /* ---------- 打牌的介面 ---------- */
 const ico = k => `<i style="background-position:${(k % 8)/7*100}% ${Math.floor(k/8)/5*100}%"></i>`;
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-let actKey = '', resKey = '', resHide = false, fxSeen = null, fxT = 0;
+let actKey = '', resKey = '', resHide = false, fxSeen = null, fxT = 0, daKey = '', daT = 0;
+const TILE = [...'一二三四五六七八九'].map(n => n + '萬').concat([...'一二三四五六七八九'].map(n => n + '筒'), [...'一二三四五六七八九'].map(n => n + '條'), [...'東南西北中發白'], [...'春夏秋冬梅蘭竹菊']);
 const cine = now => { const t = table, E = t?.E; return t && t.G.ph === PH.end && E?.r && now - t.endT < (E.r.k === 'hu' ? 4300 : 1900); };
 function hudPlay(who) {
   const t = table, G = t.G, on = P5(G.ph), me = mySeat(), seated = G.seats[me] === t.me, E = t.E, now = performance.now(); $('info').hidden = !(G.m && on); $('dtip').hidden = G.ph !== PH.dice;
   const fx = Array.isArray(G.fx) ? G.fx : null, fk = fx ? fx.join() : ''; if (fxSeen === null || !on) fxSeen = fk; else if (fk !== fxSeen) { fxSeen = fk; fxT = now; if (fx) { $('hua').children[0].textContent = who(G.seats[fx[1]]); $('hua').children[2].innerHTML = fx.slice(2, 10).map(k => ico(num(k, 34, 41))).join(''); $('hua').hidden = true; } }
   const bl = cam && on && fk && now - fxT < 1500 && (G.ph === PH.deal || G.ph === PH.play); $('hua').hidden = !bl; if (bl) { const a = fx[1]*Math.PI/2, v = new THREE.Vector3(Math.sin(a)*13, 2, Math.cos(a)*13).project(cam); $('hua').style.transform = `translate(-50%,-50%) translate(${num((v.x+1)/2*W, 130, W-130)}px,${num((1-v.y)/2*H, 70, H-70)}px)`; }
+  const dk = E && G.ph === PH.play && E.l >= 0 && E.lf >= 0 ? E.q + ':' + E.l + ':' + E.lf : '';
+  if (dk && dk !== daKey) { daKey = dk; daT = now; const k = kOf(E.l); $('da').children[0].textContent = who(G.seats[E.lf]); $('da').children[1].textContent = '打出 ' + (TILE[k] || ''); $('da').children[2].style.backgroundPosition = `${(k % 8)/7*100}% ${Math.floor(k/8)/5*100}%`; }
+  $('da').hidden = !(dk && now - daT < 1650 && !cine(now));
   if (G.m) set($('info'), `${WIND[(E?.wind ?? G.m.q) % 4]}風圈 ${G.m.dl >= 0 ? WIND[E ? E.dl : G.m.dl] + '家莊' : ''}${(E ? E.lian : G.m.n) ? ' 連' + (E ? E.lian : G.m.n) : ''}${E && G.ph === PH.play ? `\n還能摸 ${Math.max(0, (E.wlen ?? E.w.length) - limit(E))} 張` : ''}${table.hash ? `\n牌牆指紋 ${table.hash.slice(0, 12)}` : ''}`);
   if (G.ph === PH.dice) set($('dtip'), G.dv ? `${G.dv.join('、')}，共 ${G.dv[0]+G.dv[1]+G.dv[2]} 點` : `${DP[G.dp] || ''}\n${seated && G.ds === me ? '往桌心甩出骰子' : '等 ' + who(G.seats[G.ds]) + ' 擲骰'}`);
   let o = null; try { o = seated && G.ph === PH.play && E && !E.r ? options(E, me) : null; } catch { o = null; } const key = o ? E.q + JSON.stringify(o) : '';
@@ -1574,83 +1594,48 @@ function drawResult(E, G, who, seated) {
 }
 
 /* ---------- 牌面 ---------- */
-const TXT = [...'一二三四五六七八九'], FL = '春夏秋冬梅蘭竹菊';
+const TXT = [...'一二三四五六七八九'].map(c => c + '萬'), FL = '春夏秋冬梅蘭竹菊';
 function atlas() {
-  const S = 2, W = 144, H = 192, c = document.createElement('canvas'); c.width = W*8*S; c.height = H*6*S;
-  const g = c.getContext('2d'), FACE = '#fbf3df', INK = '#1C2A3A', VERM = '#C83228', JADE = '#1D7A4E', COBALT = '#1F5696', GOLD = '#C9922E', HI = '#fff8ea', SH = '#5a4030';
-  const FONT = '"TileKai","LXGW WenKai TC","Noto Serif TC",serif';
-  g.scale(S, S); g.fillStyle = FACE; g.fillRect(0, 0, W*8, H*6); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineCap = 'round';
-  const carve = (draw, col) => { g.save(); g.translate(-1.15, -1.15); g.globalAlpha = .22; draw(SH); g.restore(); g.save(); g.translate(1.05, 1.2); g.globalAlpha = .62; draw(HI); g.restore(); draw(col); };
-  const tx = (s, x, y, z, col) => carve(c => { g.font = `500 ${z}px ${FONT}`; g.strokeStyle = c; g.lineWidth = Math.max(1.6, z*.028); g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y); }, col);
-  const yi = () => carve(col => { g.fillStyle = col; g.beginPath(); g.moveTo(27, 58); g.bezierCurveTo(22, 52, 30, 47, 40, 51); g.bezierCurveTo(62, 46, 90, 45, 108, 48); g.bezierCurveTo(118, 46, 124, 50, 121, 57); g.quadraticCurveTo(130, 62, 122, 70); g.quadraticCurveTo(116, 74, 108, 68); g.bezierCurveTo(86, 64, 58, 66, 40, 67); g.bezierCurveTo(30, 68, 24, 64, 27, 58); g.fill(); }, INK);
-  const coin = (x, y, r, col) => carve(c => {
-    g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
-    g.fillStyle = FACE; g.beginPath(); g.arc(x, y, r*.74, 0, 7); g.fill();
-    g.strokeStyle = c; g.lineWidth = Math.max(1.5, r*.11); g.beginPath(); g.arc(x, y, r*.54, 0, 7); g.stroke();
-    g.fillStyle = c; g.beginPath(); g.arc(x, y, r*.2, 0, 7); g.fill();
-    for (let i = 0; i < 8; i++) { const a = i*Math.PI/4; g.beginPath(); g.arc(x+Math.cos(a)*r*.38, y+Math.sin(a)*r*.38, Math.max(1.3, r*.075), 0, 7); g.fill(); }
-  }, col);
-  const lotus = () => {
-    coin(72, 96, 44, VERM);
-    g.fillStyle = JADE; g.beginPath(); g.arc(72, 96, 28, 0, 7); g.fill();
-    g.fillStyle = FACE; g.beginPath(); g.arc(72, 96, 22, 0, 7); g.fill();
-    for (let i = 0; i < 8; i++) { const a = i*Math.PI/4 - Math.PI/2; g.fillStyle = i % 2 ? GOLD : VERM; g.beginPath(); g.ellipse(72+Math.cos(a)*13, 96+Math.sin(a)*13, 6.2, 10.5, a, 0, 7); g.fill(); }
-    g.fillStyle = GOLD; g.beginPath(); g.arc(72, 96, 6.5, 0, 7); g.fill();
-    g.fillStyle = VERM; g.beginPath(); g.arc(72, 96, 3.2, 0, 7); g.fill();
+  const W = 144, H = 192, c = document.createElement('canvas'); c.width = W*8; c.height = H*6;
+  const g = c.getContext('2d'), K = '#17263f', RD = '#b51f2a', GR = '#13754a', BL = '#1d4c9c';
+  g.fillStyle = '#fbf3df'; g.fillRect(0, 0, c.width, c.height); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  const tx = (s, x, y, z, col, bold) => {
+    g.font = `900 ${z}px "Noto Serif TC","Songti TC","PMingLiU","Noto Serif CJK TC",serif`;
+    g.fillStyle = '#3a2a22'; g.globalAlpha = .26; g.fillText(s, x-1.05, y-1.1);
+    g.fillStyle = '#fff8ea'; g.globalAlpha = .72; g.fillText(s, x+.85, y+1.0);
+    g.globalAlpha = 1;
+    if (bold) { g.strokeStyle = col; g.lineWidth = Math.max(1.35, z*.032); g.strokeText(s, x, y); }
+    g.fillStyle = col; g.fillText(s, x, y);
   };
-  const bam = (x, y, h, col, a = 0) => { g.save(); g.translate(x, y); g.rotate(a); carve(c => {
-    g.fillStyle = c; const w = 8.4, n = h/2;
-    g.beginPath(); g.moveTo(-w+1.4, -n+2); g.quadraticCurveTo(-w-1.2, -n*.45, -w+.6, -2.2); g.lineTo(w-.6, -2.2); g.quadraticCurveTo(w+1.2, -n*.45, w-1.4, -n+2); g.quadraticCurveTo(0, -n-1.2, -w+1.4, -n+2); g.fill();
-    g.beginPath(); g.moveTo(-w+.6, 2.2); g.quadraticCurveTo(-w-1.2, n*.45, -w+1.4, n-2); g.quadraticCurveTo(0, n+1.2, w-1.4, n-2); g.quadraticCurveTo(w+1.2, n*.45, w-.6, 2.2); g.closePath(); g.fill();
-    g.fillRect(-w-2.2, -3.4, w*2+4.4, 6.8);
-    g.fillStyle = FACE; g.globalAlpha = .55; g.fillRect(-1.5, -n+7, 3, n-12); g.fillRect(-1.5, 8, 3, n-12); g.globalAlpha = 1;
-  }, col); g.restore(); };
-  const bird = () => {
-    for (let i = -3; i <= 3; i++) carve(col => { g.save(); g.translate(58, 128); g.rotate(i*.22 + .08); g.fillStyle = i % 2 ? COBALT : JADE; g.beginPath(); g.ellipse(0, 28, 7.2, 30, 0, 0, 7); g.fill(); g.fillStyle = i % 2 ? VERM : GOLD; g.beginPath(); g.arc(0, 52, 4.4, 0, 7); g.fill(); g.restore(); }, JADE);
-    carve(col => { g.fillStyle = col; g.beginPath(); g.ellipse(78, 98, 26, 32, .28, 0, 7); g.fill(); }, JADE);
-    carve(col => { g.fillStyle = col; g.beginPath(); g.ellipse(70, 102, 12, 22, .45, 0, 7); g.fill(); }, COBALT);
-    carve(col => { g.fillStyle = col; g.beginPath(); g.arc(92, 58, 17, 0, 7); g.fill(); g.beginPath(); g.moveTo(106, 54); g.quadraticCurveTo(124, 58, 108, 66); g.quadraticCurveTo(104, 60, 106, 54); g.fill(); }, VERM);
-    g.fillStyle = GOLD; g.beginPath(); g.moveTo(107, 56); g.lineTo(122, 59); g.lineTo(107, 63); g.fill();
-    g.fillStyle = FACE; g.beginPath(); g.arc(96, 55, 4.6, 0, 7); g.fill(); g.fillStyle = INK; g.beginPath(); g.arc(97, 55, 2.3, 0, 7); g.fill();
-    g.fillStyle = GOLD; g.beginPath(); g.ellipse(86, 46, 5, 8, -.4, 0, 7); g.fill();
-    g.strokeStyle = GOLD; g.lineWidth = 2.2; g.beginPath(); g.moveTo(74, 126); g.lineTo(70, 142); g.moveTo(84, 126); g.lineTo(88, 142); g.stroke();
-  };
-  const fret = (x, y, sx, sy) => { g.save(); g.translate(x, y); g.scale(sx, sy); g.strokeStyle = COBALT; g.lineWidth = 2.4; g.beginPath(); g.moveTo(0, 14); g.lineTo(0, 0); g.lineTo(14, 0); g.moveTo(4, 14); g.lineTo(4, 4); g.lineTo(14, 4); g.stroke(); g.restore(); };
-  const white = () => carve(col => { g.strokeStyle = col; g.lineWidth = 7; g.beginPath(); g.roundRect(24, 30, 96, 132, 10); g.stroke(); g.lineWidth = 3.2; g.beginPath(); g.roundRect(36, 42, 72, 108, 7); g.stroke(); }, COBALT);
-  const petal = (x, y, n, rx, ry, col, rot = 0) => { for (let i = 0; i < n; i++) { const a = rot + i*Math.PI*2/n; g.fillStyle = col; g.beginPath(); g.ellipse(x+Math.cos(a)*rx, y+Math.sin(a)*ry, rx*.72, ry*.72, a, 0, 7); g.fill(); } };
-  const emblem = f => {
-    const x = 100, y = 46;
-    if (f === 0) { petal(x, y, 5, 9, 9, VERM, -.3); g.fillStyle = GOLD; g.beginPath(); g.arc(x, y, 4.2, 0, 7); g.fill(); }
-    else if (f === 1) { g.fillStyle = GOLD; g.beginPath(); g.arc(x+10, y-10, 5.2, 0, 7); g.fill(); g.fillStyle = VERM; g.beginPath(); g.ellipse(x-2, y-4, 5, 11, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(x-11, y+3, 9, 5, -.55, 0, 7); g.fill(); g.beginPath(); g.ellipse(x+7, y+3, 9, 5, .55, 0, 7); g.fill(); g.fillStyle = GOLD; g.beginPath(); g.arc(x-2, y+2, 3.2, 0, 7); g.fill(); }
-    else if (f === 2) { g.fillStyle = VERM; g.beginPath(); g.moveTo(x, y-14); g.lineTo(x+6, y-4); g.lineTo(x+14, y-6); g.lineTo(x+8, y+2); g.lineTo(x+12, y+12); g.lineTo(x, y+6); g.lineTo(x-12, y+12); g.lineTo(x-8, y+2); g.lineTo(x-14, y-6); g.lineTo(x-6, y-4); g.closePath(); g.fill(); g.strokeStyle = GOLD; g.lineWidth = 1.6; g.beginPath(); g.moveTo(x, y-10); g.lineTo(x, y+8); g.stroke(); }
-    else if (f === 3) { g.strokeStyle = COBALT; g.lineWidth = 2.4; for (let i = 0; i < 6; i++) { const a = i*Math.PI/3; g.beginPath(); g.moveTo(x, y); g.lineTo(x+Math.cos(a)*13, y+Math.sin(a)*13); g.moveTo(x+Math.cos(a)*7, y+Math.sin(a)*7); g.lineTo(x+Math.cos(a)*7+Math.cos(a+.7)*5, y+Math.sin(a)*7+Math.sin(a+.7)*5); g.stroke(); } }
-    else if (f === 4) { petal(x, y, 5, 9, 9, JADE, -.2); g.fillStyle = GOLD; g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); }
-    else if (f === 5) { g.strokeStyle = JADE; g.lineWidth = 2.2; g.beginPath(); g.moveTo(x, y+12); g.quadraticCurveTo(x-2, y, x, y-12); g.stroke(); g.fillStyle = JADE; g.beginPath(); g.ellipse(x, y-8, 4.5, 10, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(x-9, y+1, 8, 4.2, -.7, 0, 7); g.fill(); g.beginPath(); g.ellipse(x+9, y+1, 8, 4.2, .7, 0, 7); g.fill(); g.fillStyle = GOLD; g.beginPath(); g.arc(x, y+1, 3, 0, 7); g.fill(); }
-    else if (f === 6) { g.fillStyle = JADE; for (const s of [-1, 0, 1]) { g.beginPath(); g.ellipse(x+s*8, y+2, 4.2, 14, s*.35, 0, 7); g.fill(); } g.fillStyle = GOLD; g.fillRect(x-1.4, y-12, 2.8, 24); }
-    else { petal(x, y, 12, 10, 10, JADE); petal(x, y, 8, 6, 6, GOLD, .2); g.fillStyle = VERM; g.beginPath(); g.arc(x, y, 3.2, 0, 7); g.fill(); }
-  };
-  const badge = (n, col) => { carve(c => { g.fillStyle = c; g.beginPath(); g.roundRect(20, 26, 28, 28, 8); g.fill(); g.fillStyle = FACE; g.font = `500 22px ${FONT}`; g.fillText(String(n), 34, 41); }, col); };
-  const X = [42, 72, 102], Y = [50, 96, 142];
-  const pins = [null, [[72,54,26,JADE],[72,138,26,COBALT]], [[38,46,23,COBALT],[72,96,23,VERM],[106,146,23,JADE]], [[42,54,24,COBALT],[102,54,24,JADE],[42,138,24,JADE],[102,138,24,COBALT]],
-    [[40,50,22,COBALT],[104,50,22,JADE],[72,96,22,VERM],[40,142,22,JADE],[104,142,22,COBALT]], [[42,46,21,JADE],[102,46,21,JADE],[42,96,21,VERM],[102,96,21,VERM],[42,146,21,VERM],[102,146,21,VERM]],
-    [[36,40,18,JADE],[72,52,18,JADE],[108,64,18,JADE],[46,112,20,VERM],[98,112,20,VERM],[46,150,20,VERM],[98,150,20,VERM]],
-    [0,1,2,3].flatMap(r => [[46,40+r*36,19,COBALT],[98,40+r*36,19,COBALT]]), Y.flatMap((y, r) => X.map(x => [x+(x-72)*.12, y, 18, [JADE,VERM,COBALT][r]]))];
-  const sou = [null, [[72,54,64,JADE],[72,138,64,COBALT]], [[72,54,64,VERM],[44,138,64,JADE],[100,138,64,JADE]], [[44,54,64,JADE],[100,54,64,COBALT],[44,138,64,COBALT],[100,138,64,JADE]],
-    [[38,54,64,JADE],[106,54,64,COBALT],[72,96,64,VERM],[38,138,64,COBALT],[106,138,64,JADE]], [54,138].flatMap(y => X.map(x => [x, y, 64, y < 90 ? JADE : COBALT])),
-    [[72,42,50,VERM], ...[100,150].flatMap(y => X.map(x => [x, y, 48, x === 72 ? COBALT : JADE]))],
-    [[34,54,60,JADE],[58,58,56,JADE,.38],[86,58,56,JADE,-.38],[110,54,60,JADE],[34,138,60,COBALT],[58,134,56,COBALT,-.38],[86,134,56,COBALT,.38],[110,138,60,COBALT]],
-    Y.flatMap(y => X.map((x, i) => [x, y, 46, [JADE,VERM,COBALT][i]]))];
+  const relief = (draw) => { g.save(); g.translate(-.7, -.7); g.globalAlpha = .18; draw(); g.restore(); g.save(); g.translate(.55, .65); g.globalAlpha = .28; draw(); g.restore(); draw(); };
+  const dot = (x, y, r, col) => relief(() => { for (const [k, f] of [[1, col], [.72, '#fbf3df'], [.5, col], [.2, '#fbf3df']]) { g.fillStyle = f; g.beginPath(); g.arc(x, y, r*k, 0, 7); g.fill(); } });
+  const bam = (x, y, h, col, a = 0) => relief(() => { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = col; for (const s of [-1, 1]) { g.beginPath(); g.roundRect(-9, s > 0 ? 1.5 : -h/2, 18, h/2-1.5, 6); g.fill(); }
+    g.fillRect(-11.5, -4, 23, 8); g.fillStyle = '#fbf3df99'; g.fillRect(-1.5, -h/2+7, 3, h/2-13); g.fillRect(-1.5, 7, 3, h/2-13); g.restore(); });
+  const X = [40, 72, 104], Y = [44, 96, 148];
+  const pins = [[[72,96,46,RD]], [[72,52,27,GR],[72,140,27,BL]], [[36,42,24,BL],[72,96,24,RD],[108,150,24,GR]], [[42,52,25,BL],[102,52,25,GR],[42,140,25,GR],[102,140,25,BL]],
+    [[38,46,23,BL],[106,46,23,GR],[72,96,23,RD],[38,146,23,GR],[106,146,23,BL]], [[42,40,22,GR],[102,40,22,GR],[42,100,22,RD],[102,100,22,RD],[42,150,22,RD],[102,150,22,RD]],
+    [[32,32,18,GR],[72,48,18,GR],[112,64,18,GR],[44,112,21,RD],[100,112,21,RD],[44,158,21,RD],[100,158,21,RD]],
+    [0,1,2,3].flatMap(r => [[46,30+r*44,20,BL],[98,30+r*44,20,BL]]), Y.flatMap((y, r) => X.map(x => [x+(x-72)*.25, y, 18.5, [GR,RD,BL][r]]))];
+  const sou = [null, [[72,52,72,GR],[72,140,72,BL]], [[72,52,72,RD],[42,140,72,GR],[102,140,72,GR]], [[42,52,72,GR],[102,52,72,BL],[42,140,72,BL],[102,140,72,GR]],
+    [[34,52,72,GR],[110,52,72,BL],[72,96,72,RD],[34,140,72,BL],[110,140,72,GR]], [52,140].flatMap(y => X.map(x => [x, y, 72, y < 90 ? GR : BL])),
+    [[72,36,50,RD], ...[96,152].flatMap(y => X.map(x => [x, y, 50, x === 72 ? BL : GR]))],
+    [[28,52,70,GR],[56,56,66,GR,.5],[88,56,66,GR,-.5],[116,52,70,GR],[28,140,70,BL],[56,136,66,BL,-.5],[88,136,66,BL,.5],[116,140,70,BL]],
+    Y.flatMap(y => X.map((x, i) => [x, y, 48, [GR,RD,BL][i]]))];
   for (let k = 0; k < 42; k++) {
     g.save(); g.translate((k % 8)*W, Math.floor(k/8)*H); g.beginPath(); g.rect(0, 0, W, H); g.clip();
-    if (k < 9) { if (k === 0) yi(); else tx(TXT[k], 72, 58, 74, INK); tx('萬', 72, 138, 78, VERM); }
-    else if (k === 9) lotus();
-    else if (k < 18) pins[k-9].forEach(a => coin(...a));
-    else if (k === 18) bird();
+    if (k < 9) { tx(TXT[k][0], 72, 54, 82, K, k < 3); tx('萬', 72, 138, 84, RD); }
+    else if (k < 18) { pins[k-9].forEach(a => dot(...a)); if (k === 9) for (let i = 0; i < 8; i++) { g.fillStyle = GR; g.beginPath(); g.arc(72+30*Math.cos(i*.785), 96+30*Math.sin(i*.785), 5, 0, 7); g.fill(); } }
+    else if (k === 18) { // 一條：自己畫的小雀
+      for (let i = -2; i < 3; i++) { g.save(); g.translate(66, 118); g.rotate(i*.3 + .15); g.fillStyle = i % 2 ? BL : GR; g.beginPath(); g.ellipse(0, 34, 8, 34, 0, 0, 7); g.fill(); g.fillStyle = RD; g.beginPath(); g.arc(0, 56, 5, 0, 7); g.fill(); g.restore(); }
+      g.fillStyle = GR; g.beginPath(); g.ellipse(74, 96, 25, 33, .35, 0, 7); g.fill(); g.fillStyle = BL; g.beginPath(); g.ellipse(66, 98, 11, 23, .5, 0, 7); g.fill();
+      g.fillStyle = RD; g.beginPath(); g.arc(88, 50, 18, 0, 7); g.fill(); g.beginPath(); g.moveTo(103, 44); g.lineTo(124, 53); g.lineTo(102, 58); g.fill(); g.fillStyle = '#fbf3df'; g.beginPath(); g.arc(92, 47, 4.5, 0, 7); g.fill();
+    }
     else if (k < 27) sou[k-18].forEach(a => bam(...a));
-    else if (k < 31) tx('東南西北'[k-27], 72, 98, 100, INK);
-    else if (k === 31) tx('中', 72, 98, 104, VERM); else if (k === 32) tx('發', 72, 98, 100, JADE);
-    else if (k === 33) { white(); fret(28, 34, 1, 1); fret(116, 34, -1, 1); fret(28, 158, 1, -1); fret(116, 158, -1, -1); }
-    else { const f = k-34, col = f < 4 ? VERM : JADE, o = f < 4 ? JADE : VERM; badge(f % 4 + 1, o); emblem(f); tx(FL[f], 72, 132, 70, col); }
+    else if (k < 31) tx('東南西北'[k-27], 72, 98, 118, K);
+    else if (k === 31) tx('中', 72, 98, 124, RD); else if (k === 32) tx('發', 72, 98, 118, GR);
+    else if (k === 33) relief(() => { g.strokeStyle = BL; g.lineWidth = 9; g.strokeRect(24, 26, 96, 140); g.lineWidth = 3; g.strokeRect(36, 38, 72, 116); });
+    else { const f = k-34, col = f < 4 ? RD : GR, o = f < 4 ? GR : RD; tx(FL[f], 82, 122, 88, col); tx(String(f % 4 + 1), 28, 36, 44, o);
+      for (let i = 0; i < 5; i++) { g.fillStyle = o; g.beginPath(); g.ellipse(96+15*Math.cos(i*1.257-1.57), 42+15*Math.sin(i*1.257-1.57), 10, 10, 0, 0, 7); g.fill(); } g.fillStyle = '#f2c14e'; g.beginPath(); g.arc(96, 42, 7, 0, 7); g.fill(); }
     g.restore();
   }
   return c;
@@ -1706,7 +1691,7 @@ function stage() {
     [[-2.8, -5.6, .16, 4], [-1, -6.6, .04, 4.8], [.9, -6.4, -.06, 4.6], [2.6, -5.2, -.2, 3.4], [-4.6, -1.4, .85, 3]].forEach(([x, z, a, l]) => { const f = new T.Mesh(new T.CapsuleGeometry(.85, l, 5, 10), mt); f.rotation.set(-Math.PI/2, 0, 0); const h = new T.Group(); h.rotation.y = a*s; h.position.set(x*s, -.1, z); h.add(f); g.add(h); });
     g.visible = false; g.castShadow = true; scene.add(g); handM.push(g); }
   fit();
-  Promise.race([Promise.all(['一二三四五六七八九萬東南西北中發春夏秋冬梅蘭竹菊1234'].map(t => document.fonts.load('500 80px "TileKai"', t))), new Promise(r => setTimeout(r, 15000))]).then(() => { tex.image = atlas(); tex.needsUpdate = true; skin(); }).catch(() => {});
+  Promise.race([Promise.all(['一二三四五六七八九萬東南西北中發春夏秋冬梅蘭竹菊1234'].map(t => document.fonts.load('900 80px "Noto Serif TC"', t))), new Promise(r => setTimeout(r, 15000))]).then(() => { tex.image = atlas(); tex.needsUpdate = true; skin(); }).catch(() => {});
 }
 const skin = () => document.documentElement.style.setProperty('--atlas', `url(${tex.image.toDataURL('image/jpeg', .93)})`);
 function block(w, h, d, r) { // 圓角方塊
@@ -1788,7 +1773,7 @@ function aim(now, dt) {
 
 /* ---------- 每一格 ---------- */
 let last = performance.now(), sentT = 0, lastS = '', mixT = 0, hitSeen = 0, syncT = 0;
-const visPos = new Float32Array(N*3), HAND_BOOST = 1.16;
+const visPos = new Float32Array(N*3), HAND_BOOST = 1.24;
 const seatUO = (s, x, z) => { const c = Math.cos(s*Math.PI/2), n = Math.sin(s*Math.PI/2); return [x*c - z*n, x*n + z*c]; };
 const seatXZ = (s, u, o) => { const c = Math.cos(s*Math.PI/2), n = Math.sin(s*Math.PI/2); return [u*c + o*n, -u*n + o*c]; };
 function scaleInst(M, i, s) { const o = i*16; M[o] *= s; M[o+1] *= s; M[o+2] *= s; M[o+4] *= s; M[o+5] *= s; M[o+6] *= s; M[o+8] *= s; M[o+9] *= s; M[o+10] *= s; }
@@ -1811,7 +1796,7 @@ function boostOwnHand(M) { // 只放大自己看到的手牌，桌上真實位�
     const rightMost = side.filter(e => e.u > items[items.length-1].u).reduce((a, e) => Math.max(a, e.u + dR), uR);
     return { s, dL, dR, fit: leftMost >= -34.2 && rightMost <= 34.2 };
   };
-  const p = [HAND_BOOST, 1.1, 1.04].map(plan).find(x => x.fit) || plan(1.04), lift = 1.15*(p.s-1);
+  const p = [HAND_BOOST, 1.20, 1.16, 1.10, 1.04].map(plan).find(x => x.fit) || plan(1.04), lift = 1.15*(p.s-1);
   for (const it of items) { const u2 = mid + (it.u - mid)*p.s, [x, z] = seatXZ(me, u2, it.o); scaleInst(M, it.i, p.s); M[it.i*16+12] = x; M[it.i*16+14] = z; M[it.i*16+13] += lift;
     visPos[it.i*3] = x; visPos[it.i*3+1] = M[it.i*16+13]; visPos[it.i*3+2] = z; }
   if (p.dL > 0) for (const e of side) if (e.u < items[0].u) { const [x, z] = seatXZ(me, e.u - p.dL, e.o); M[e.i*16+12] = x; M[e.i*16+14] = z; visPos[e.i*3] = x; visPos[e.i*3+2] = z; }

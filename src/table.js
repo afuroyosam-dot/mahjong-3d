@@ -58,7 +58,7 @@ export class Table {
     this.poseQ = new Int16Array(144 * 7); this.poseHas = new Uint8Array(144); this.poseBuf = makePoseBuf();
     this.poseSlots = Array.from({ length: 144 }, () => ({ id: 0, p: [0, 0, 0, 0, 0, 0, 1], o: 0, g: 0, k: undefined }));
     this.poseDelta = Array.from({ length: 144 }, () => ({ slot: 0, p: [0, 0, 0, 0, 0, 0, 1], o: 0, g: 0, k: undefined }));
-    this.poseKinds = new Map();
+    this.poseKinds = new Map(); this.poseReady = new Set();
     this.awayT = +process.env.AWAY || 4000; this.graceT = +process.env.GRACE || 60000;
     this.botAt = {}; this.note = '';
   }
@@ -97,6 +97,7 @@ export class Table {
     if (!this.host) this.host = user.id;
     else if (this.hostGonePastGrace() || !this.players.has(this.host)) this.transferHost();
     this.seatHuman(p);
+    this.poseReady.delete(p.id);
     this.dirty = true;
     return p;
   }
@@ -134,6 +135,7 @@ export class Table {
     this.ghosts.delete(user.token);
     if (this.host === ghost.id) this.host = user.id;
     else if (!this.host || this.hostGonePastGrace() || !this.players.has(this.host)) this.transferHost();
+    this.poseReady.delete(user.id); this.poseReady.delete(ghost.id);
     this.dirty = true;
     return p;
   }
@@ -645,7 +647,6 @@ export class Table {
     const X = this.X, G = this.G, p = this.players.get(playerId);
     const seat = p ? G.seats.indexOf(playerId) : -1;
     const vis = visibleKinds(X, G, this.E, this.P, seat);
-    this.poseSeq = (this.poseSeq + 1) & 65535;
     const flags = gather ? 1 : 0;
     const kinds = this.poseKinds.get(playerId) || new Int16Array(144).fill(-1);
     if (key) {
@@ -681,11 +682,14 @@ export class Table {
       for (let s = 0; s < 144; s++) { const i = order[s]; this.poseOrder[s] = i; this.poseIds[s] = this.fog.eph[i]; }
       this.posePh = this.G.ph; this.poseGather = gather ? 1 : 0; this.poseKeyAt = this.t();
     }
+    this.poseSeq = (this.poseSeq + 1) & 65535;
     const out = new Map();
     const copies = [];
     for (const p of this.players.values()) {
       if (p.gone || !p.ws) continue;
-      const raw = this.binaryPose(p.id, hide, gather, key);
+      const need = key || !this.poseReady.has(p.id);
+      const raw = this.binaryPose(p.id, hide, gather, need);
+      if (need) this.poseReady.add(p.id);
       copies.push(raw.slice());
       out.set(p.id, copies[copies.length - 1]);
     }
@@ -728,7 +732,7 @@ export class Table {
   lobbyInfo() {
     const ids = this.G.seats.filter(Boolean);
     const owner = this.players.get(this.host);
-    return { c: this.code, n: owner?.name || '牌桌', q: ids.length, p: this.G.ph > 0 ? 1 : 0 };
+    return { c: String(this.code).replace(/^table-/, ''), n: owner?.name || '牌桌', q: ids.length, p: this.G.ph > 0 ? 1 : 0 };
   }
   empty() { return this.humanCount() === 0 && [...this.players.values()].every(p => p.gone) && this.ghosts.size === 0; }
   closeIfDeserted() {

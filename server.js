@@ -114,6 +114,8 @@ wss.on('connection', ws => {
       return;
     }
     if (!u || u.ws !== ws) return;
+    ws.alive = true;
+    if (m.t === 'ping') { send(u, { t: 'pong' }); return; }
     if (m.t === 'join' && typeof m.r === 'string' && ROOM.test(m.r)) {
       if (m.r === 'lobby') { lobby.add(u.id); send(u, lobbyState()); return; }
       const code = m.r;
