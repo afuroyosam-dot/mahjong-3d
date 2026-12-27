@@ -823,6 +823,214 @@ const encE = E => { const { w, h, f, m, d, rule, ...o } = E; if (o.r) o.r = { k:
 const decE = (o, rule) => { try { const { z, ...x } = o, a = z.split('|'); if (a.length !== 14) return null; if (x.r) x.r = { k: x.r.k, w: x.r.w.map(v => ({ ...v, l: v.l.map(([n, c]) => [TN[n] || '台', c]) })) }; const E = { ...x, rule, w: un2(a[0]), h: a.slice(1, 5).map(un2), f: a.slice(5, 9).map(un2), d: un2(a[9]), m: a.slice(10).map(s => s ? s.split(',').map(v => ({ t: v[0], i: un2(v.slice(1)) })) : []) };
   return [E.w, ...E.h, ...E.f, E.d].every(l => l.every(i => i >= 0 && i < N)) ? E : null; } catch { return null; } };
 
+/* 打牌座位排法：手牌、摸牌、吃碰槓、花牌、牌牆互不重疊。單位＝公分。 */
+const LAY_TW = 2.7, LAY_TL = 3.6, LAY_TH = 2.0;
+const LAY_U_LIM = 32.35;
+const LAY_HAND_O = 33.35;
+const LAY_FLAT_O = 28.15;
+const LAY_WALL_O = 20;
+const LAY_WALL_HALF_O = 1.86;
+const LAY_HAND_PITCH = 2.78;
+const LAY_DRAWN_GAP = 0.92;
+const LAY_ZONE_GAP = 0.78;
+const LAY_FLOWER_PITCH = 2.82;
+const LAY_MELD_PITCH = 2.78;
+const LAY_MELD_GAP = 0.62;
+const LAY_HAND_TILT = 1.05;
+const LAY_HAND_BOOST = 1.29;
+
+function laySpot(side, u, o) {
+  const c = Math.cos(side * Math.PI / 2), n = Math.sin(side * Math.PI / 2);
+  return [u * c + o * n, LAY_TH / 2, -u * n + o * c];
+}
+function layQy(a) { return [0, Math.sin(a / 2), 0, Math.cos(a / 2)]; }
+function layQmul(a, b) {
+  return [
+    a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+    a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+    a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+    a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]
+  ];
+}
+const LAY_DOWN = [0, 0, 1, 0];
+
+function layoutRow(E, s, opt) {
+  opt = opt || {};
+  const show = !!opt.show, ended = !!opt.ended;
+  const h = (E.h[s] || []).slice();
+  let dr = -1;
+  if (opt.winId >= 0) dr = opt.winId;
+  else if (E.t === s && E.dr >= 0 && h.includes(E.dr) && (E.s === 'act' || E.s === 'hua')) dr = E.dr;
+  if (h.includes(dr)) h.splice(h.indexOf(dr), 1);
+  if (typeof opt.sortHand === 'function') h.sort(opt.sortHand);
+  const flowers = E.f[s] || [], melds = E.m[s] || [];
+  const nf = Math.min(4, flowers.length);
+  const nStand = h.length + (dr >= 0 && !opt.winFlat ? 1 : 0);
+  const flowerW = nf ? nf * LAY_FLOWER_PITCH : 0;
+  const handW = h.length ? (h.length - 1) * LAY_HAND_PITCH + LAY_TW : 0;
+  const drawnW = dr >= 0 && !opt.winFlat ? LAY_DRAWN_GAP + LAY_TW : 0;
+  const meldW = melds.reduce((w, m) => w + 3 * LAY_MELD_PITCH + LAY_MELD_GAP, 0);
+  const gaps = (nf ? LAY_ZONE_GAP : 0) + (nStand && melds.length ? LAY_ZONE_GAP : 0) + (dr >= 0 && !opt.winFlat ? 0 : 0);
+  let wide = flowerW + handW + drawnW + meldW + gaps;
+  const maxWide = LAY_U_LIM * 2;
+  let shrink = 1;
+  if (wide > maxWide) shrink = maxWide / wide;
+  const pitchH = LAY_HAND_PITCH * shrink, pitchF = LAY_FLOWER_PITCH * shrink, pitchM = LAY_MELD_PITCH * shrink;
+  const drawnGap = LAY_DRAWN_GAP * shrink, zone = LAY_ZONE_GAP * shrink, meldGap = LAY_MELD_GAP * shrink;
+  wide *= shrink;
+  let u = -wide / 2;
+  const th = s * Math.PI / 2, flat = layQy(th), down = layQmul(flat, LAY_DOWN);
+  const a = show ? 0 : ended ? Math.PI : LAY_HAND_TILT;
+  const st = layQmul(flat, [Math.sin(a / 2), 0, 0, Math.cos(a / 2)]);
+  const yHand = show || ended ? 1 : 2.2;
+  const oHand = show || ended ? LAY_FLAT_O : LAY_HAND_O;
+  const out = [];
+  const put = (i, uu, y, q, o, kind, stack) => {
+    const p = laySpot(s, uu, o); p[1] = y;
+    out.push({ i, p, q, u: uu, o, y, kind, stack: !!stack, seat: s });
+  };
+  flowers.forEach((id, k) => put(id, u + LAY_TW / 2 + (k % 4) * pitchF, 1 + ((k / 4) | 0) * 2.04, flat, LAY_FLAT_O, 'flower', k >= 4));
+  if (nf) u += flowerW + zone;
+  h.forEach((id, k) => put(id, u + LAY_TW / 2 + k * pitchH, yHand, show || ended ? flat : st, oHand, 'hand', false));
+  if (h.length) u += (h.length - 1) * pitchH + LAY_TW;
+  if (dr >= 0) {
+    if (opt.winFlat) put(dr, 0, 1, flat, 27, 'win', false);
+    else {
+      u += drawnGap;
+      put(dr, u + LAY_TW / 2, yHand, show || ended ? flat : st, oHand, 'drawn', false);
+      u += LAY_TW;
+    }
+  }
+  if (melds.length) u += zone;
+  for (const m of melds) {
+    const tiles = m.i || [];
+    tiles.forEach((id, k) => {
+      const ku = k > 2 ? 1 : k;
+      put(id, u + LAY_TW / 2 + ku * pitchM, k > 2 ? 3.04 : 1, m.t === 'a' ? down : flat, LAY_FLAT_O, m.t === 'a' ? 'ankong' : 'meld', k > 2);
+    });
+    u += 3 * pitchM + meldGap;
+  }
+  return out;
+}
+
+function layoutRowTuples(E, s, opt) {
+  return layoutRow(E, s, opt).map(t => [t.i, t.p, t.q]);
+}
+
+function tileObb(tile, scale) {
+  scale = scale || 1;
+  const hx = LAY_TW / 2 * scale, hy = LAY_TH / 2 * scale, hz = LAY_TL / 2 * scale;
+  const q = tile.q, x = q[0], y = q[1], z = q[2], w = q[3];
+  const ax = [1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w)];
+  const ay = [2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w)];
+  const az = [2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)];
+  return { c: tile.p.slice(), ax, ay, az, h: [hx, hy, hz] };
+}
+
+function obbOverlap(A, B, eps) {
+  eps = eps == null ? 0.02 : eps;
+  const axes = [A.ax, A.ay, A.az, B.ax, B.ay, B.az];
+  const cross = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+  const As = [A.ax, A.ay, A.az], Bs = [B.ax, B.ay, B.az];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) axes.push(cross(As[i], Bs[j]));
+  const d = [B.c[0] - A.c[0], B.c[1] - A.c[1], B.c[2] - A.c[2]];
+  const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+  for (const axis of axes) {
+    const L = Math.hypot(axis[0], axis[1], axis[2]);
+    if (L < 1e-8) continue;
+    const n = [axis[0] / L, axis[1] / L, axis[2] / L];
+    const ra = Math.abs(dot(n, A.ax)) * A.h[0] + Math.abs(dot(n, A.ay)) * A.h[1] + Math.abs(dot(n, A.az)) * A.h[2];
+    const rb = Math.abs(dot(n, B.ax)) * B.h[0] + Math.abs(dot(n, B.ay)) * B.h[1] + Math.abs(dot(n, B.az)) * B.h[2];
+    if (Math.abs(dot(d, n)) > ra + rb - eps) return false;
+  }
+  return true;
+}
+
+function stackedPair(a, b) {
+  if (a.seat !== b.seat) return false;
+  if (a.stack === b.stack) return false;
+  return Math.abs(a.u - b.u) < 0.2 && Math.abs(a.o - b.o) < 0.2;
+}
+
+function wallTilesForSeat(seat) {
+  const tiles = [];
+  const th = seat * Math.PI / 2, c = Math.cos(th), n = Math.sin(th);
+  const q = layQmul(layQy(th), LAY_DOWN);
+  for (let j = 0; j < 18; j++) {
+    const u = (j - 8.5) * 2.72 + 6.5;
+    for (const up of [0, 1]) {
+      const o = LAY_WALL_O;
+      tiles.push({
+        i: seat * 36 + j * 2 + up,
+        p: [u * c + o * n, up ? LAY_TH * 1.5 : LAY_TH / 2, -u * n + o * c],
+        q, u, o, y: up ? LAY_TH * 1.5 : LAY_TH / 2, kind: 'wall', stack: !!up, seat
+      });
+    }
+  }
+  return tiles;
+}
+
+function layoutHits(tiles, scaleOf) {
+  const hits = [];
+  const boxes = tiles.map(t => tileObb(t, scaleOf ? scaleOf(t) : (t.scale || 1)));
+  for (let i = 0; i < tiles.length; i++) {
+    for (let j = i + 1; j < tiles.length; j++) {
+      if (stackedPair(tiles[i], tiles[j])) continue;
+      if (obbOverlap(boxes[i], boxes[j], 0.015)) hits.push([tiles[i], tiles[j]]);
+    }
+  }
+  return hits;
+}
+
+function railHits(tiles) {
+  const bad = [];
+  for (const t of tiles) {
+    const reach = Math.max(Math.abs(t.p[0]), Math.abs(t.p[2])) + LAY_TW / 2;
+    if (Math.abs(t.u) > LAY_U_LIM + 0.02) bad.push(t);
+    const standing = t.kind === 'hand' || t.kind === 'drawn';
+    const outer = standing ? 1.22 : LAY_TL / 2;
+    const inner = standing ? 1.22 : LAY_TL / 2;
+    if (t.kind !== 'wall' && t.o + outer > 34.92) bad.push(t);
+    if (t.kind !== 'wall' && t.o - inner < LAY_WALL_O + LAY_WALL_HALF_O + 0.35) bad.push(t);
+    void reach;
+  }
+  return bad;
+}
+
+function localHandVisual(hand, reserved, want) {
+  want = want || LAY_HAND_BOOST;
+  if (!hand.length) return { scale: 1, tiles: [] };
+  const us = hand.map(t => t.u).sort((a, b) => a - b);
+  const mid = (us[0] + us[us.length - 1]) / 2;
+  let left = -LAY_U_LIM, right = LAY_U_LIM;
+  for (const r of reserved || []) {
+    if (r.u < mid) left = Math.max(left, r.u + r.half + LAY_ZONE_GAP);
+    else right = Math.min(right, r.u - r.half - LAY_ZONE_GAP);
+  }
+  const span0 = (us[us.length - 1] - us[0]) + LAY_TW;
+  let scale = want;
+  for (let k = 0; k < 12; k++) {
+    const half = LAY_TW / 2 * scale;
+    const uL = mid + (us[0] - mid) * scale - half;
+    const uR = mid + (us[us.length - 1] - mid) * scale + half;
+    if (uL >= left - 1e-6 && uR <= right + 1e-6) break;
+    scale = Math.max(1, scale - 0.03);
+  }
+  const half = LAY_TW / 2 * scale;
+  let uL = mid + (us[0] - mid) * scale - half;
+  let uR = mid + (us[us.length - 1] - mid) * scale + half;
+  let shift = 0;
+  if (uL < left) shift = left - uL;
+  if (uR + shift > right) shift -= (uR + shift - right);
+  const tiles = hand.map(t => {
+    const u = mid + (t.u - mid) * scale + shift;
+    const o = t.o;
+    return { ...t, u, o, scale };
+  });
+  void span0;
+  return { scale, tiles, left, right };
+}
+
 /* 本機手牌視覺排序：只改自己看到的排列，不改伺服器牌序、牌號，也不影響別人看到的桌面。 */
 function stdHandOrder(ids, kindOfId) {
   return (ids || []).slice().sort((a, b) => (kindOfId(a) - kindOfId(b)) || (a - b));
@@ -1284,7 +1492,7 @@ function bindWashReveal(sim, rev, kinds) {
       if (best >= 0) { kinds[best] = k; used[best] = 1; n++; }
     }
   };
-  match(true, 6.5);
+  match(true, 9.5);
   const leftRev = [];
   for (const item of rev) {
     if (!item || item.length < 3) continue;
@@ -1306,6 +1514,17 @@ function bindWashReveal(sim, rev, kinds) {
     if (best >= 0) { kinds[best] = k; used[best] = 1; n++; }
   }
   match(false, 2.4);
+  for (let i = 0; i < WASH_N_FLIP; i++) {
+    if (sim.face[i] <= 0 || kinds[i] >= 0) continue;
+    const p = sim.pos(i);
+    let best = -1, bd = 14;
+    for (const item of rev) {
+      if (!item || item.length < 3) continue;
+      const d = Math.hypot(p[0] - item[0], p[2] - item[1]);
+      if (d < bd) { bd = d; best = item[2] | 0; }
+    }
+    if (best >= 0) { kinds[i] = best; n++; }
+  }
   return n;
 }
 
@@ -1345,6 +1564,228 @@ function washRenderKind(i, sim, anim, kinds, kindAt) {
   return -1;
 }
 
+function makeWashView() {
+  const face = new Int8Array(WASH_N_FLIP);
+  const yaw = new Int32Array(WASH_N_FLIP);
+  const flipT = new Uint8Array(WASH_N_FLIP);
+  const air = new Uint8Array(WASH_N_FLIP);
+  const P = new Float32Array(WASH_N_FLIP * 7);
+  face.fill(-1);
+  return {
+    face, yaw, flipT, air, P,
+    pos(i) { return [P[i * 7], P[i * 7 + 1], P[i * 7 + 2]]; }
+  };
+}
+
+function writeWashViewPose(view, i, tile) {
+  if (!view || !tile) return;
+  const o = i * 7;
+  const yaw = ((tile.yaw % WASH_YAW_ANG) + WASH_YAW_ANG) % WASH_YAW_ANG;
+  const rad = yaw / WASH_YAW_ANG * Math.PI * 2;
+  const s = Math.sin(rad / 2), c = Math.cos(rad / 2);
+  view.P[o] = tile.x; view.P[o + 1] = 1; view.P[o + 2] = tile.z;
+  if (tile.up) { view.P[o + 3] = 0; view.P[o + 4] = s; view.P[o + 5] = 0; view.P[o + 6] = c; }
+  else { view.P[o + 3] = s; view.P[o + 4] = 0; view.P[o + 5] = c; view.P[o + 6] = 0; }
+  view.yaw[i] = yaw;
+  view.face[i] = tile.up ? 1 : -1;
+}
+
+/* 洗牌畫面：只內插伺服器快照，不做客戶端物理、checksum 或回滾。 */
+const WASH_INTERP_N = 144;
+const WASH_INTERP_DELAY = 96;
+const WASH_INTERP_DELAY_MIN = 72;
+const WASH_INTERP_DELAY_MAX = 148;
+const WASH_INTERP_RING = 32;
+const WASH_POSE_SCALE = 50;
+const WASH_YAW_MOD = 1024;
+
+function lerpAngle(a, b, t) {
+  let d = b - a;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return a + d * t;
+}
+
+function washYawToRad(yaw) {
+  return ((yaw % WASH_YAW_MOD) + WASH_YAW_MOD) % WASH_YAW_MOD / WASH_YAW_MOD * Math.PI * 2;
+}
+
+function washRadToYaw(rad) {
+  let a = rad / (Math.PI * 2) * WASH_YAW_MOD;
+  a = ((a % WASH_YAW_MOD) + WASH_YAW_MOD) % WASH_YAW_MOD;
+  return a;
+}
+
+function packWashPose(P, face, yaw, ids) {
+  const p = new Array(WASH_INTERP_N * 4);
+  for (let i = 0; i < WASH_INTERP_N; i++) {
+    const o = i * 7, k = i * 4;
+    p[k] = Math.round(P[o] * WASH_POSE_SCALE);
+    p[k + 1] = Math.round(P[o + 2] * WASH_POSE_SCALE);
+    p[k + 2] = yaw ? (yaw[i] | 0) : Math.round(washRadToYaw(Math.atan2(2 * (P[o + 6] * P[o + 4] + P[o + 3] * P[o + 5]), 1 - 2 * (P[o + 3] * P[o + 3] + P[o + 4] * P[o + 4]))));
+    p[k + 3] = face && face[i] > 0 ? 1 : 0;
+  }
+  return { p, ids: ids ? Array.from(ids) : null };
+}
+
+function unpackWashTile(p, i) {
+  const k = i * 4;
+  return {
+    x: p[k] / WASH_POSE_SCALE,
+    z: p[k + 1] / WASH_POSE_SCALE,
+    yaw: p[k + 2] | 0,
+    up: p[k + 3] ? 1 : 0
+  };
+}
+
+function washPoseToShown(tile, out, o) {
+  const yaw = washYawToRad(tile.yaw);
+  const s = Math.sin(yaw / 2), c = Math.cos(yaw / 2);
+  out[o] = tile.x;
+  out[o + 1] = 1;
+  out[o + 2] = tile.z;
+  if (tile.up) { out[o + 3] = 0; out[o + 4] = s; out[o + 5] = 0; out[o + 6] = c; }
+  else { out[o + 3] = s; out[o + 4] = 0; out[o + 5] = c; out[o + 6] = 0; }
+}
+
+function makeWashInterp() {
+  const snaps = [];
+  let delay = WASH_INTERP_DELAY;
+  let offset = null;
+  let lastLocal = 0;
+  let lastRender = 0;
+  let lastSampleLocal = 0;
+  let hold = 0;
+  const lastOut = Array.from({ length: WASH_INTERP_N }, () => ({ x: 0, z: 0, yaw: 0, up: 0, id: 0 }));
+  let haveOut = 0;
+  const gaps = [];
+  return {
+    snaps, get delay() { return delay; }, get hold() { return hold; },
+    clear() { snaps.length = 0; offset = null; lastLocal = 0; lastRender = 0; lastSampleLocal = 0; hold = 0; haveOut = 0; gaps.length = 0; delay = WASH_INTERP_DELAY; },
+    push(snap, localNow) {
+      if (!snap || !snap.p || snap.p.length < WASH_INTERP_N * 4) return false;
+      const ts = +snap.ts;
+      if (!Number.isFinite(ts)) return false;
+      if (snaps.length && ts + 0.01 < snaps[snaps.length - 1].ts) return false;
+      if (snaps.length && Math.abs(ts - snaps[snaps.length - 1].ts) < 0.4) snaps.pop();
+      snaps.push({
+        ts, tk: snap.tk | 0, p: snap.p.slice ? snap.p.slice() : snap.p,
+        ids: snap.ids ? snap.ids.slice() : null,
+        fk: snap.fk ? snap.fk.slice() : null,
+        rev: Array.isArray(snap.rev) ? snap.rev : [],
+        auto: snap.auto | 0, gen: snap.gen | 0, seed: snap.seed >>> 0
+      });
+      while (snaps.length > WASH_INTERP_RING && (!lastRender || snaps[1].ts < lastRender - 40)) snaps.shift();
+      while (snaps.length > WASH_INTERP_RING + 8) snaps.shift();
+      if (localNow != null) {
+        const sample = localNow - ts;
+        offset = offset == null ? sample : Math.min(offset * 0.92 + sample * 0.08, Math.min(offset, sample) + 18);
+        if (lastLocal) {
+          gaps.push(localNow - lastLocal);
+          if (gaps.length > 16) gaps.shift();
+          const avg = gaps.reduce((a, b) => a + b, 0) / gaps.length;
+          let mx = 0; for (const g of gaps) if (g > mx) mx = g;
+          delay = Math.max(WASH_INTERP_DELAY_MIN, Math.min(WASH_INTERP_DELAY_MAX, WASH_INTERP_DELAY + Math.max(0, mx - avg) * 0.55));
+        }
+        lastLocal = localNow;
+      }
+      return true;
+    },
+    serverNow(localNow) {
+      if (offset == null) return snaps.length ? snaps[snaps.length - 1].ts : 0;
+      return localNow - offset;
+    },
+    sample(localNow, outTiles) {
+      if (!snaps.length) return null;
+      const newest = snaps[snaps.length - 1], oldest = snaps[0];
+      const dt = lastSampleLocal ? Math.max(0, localNow - lastSampleLocal) : 16;
+      lastSampleLocal = localNow;
+      let renderTime = lastRender ? lastRender + Math.min(48, Math.max(8, dt)) : this.serverNow(localNow) - delay;
+      const target = this.serverNow(localNow) - delay;
+      if (lastRender && target > renderTime) renderTime += Math.min(18, target - renderTime);
+      if (renderTime < oldest.ts) renderTime = oldest.ts;
+      hold = 0;
+      if (renderTime >= newest.ts) {
+        hold = 1;
+        renderTime = newest.ts;
+      }
+      if (lastRender && renderTime < lastRender) renderTime = lastRender;
+      lastRender = renderTime;
+      let a = oldest, b = newest, alpha = 0;
+      if (snaps.length === 1 || renderTime <= oldest.ts) { a = b = oldest; alpha = 0; }
+      else if (renderTime >= newest.ts) { a = b = newest; alpha = 0; }
+      else {
+        for (let i = 0; i < snaps.length - 1; i++) {
+          if (renderTime >= snaps[i].ts && renderTime <= snaps[i + 1].ts) {
+            a = snaps[i]; b = snaps[i + 1];
+            const span = Math.max(1, b.ts - a.ts);
+            alpha = Math.max(0, Math.min(1, (renderTime - a.ts) / span));
+            break;
+          }
+        }
+      }
+      const tiles = outTiles || Array.from({ length: WASH_INTERP_N }, () => ({ x: 0, z: 0, yaw: 0, up: 0 }));
+      for (let i = 0; i < WASH_INTERP_N; i++) {
+        const A = unpackWashTile(a.p, i), B = unpackWashTile(b.p, i);
+        const t = tiles[i] || (tiles[i] = { x: 0, z: 0, yaw: 0, up: 0 });
+        t.x = A.x + (B.x - A.x) * alpha;
+        t.z = A.z + (B.z - A.z) * alpha;
+        t.yaw = washRadToYaw(lerpAngle(washYawToRad(A.yaw), washYawToRad(B.yaw), alpha));
+        const src = alpha < 0.5 ? a : b;
+        t.up = (src.p[i * 4 + 3] ? 1 : 0);
+        t.id = (src.ids && src.ids[i]) || (b.ids && b.ids[i]) || (a.ids && a.ids[i]) || 0;
+        t.kind = src.fk && src.fk[i] >= 0 ? src.fk[i] : (t.up && b.fk && b.fk[i] >= 0 ? b.fk[i] : (t.up && a.fk && a.fk[i] >= 0 ? a.fk[i] : -1));
+        if (haveOut) {
+          const jump = Math.hypot(t.x - lastOut[i].x, t.z - lastOut[i].z);
+          if (jump > 3.2) {
+            const ease = Math.min(1, Math.max(0.18, dt / 90));
+            t.x = lastOut[i].x + (t.x - lastOut[i].x) * ease;
+            t.z = lastOut[i].z + (t.z - lastOut[i].z) * ease;
+            t.yaw = washRadToYaw(lerpAngle(washYawToRad(lastOut[i].yaw), washYawToRad(t.yaw), ease));
+          }
+        }
+        lastOut[i].x = t.x; lastOut[i].z = t.z; lastOut[i].yaw = t.yaw; lastOut[i].up = t.up; lastOut[i].id = t.id;
+      }
+      haveOut = 1;
+      return { tiles, renderTime, alpha, hold, delay, rev: newest.rev, ids: newest.ids, fk: newest.fk, auto: newest.auto, gen: newest.gen, tk: newest.tk };
+    }
+  };
+}
+
+function washInterpMotion(samples) {
+  let teleport = 0, back = 0, swap = 0;
+  for (let i = 1; i < samples.length; i++) {
+    const prev = samples[i - 1], cur = samples[i];
+    for (let k = 0; k < WASH_INTERP_N; k++) {
+      const d = Math.hypot(cur[k].x - prev[k].x, cur[k].z - prev[k].z);
+      if (d > 2.4) teleport++;
+    }
+  }
+  for (let i = 2; i < samples.length; i++) {
+    for (let k = 0; k < WASH_INTERP_N; k++) {
+      const a = samples[i - 2][k], b = samples[i - 1][k], c = samples[i][k];
+      const d1x = b.x - a.x, d1z = b.z - a.z, d2x = c.x - b.x, d2z = c.z - b.z;
+      const m1 = Math.hypot(d1x, d1z), m2 = Math.hypot(d2x, d2z);
+      if (m1 > 0.12 && m2 > 0.12 && d1x * d2x + d1z * d2z < -0.02) back++;
+    }
+  }
+  if (samples.length >= 2) {
+    const a = samples[0], b = samples[samples.length - 1];
+    const used = new Uint8Array(WASH_INTERP_N);
+    for (let i = 0; i < WASH_INTERP_N; i++) {
+      let best = -1, bd = 1e9;
+      for (let j = 0; j < WASH_INTERP_N; j++) {
+        if (used[j]) continue;
+        const d = Math.hypot(a[i].x - b[j].x, a[i].z - b[j].z);
+        if (d < bd) { bd = d; best = j; }
+      }
+      if (best >= 0) used[best] = 1;
+      if (best !== i && bd < 1.2) swap++;
+    }
+  }
+  return { teleport, back, swap };
+}
+
 </script>
 <script>
 /* 連線層：只送意圖、只收伺服器算好的畫面。 */
@@ -1374,7 +1815,7 @@ window.claude = (() => {
       }
       if (m.t === 'lb') { lobbyTables = m.tables || []; lobbySubs.forEach(f => f(lobbyTables)); return; }
       if (m.t === 'st') { lastSt = m; tableHandler?.(m); return; }
-      if (m.t === 'wi' || m.t === 'wc' || m.t === 'w0') { washHandler?.(m); return; }
+      if (m.t === 'wi' || m.t === 'wc' || m.t === 'w0' || m.t === 'wp') { washHandler?.(m); return; }
       if (m.t === 'pong') return;
       if (m.t === 'no') { rejectHandler?.(m); return; }
       if (m.t === 'kick') { tableCode = ''; tableHandler = null; kickHandler?.(m); post({ t: 'join', r: 'lobby' }); return; }
@@ -3054,16 +3495,16 @@ const POSE_RING = 10, poseRing = Array.from({ length: POSE_RING }, () => new Flo
 let poseHead = 0, poseCount = 0, poseDelay = 64, poseArrAt = 0, poseGapN = 0, poseGapI = 0, poseBin = 0, poseSlotIds = new Uint16Array(N);
 const poseGaps = new Float32Array(16);
 let pred = null, predOn = false, predHide = new Uint8Array(N), predSeeded = false;
-let washSim = null, washLock = null, washOn = false, washLocalTick = 0, washMeta = { seed: 1, gen: 0, auto: 0, synced: 0 }, washLastSend = 0, washPrev = [0, 0, 0, 0], washStartGen = -1;
+let washView = null, washOn = false, washMeta = { seed: 1, gen: 0, auto: 0, synced: 0 }, washLastSend = 0, washPrev = [0, 0, 0, 0], washStartGen = -1;
 const washFaceHold = new Int8Array(N);
 const washKind = new Int16Array(N).fill(-1);
 let washFlip = makeWashFlipAnim();
 let washLastRev = [];
 let washServerTick = 0;
-const washSumHist = makeWashSumHist();
-const washPose = new Float32Array(N * 7), washErr = new Float32Array(N * 3), washPrevShown = new Float32Array(N * 7);
-let washErrAt = 0, washNeedBlend = 0, washPendingWc = null, washBlendSpanMs = 120, washRollFrom = -1;
-const washBlendTarget = new Float32Array(N * 7);
+const washInterp = makeWashInterp();
+const washTiles = Array.from({ length: N }, () => ({ x: 0, z: 0, yaw: 0, up: 0, id: 0 }));
+const washInst = new Int16Array(N).fill(-1);
+let washRollbackWork = 0;
 let callClock = makeCalloutClock();
 const isMobile = () => matchMedia('(pointer:coarse)').matches || Math.min(innerWidth, innerHeight) <= 540;
 const washReach = () => !!(prac || (table && hot(table.G.ph)));
@@ -3162,7 +3603,7 @@ function applyState(st) {
   syncReady(t);
   if (autoActive()) { if (!t.autoT0) t.autoT0 = t.G.autoT0 || performance.now(); }
   else t.autoT0 = 0;
-  if (st.tiles && !(st.g?.ph === PH.wash && washOn && washSim)) applyTiles(st.tiles, st.g?.ph);
+  if (st.tiles && !(st.g?.ph === PH.wash && washOn && washView)) applyTiles(st.tiles, st.g?.ph);
   if (st.dice) t.G.dc = st.dice;
   hud(); hearTable(); hearRoom();
 }
@@ -3201,7 +3642,7 @@ function sampleShown(now) {
     if (renderT >= poseStamp[a] && renderT <= poseStamp[b]) {
       const u = (renderT - poseStamp[a]) / Math.max(1, poseStamp[b] - poseStamp[a]), A = poseRing[a], B = poseRing[b];
       for (let i = 0; i < N; i++) { const o = i * 7; shown[o] = A[o] + (B[o] - A[o]) * u; shown[o+1] = A[o+1] + (B[o+1] - A[o+1]) * u; shown[o+2] = A[o+2] + (B[o+2] - A[o+2]) * u; slerpInto(A, B, o, u, shown); }
-      if (table && hot(table.G.ph)) glueWashY(shown, table.G.ph === PH.wash ? washSim : null);
+      if (table && hot(table.G.ph)) glueWashY(shown, table.G.ph === PH.wash ? washView : null);
       return;
     }
     a = b;
@@ -3217,7 +3658,7 @@ function applyPose(buf) {
     poseSeq = f.seq;
     for (let s = 0; s < f.slots.length; s++) poseSlotIds[s] = f.slots[s].id;
     applyTiles(f.slots, f.ph);
-    if (f.ph === PH.wash && washSim) bindWashPoseKinds(washSim, f.slots, washKind);
+    if (f.ph === PH.wash && washView) bindWashPoseKinds(washView, f.slots, washKind);
     return;
   }
   if (poseSeq < 0 || ((f.seq - poseSeq) & 65535) !== 1) return; // 掉幀就等下一張關鍵幀，避免牌位錯亂
@@ -3228,7 +3669,7 @@ function applyPose(buf) {
     const id = poseSlotIds[ch.slot]; if (!id) continue;
     let inst = instOf.get(id); if (inst === undefined) continue;
     if (ch.k !== undefined) kindAt[inst] = ch.k;
-    else if (ch.c && !tileLooksFaceUp(inst) && !(table?.G.ph === PH.wash && washSim?.face?.[inst] > 0)) kindAt[inst] = -1; // 正面朝上的牌即使差分收回也不准變白板
+    else if (ch.c && !tileLooksFaceUp(inst) && !(table?.G.ph === PH.wash && washView?.face?.[inst] > 0)) kindAt[inst] = -1; // 正面朝上的牌即使差分收回也不准變白板
     idAt[inst] = id;
     if (ch.p) { target.set(ch.p, inst * 7); poseById.set(id, ch.p); }
     else if (poseById.has(id)) target.set(poseById.get(id), inst * 7);
@@ -3240,7 +3681,7 @@ function applyPose(buf) {
     if (ch.o) predHide[inst] = 1; else if (ch.p) predHide[inst] = 0;
   }
   syncPredAuth();
-  if (table?.G.ph === PH.wash && washSim) {
+  if (table?.G.ph === PH.wash && washView) {
     const revealed = [];
     for (const ch of f.changes) {
       if (ch.k === undefined) continue;
@@ -3248,7 +3689,7 @@ function applyPose(buf) {
       const p = ch.p || poseById.get(id);
       if (p) revealed.push({ k: ch.k, p });
     }
-    bindWashPoseKinds(washSim, revealed, washKind);
+    bindWashPoseKinds(washView, revealed, washKind);
   }
   pushPoseSample();
 }
@@ -3355,7 +3796,7 @@ function applyTiles(tiles, ph) {
   syncPredAuth();
   pushPoseSample();
   if (ph === PH.wash && !nb) nb = neighbours(target);
-  if (ph === PH.wash && washSim) bindWashPoseKinds(washSim, tiles, washKind);
+  if (ph === PH.wash && washView) bindWashPoseKinds(washView, tiles, washKind);
 }
 function wallPoseOf(w) {
   const o = WD;
@@ -3389,7 +3830,7 @@ function localPalmHands() {
 function localAutoHands(now) {
   if (!autoActive() || !table) return [];
   if (!table.autoT0) table.autoT0 = table.G.autoT0 || now;
-  if (table.G.ph === PH.wash) return washAutoHands(0, washMeta.seed, (washSim?.tick || 0) / 60);
+  if (table.G.ph === PH.wash) return washAutoHands(0, washMeta.seed, (washServerTick || 0) / 60);
   const seed = washSeed(table.G.autoT0 || table.autoT0, table.G.k, 0);
   const el = Math.max(0, (now - table.autoT0) / 1000);
   return autoHandsFor(false, 0, seed, el);
@@ -3399,90 +3840,13 @@ function washAutoMask() {
   return autoActive() ? 1 : 0;
 }
 function startWashLock() {
-  washSim = makeWashSim();
-  washSim.loadPose(shown);
-  washLock = makeWashLockstep(washSim);
-  washLock.onStep = () => washSumHist.record(washSim.tick, washSim.checksum());
-  washOn = true; washLocalTick = 0;
-  washSim.setMeta(washMeta.seed, washMeta.gen, washAutoMask());
-  washSumHist.clear(); washErr.fill(0); washErrAt = 0; washNeedBlend = 0; washPendingWc = null; washRollFrom = -1; washBlendSpanMs = 120;
-  washKind.fill(-1); washFlip = makeWashFlipAnim(); washLastRev = []; washServerTick = 0;
-  washSumHist.record(washSim.tick, washSim.checksum());
+  washView = makeWashView();
+  washOn = true;
+  washInterp.clear();
+  washKind.fill(-1); washFlip = makeWashFlipAnim(); washLastRev = []; washServerTick = 0; washRollbackWork = 0;
+  washStartGen = washMeta.gen | 0;
 }
-function stopWashLock() { washOn = false; washSim = null; washLock = null; washStartGen = -1; washPendingWc = null; washNeedBlend = 0; washRollFrom = -1; washErr.fill(0); washKind.fill(-1); washFlip = makeWashFlipAnim(); washLastRev = []; washServerTick = 0; }
-function markWashBlend() {
-  washPrevShown.set(shown);
-  washNeedBlend = 1;
-}
-function finishWashBlend() {
-  if (!washNeedBlend || !washSim) return;
-  washSim.writePose(washPose);
-  captureWashError(washPrevShown, washPose, washErr);
-  washErrAt = performance.now();
-  washBlendSpanMs = washBlendSpan(washErr);
-  washNeedBlend = 0;
-}
-function queueWashRollback(tick) {
-  tick = tick | 0;
-  if (washRollFrom < 0 || tick < washRollFrom) washRollFrom = tick;
-}
-function flushWashRollback() {
-  if (!washLock || !washSim) return 0;
-  let from = washRollFrom;
-  const mismatch = washLock.oldestMismatch ? washLock.oldestMismatch() : -1;
-  if (mismatch >= 0 && (from < 0 || mismatch < from)) from = mismatch;
-  washRollFrom = -1;
-  if (from < 0 || from >= washLock.tick) return 0;
-  const frame = washLock.canon[from % 120];
-  if (!frame) return 0;
-  markWashBlend();
-  const n = washLock.applyCanonical(from, frame);
-  washSumHist.record(washSim.tick, washSim.checksum());
-  finishWashBlend();
-  return n;
-}
-function replayWashFrom(tick) {
-  if (!washLock || !washSim) return;
-  const nowTick = washLock.tick;
-  if (tick >= nowTick) return;
-  washLock.tick = tick;
-  for (let k = tick; k < nowTick; k++) {
-    const inp = washLock.canon[k % 120] || washLock.used[k % 120];
-    if (!inp) break;
-    washLock.remember(k, inp);
-    washSim.step(inp);
-    washLock.tick = k + 1;
-    washSumHist.record(washSim.tick, washSim.checksum());
-  }
-}
-function applyWashCheck(m) {
-  if (!washSim || !washLock || !m || m.sum == null) return;
-  const tick = m.tick | 0;
-  const hit = washChecksumMatch(washSumHist, tick, m.sum);
-  if (!hit.known) {
-    if ((washSim.tick | 0) > tick + 170) { washPendingWc = null; return; }
-    washPendingWc = m; return;
-  }
-  washPendingWc = null;
-  if (hit.match) return;
-  if (!m.snap || !m.snap.tiles) return;
-  markWashBlend();
-  const nowTick = washLock.tick;
-  const frames = [];
-  for (let k = m.snap.tick | 0; k < nowTick; k++) frames.push(washLock.canon[k % 120] || washLock.used[k % 120] || null);
-  washSim.loadSnapshot(m.snap);
-  washLock.reset(washSim.tick);
-  washSumHist.invalidateFrom(washSim.tick);
-  washSumHist.record(washSim.tick, washSim.checksum());
-  for (let i = 0; i < frames.length; i++) {
-    const src = frames[i];
-    if (!src) break;
-    const inp = washMeta.synced ? { ...src, autoMask: washAutoMask() } : src;
-    washLock.step(inp);
-    washSumHist.record(washSim.tick, washSim.checksum());
-  }
-  finishWashBlend();
-}
+function stopWashLock() { washOn = false; washView = null; washStartGen = -1; washKind.fill(-1); washFlip = makeWashFlipAnim(); washLastRev = []; washServerTick = 0; washInterp.clear(); }
 function applyWashNet(m) {
   if (!m) return;
   const w = m.wash || m;
@@ -3491,32 +3855,17 @@ function applyWashNet(m) {
   if (w.auto != null) { washMeta.auto = w.auto | 0; washMeta.synced = 1; }
   if (w.tick != null) washServerTick = Math.max(washServerTick, w.tick | 0);
   if (m.tick != null) washServerTick = Math.max(washServerTick, m.tick | 0);
-  if (w.start && w.start.tiles) {
-    const gen = (w.start.gen ?? w.gen ?? washMeta.gen) | 0;
-    if (!washSim) startWashLock();
-    if (washStartGen !== gen) { // 起始快照只在這一輪洗牌套一次，避免中途把牌拉回開洗位置
-      washSim.loadSnapshot(w.start);
-      washLock.reset(w.start.tick || 0);
-      washLocalTick = washSim.tick;
-      washSumHist.clear();
-      washSumHist.record(washSim.tick, washSim.checksum());
-      washSim.writePose(shown);
-      washErr.fill(0); washErrAt = 0;
-      washStartGen = gen;
-    }
+  if (m.tk != null) washServerTick = Math.max(washServerTick, m.tk | 0);
+  if (m.t === 'wp' && Array.isArray(m.p)) {
+    if (!washOn || !washView) startWashLock();
+    washInterp.push(m, performance.now());
+    if (Array.isArray(m.rev)) { washLastRev = m.rev; bindWashReveal(washView, washLastRev, washKind); }
   }
-  if (m.t === 'wi' && washLock && Array.isArray(m.seats)) {
-    const frame = { autoMask: m.auto | 0, seed: m.seed >>> 0, gen: m.gen | 0, seats: m.seats };
-    const tick = m.tick | 0;
-    washLock.canon[tick % 120] = frame;
-    if (tick < washLock.tick) {
-      const used = washLock.used[tick % 120];
-      if (!used || !framesEqual(used, frame)) queueWashRollback(tick);
-    }
+  if (w.start && w.start.tiles && washStartGen !== ((w.start.gen ?? w.gen ?? washMeta.gen) | 0)) {
+    washStartGen = (w.start.gen ?? w.gen ?? washMeta.gen) | 0;
   }
-  if (m.t === 'wc') washPendingWc = m;
-  if (washSim && Array.isArray(w.rev)) { washLastRev = w.rev; bindWashReveal(washSim, washLastRev, washKind); }
-  if (washSim && Array.isArray(m.rev) && m.rev !== w.rev) { washLastRev = m.rev; bindWashReveal(washSim, washLastRev, washKind); }
+  if (washView && Array.isArray(w.rev)) { washLastRev = w.rev; bindWashReveal(washView, washLastRev, washKind); }
+  if (washView && Array.isArray(m.rev) && m.rev !== w.rev) { washLastRev = m.rev; bindWashReveal(washView, washLastRev, washKind); }
 }
 function localWashInput() {
   const inp = emptyInput();
@@ -3539,50 +3888,45 @@ function tickWash(now, dt) {
     if (washOn) stopWashLock();
     return false;
   }
-  if (!washOn || !washSim) startWashLock();
-  washSim.setMeta(washMeta.seed, washMeta.gen, washAutoMask());
-  flushWashRollback();
-  const behind = Math.max(0, (washServerTick | 0) - (washSim.tick | 0));
-  let acc = tickWash.acc = Math.min((tickWash.acc || 0) + dt, 0.05);
-  let n = 0, maxN = behind > 8 ? 3 : 2;
-  while (n < maxN && acc >= 1 / 60) {
-    const frame = emptyFrame(washSim.autoMask, washMeta.seed, washMeta.gen);
-    const me = mySeat();
-    if (me >= 0) frame.seats[me] = localWashInput();
-    for (let s = 0; s < 4; s++) {
-      if (s === me) continue;
-      const last = washLock.canon[washLock.tick % 120] || washLock.used[(washLock.tick - 1 + 120) % 120];
-      if (last?.seats?.[s]) frame.seats[s] = last.seats[s];
-    }
-    washLock.step(frame);
-    washSumHist.record(washSim.tick, washSim.checksum());
-    acc = Math.max(0, acc - 1 / 60); n++;
-    if (now - washLastSend > 12) {
-      washLastSend = now;
-      const inp = frame.seats[me] || emptyInput();
-      say({ k: 'wi', tick: washLock.tick, active: inp.active, x: inp.x, z: inp.z, vx: inp.vx, vz: inp.vz, action: inp.action, h: mine.hands.some(Boolean) ? [...mine.hands] : 0 });
-    }
+  if (!washOn || !washView) startWashLock();
+  if (now - washLastSend > 32) {
+    washLastSend = now;
+    const inp = localWashInput();
+    say({ k: 'wi', tick: washServerTick, active: inp.active, x: inp.x, z: inp.z, vx: inp.vx, vz: inp.vz, action: inp.action, h: mine.hands.some(Boolean) ? [...mine.hands] : 0 });
   }
-  tickWash.acc = acc;
-  if (washPendingWc) applyWashCheck(washPendingWc);
-  washSim.writePose(washPose);
-  const blend = washBlendWeight(performance.now() - washErrAt, washBlendSpanMs);
-  if (blend > 0.02) applyWashBlend(washPose, washErr, blend, washBlendTarget);
-  else { washBlendTarget.set(washPose); washErr.fill(0); }
-  followWashShown(shown, washBlendTarget);
-  glueWashY(shown, washSim);
-  if (washLastRev.length) bindWashReveal(washSim, washLastRev, washKind);
-  syncWashFlipTargets(washFlip, washSim, now);
-  applyWashFlipVisual(shown, washSim, washFlip, washKind, now);
-  settleWashKinds(washSim, washFlip, washKind, washLastRev);
+  const sampled = washInterp.sample(now, washTiles);
+  if (sampled) {
+    for (let s = 0; s < N; s++) {
+      const tile = sampled.tiles[s];
+      const id = tile.id || (sampled.ids && sampled.ids[s]) || 0;
+      let inst = id ? instOf.get(id) : undefined;
+      if (inst !== undefined) washInst[s] = inst;
+      inst = washInst[s];
+      if (inst < 0) continue;
+      writeWashViewPose(washView, inst, tile);
+      washPoseToShown(tile, shown, inst * 7);
+      if (tile.kind >= 0) { washKind[inst] = tile.kind; kindAt[inst] = tile.kind; }
+      else if (tile.up && sampled.fk && sampled.fk[s] >= 0) { washKind[inst] = sampled.fk[s]; kindAt[inst] = sampled.fk[s]; }
+    }
+    if (sampled.rev && sampled.rev.length) { washLastRev = sampled.rev; bindWashReveal(washView, washLastRev, washKind); }
+  }
+  glueWashY(shown, washView);
+  if (washLastRev.length) bindWashReveal(washView, washLastRev, washKind);
+  syncWashFlipTargets(washFlip, washView, now);
+  applyWashFlipVisual(shown, washView, washFlip, washKind, now);
+  settleWashKinds(washView, washFlip, washKind, washLastRev);
   for (let i = 0; i < N; i++) {
-    const face = washSim.face[i] > 0 ? 1 : -1;
+    washView.P[i * 7] = shown[i * 7]; washView.P[i * 7 + 1] = shown[i * 7 + 1]; washView.P[i * 7 + 2] = shown[i * 7 + 2];
+    const face = washView.face[i] > 0 ? 1 : -1;
     if (washFaceHold[i] === 0) washFaceHold[i] = face;
     else if (face !== washFaceHold[i]) washFaceHold[i] = face;
-    const rk = washRenderKind(i, washSim, washFlip, washKind, kindAt);
+    const rk = washRenderKind(i, washView, washFlip, washKind, kindAt);
     if (rk >= 0) kindAt[i] = rk;
-    else if (washFlip.ang[i] >= Math.PI / 2 && washSim.face[i] <= 0 && washFlip.t0[i] < 0) kindAt[i] = -1;
+    else if (washView.face[i] > 0 && washKind[i] < 0 && washLastRev.length) bindWashReveal(washView, washLastRev, washKind);
+    else if (washFlip.ang[i] >= Math.PI / 2 && washView.face[i] <= 0 && washFlip.t0[i] < 0) kindAt[i] = -1;
+    if (washView.face[i] > 0 && washKind[i] >= 0) kindAt[i] = washKind[i];
   }
+  void dt;
   return true;
 }
 function glueWashY(P, sim) {
@@ -3640,70 +3984,23 @@ function tickStir(now, dt) {
     if (stirOn) stopStirLock();
     return false;
   }
-  const winds = stirWindInsts();
-  const key = winds.slice().sort((a, b) => a - b).join(',');
-  if (!stirOn || !stirSim || key !== stirWindKey) startStirLock();
-  stirAcc = Math.min(stirAcc + dt, 0.05);
-  let n = 0;
-  while (stirAcc >= 1 / 60 && n < 3) {
-    const frame = emptyFrame(autoActive() ? 1 : 0, table.G.k || 1, 1);
-    const me = mySeat();
-    if (me >= 0) frame.seats[me] = localWashInput();
-    stirSim.step(frame);
-    stirAcc -= 1 / 60; n++;
-  }
-  stirSim.writePose(shown);
-  const keep = new Set(winds);
+  if (!stirOn) startStirLock();
+  void now; void dt;
+  return false;
+}
+function pinStirShown() {
+  if (!table || table.G.ph !== PH.stir) return;
+  const keep = new Set(stirWindInsts());
   for (let i = 0; i < N; i++) {
     shown[i * 7 + 1] = TH / 2;
     if (!keep.has(i)) shown.set(target.subarray(i * 7, i * 7 + 7), i * 7);
     else forceTileDown(shown, i);
   }
-  return true;
 }
 function tickPredict(now, dt) {
-  if (!table || table.G.ph !== PH.stir || prac || gatherAnim || !tilesReady) {
-    if (predOn) stopPredict(true);
-    return false;
-  }
-  if (!predOn || !predSeeded) startPredict();
-  if (!predOn) return false;
-  pred.setNow(now);
-  pred.setStir(table.G.ph === PH.stir);
-  pred.setStirWinds(stirWindInsts());
-  pred.setConverge(false);
-  const palms = localPalmHands();
-  const finger = ptr.size > 0 || autoActive();
-  pred.setFinger(finger);
-  for (let i = 0; i < 2; i++) {
-    if (Array.isArray(palms[i])) pred.setPalm(i, palms[i][0], palms[i][1], 1);
-    else pred.setPalm(i, 0, 0, 0);
-  }
-  const autos = localAutoHands(now);
-  for (let i = 0; i < 2; i++) {
-    if (autos[i]) pred.setPalm(2 + i, autos[i][0], autos[i][1], 1);
-    else pred.setPalm(2 + i, 0, 0, 0);
-  }
-  let remote = 4;
-  for (let s = 0; s < 4; s++) {
-    if (s === mySeat() || autoActive()) continue;
-    const hs = bhHands(table.bh?.[s]);
-    for (let i = 0; i < 2; i++, remote++) {
-      if (hs[i]) pred.setPalm(remote, hs[i][0], hs[i][1], 1);
-      else pred.setPalm(remote, 0, 0, 0);
-    }
-  }
-  for (let s = 0; s < 4; s++) {
-    if (s === mySeat()) continue;
-    const hs = bhHands(table.hh?.[s]);
-    for (let i = 0; i < 2; i++, remote++) {
-      if (hs[i] && hs[i][2] !== 1) pred.setPalm(remote, hs[i][0], hs[i][1], 1);
-      else pred.setPalm(remote, 0, 0, 0);
-    }
-  }
-  pred.step(dt);
-  pred.write(shown);
-  return true;
+  if (predOn) stopPredict(false);
+  void now; void dt;
+  return false;
 }
 function exit() {
   if (!table) return; $('bye').hidden = true; if ($('kickask')) $('kickask').hidden = true; const t = table; table = null; ptr.clear(); t.unsub(); t.room.leave().catch(() => {});
@@ -3951,16 +4248,10 @@ const wire = () => { const E = table.E, { rule, ...r } = encE(E); table.G.e = r;
 
 /* 每張牌在桌上的真實位置（全桌同一份） */
 function rowOf(E, s) {
-  const w = E.r?.w.find(x => x.s === s), show = !!w || (E.r && table.G.sh?.[s]), h = E.h[s].slice(); let dr = -1;
-  if (w && !isFl(w.id) && (w.f < 0 || E.r.w[0] === w)) dr = w.id; else if (E.t === s && E.dr >= 0 && h.includes(E.dr) && (E.s === 'act' || E.s === 'hua')) dr = E.dr; // 胡的那張拍到自己面前的桌上
-  if (h.includes(dr)) h.splice(h.indexOf(dr), 1); h.sort(byKind);
-  const out = [], th = s*Math.PI/2, flat = qy(th), down = qmul(flat, DOWN), a = show ? 0 : E.r ? Math.PI : 1.05, st = qmul(flat, [Math.sin(a/2), 0, 0, Math.cos(a/2)]), y = show || E.r ? 1 : 2.2;
-  const nf = Math.min(4, E.f[s].length), wm = E.m[s].length*(3*TW + .55), wide = nf*2.75 + (nf ? .8 : 0) + h.length*2.72 + 3.4 + wm; let u = -Math.min(wide/2, 34.2);
-  const put = (i, u, y, q, o = 33) => out.push([i, [...spot(s, u, o)].map((v, k) => k === 1 ? y : v), q]);
-  E.f[s].forEach((i, k) => put(i, u + 1.36 + (k % 4)*2.75, 1 + (k >> 2)*2.02, flat)); u += nf*2.75 + (nf ? .8 : 0);
-  h.forEach((i, k) => put(i, u + 1.36 + k*2.72, y, st, show ? 33 : 33.2)); u += h.length*2.72; if (dr >= 0) { if (w) put(dr, 0, 1, flat, 27); else put(dr, u + 1.36 + .6, y, st, show ? 33 : 33.2); } u += 3.4;
-  for (const m of E.m[s]) { m.i.forEach((i, k) => put(i, u + 1.35 + (k > 2 ? 1 : k)*TW, k > 2 ? 3.02 : 1, m.t === 'a' ? down : flat)); u += 3*TW + .55; }
-  return out;
+  const w = E.r?.w.find(x => x.s === s), show = !!w || (E.r && table.G.sh?.[s]);
+  let winId = -1, winFlat = false;
+  if (w && !isFl(w.id) && (w.f < 0 || E.r.w[0] === w)) { winId = w.id; winFlat = true; } // 胡的那張拍到自己面前的桌上
+  return layoutRowTuples(E, s, { show, ended: !!E.r, winId, winFlat, sortHand: byKind });
 }
 function spread(E, wait, d = .28) {
   const t = table;
@@ -4238,7 +4529,7 @@ function placeSortBtn() {
   for (const id of hid) {
     const i = instOf.get(id); if (i === undefined) continue;
     const x = visPos[i*3] || shown[i*7], y = visPos[i*3+1] || shown[i*7+1], z = visPos[i*3+2] || shown[i*7+2];
-    const [, o] = seatUO(me, x, z); if (o < 28 || y < 1.4 || y > 4.6) continue;
+    const [, o] = seatUO(me, x, z); if (o < 31.2 || y < 1.4 || y > 4.6) continue;
     const v = new THREE.Vector3(x, y, z).project(cam), up = new THREE.Vector3(x, y + 2.4, z).project(cam);
     const sx = (v.x+1)/2*W, sy = Math.min((1-v.y)/2*H, (1-up.y)/2*H) - 6;
     top = Math.min(top, sy); left = Math.min(left, sx);
@@ -4501,7 +4792,7 @@ function paintOwnHand(M) { // 只重排自己看到的手牌位置，桌上真�
   for (const id of (t.view?.hid?.[me] || [])) {
     const i = instOf.get(id); if (i === undefined) continue;
     if (M[i*16+13] < 1.45 || M[i*16+13] > 4.4) continue;
-    const [u, o] = seatUO(me, M[i*16+12], M[i*16+14]); if (o < 28) continue;
+    const [u, o] = seatUO(me, M[i*16+12], M[i*16+14]); if (o < 31.2) continue;
     slots.push({ u, o, y: M[i*16+13], q: [M[i*16], M[i*16+1], M[i*16+2], M[i*16+4], M[i*16+5], M[i*16+6], M[i*16+8], M[i*16+9], M[i*16+10]] });
   }
   if (slots.length !== ids.length) return;
@@ -4519,26 +4810,27 @@ function boostOwnHand(M) { // 只放大自己看到的手牌，桌上真實位�
   if (!t || !E || t.G.ph < PH.deal || t.G.seats[me] !== t.me || E.r) return;
   const hid = refreshHandOrder(false), dragI = drag?.moved && drag.mode !== 'horiz' ? instOf.get(drag.i) : undefined, items = [];
   for (const id of hid) { const i = instOf.get(id); if (i === undefined || i === dragI) continue; if (shown[i*7+1] < 1.45 || shown[i*7+1] > 4.4) continue;
-    const [u, o] = seatUO(me, M[i*16+12], M[i*16+14]); if (o < 28) continue; items.push({ i, u, o }); }
+    const [u, o] = seatUO(me, M[i*16+12], M[i*16+14]); if (o < 31.2) continue; items.push({ i, u, o, q: [M[i*16+0], M[i*16+1], M[i*16+2], 1] }); }
   if (dragI !== undefined) { scaleInst(M, dragI, HAND_BOOST); visPos[dragI*3] = M[dragI*16+12]; visPos[dragI*3+1] = M[dragI*16+13]; visPos[dragI*3+2] = M[dragI*16+14]; }
   if (items.length < 1) return;
   items.sort((a, b) => a.u - b.u);
-  const mid = (items[0].u + items[items.length-1].u)/2, held = new Set(items.map(it => it.i)); if (dragI !== undefined) held.add(dragI);
-  const side = []; for (let i = 0; i < N; i++) { if (held.has(i) || shown[i*7+1] > 1.55 || shown[i*7+1] < .4) continue; const [u, o] = seatUO(me, shown[i*7], shown[i*7+2]); if (o < 28 || o > 36.5) continue; side.push({ i, u, o }); }
-  const plan = s => {
-    const half = 1.35*s, uL = mid + (items[0].u - mid)*s - half, uR = mid + (items[items.length-1].u - mid)*s + half;
-    let dL = 0, dR = 0; for (const e of side) { if (e.u < items[0].u) dL = Math.max(dL, e.u + 1.45 - (uL - .28)); if (e.u > items[items.length-1].u) dR = Math.max(dR, uR + .28 - (e.u - 1.45)); }
-    const leftMost = side.filter(e => e.u < items[0].u).reduce((a, e) => Math.min(a, e.u - dL), uL);
-    const rightMost = side.filter(e => e.u > items[items.length-1].u).reduce((a, e) => Math.max(a, e.u + dR), uR);
-    let fit = leftMost >= -34.2 && rightMost <= 34.2;
-    if (fit && cam) for (const u of [uL, uR]) { const [x, z] = seatXZ(me, u, items[0].o - .4*(s-1)); const v = new THREE.Vector3(x, .15, z).project(cam); const sx = (v.x+1)/2*W, sy = (1-v.y)/2*H; if (sx < 18 || sx > W-18 || sy > H-4) fit = false; }
-    return { s, dL, dR, fit };
-  };
-  const p = [HAND_BOOST, 1.28, 1.26, 1.24, 1.20, 1.16, 1.10, 1.04].map(plan).find(x => x.fit) || plan(1.04), lift = .7*(p.s-1);
-  for (const it of items) { const u2 = mid + (it.u - mid)*p.s, o2 = it.o - .4*(p.s-1), [x, z] = seatXZ(me, u2, o2); scaleInst(M, it.i, p.s); M[it.i*16+12] = x; M[it.i*16+14] = z; M[it.i*16+13] += lift;
-    visPos[it.i*3] = x; visPos[it.i*3+1] = M[it.i*16+13]; visPos[it.i*3+2] = z; }
-  if (p.dL > 0) for (const e of side) if (e.u < items[0].u) { const [x, z] = seatXZ(me, e.u - p.dL, e.o); M[e.i*16+12] = x; M[e.i*16+14] = z; visPos[e.i*3] = x; visPos[e.i*3+2] = z; }
-  if (p.dR > 0) for (const e of side) if (e.u > items[items.length-1].u) { const [x, z] = seatXZ(me, e.u + p.dR, e.o); M[e.i*16+12] = x; M[e.i*16+14] = z; visPos[e.i*3] = x; visPos[e.i*3+2] = z; }
+  const reserved = [];
+  const held = new Set(items.map(it => it.i)); if (dragI !== undefined) held.add(dragI);
+  for (let i = 0; i < N; i++) {
+    if (held.has(i)) continue;
+    const [u, o] = seatUO(me, shown[i*7], shown[i*7+2]);
+    if (o < 24.5 || o > 36.6) continue;
+    if (o >= 31.2 && shown[i*7+1] > 1.45) continue;
+    reserved.push({ u, half: 1.42, o });
+  }
+  const vis = localHandVisual(items.map(it => ({ u: it.u, o: it.o })), reserved, HAND_BOOST);
+  const lift = .7 * (vis.scale - 1);
+  items.forEach((it, k) => {
+    const sl = vis.tiles[k]; if (!sl) return;
+    const [x, z] = seatXZ(me, sl.u, it.o);
+    scaleInst(M, it.i, vis.scale); M[it.i*16+12] = x; M[it.i*16+14] = z; M[it.i*16+13] += lift;
+    visPos[it.i*3] = x; visPos[it.i*3+1] = M[it.i*16+13]; visPos[it.i*3+2] = z;
+  });
 }
 function frame(now) {
   requestAnimationFrame(frame);
@@ -4567,6 +4859,7 @@ function frame(now) {
   if (src) shown.set(src); else if (!tickWash(now, dt) && !tickStir(now, dt) && !tickPredict(now, dt)) {
     if (diceHold) { shown.set(target); diceHold = 0; }
     else sampleShown(now);
+    pinStirShown();
   }
   const f = prac || gatherAnim || diceHold ? 1 : 1 - Math.exp(-dt*18);
   syncShadow();
@@ -4588,7 +4881,7 @@ function frame(now) {
     if (drag?.dice) m.position.set(drag.x + (k-1)*1.8, 4, drag.z); }); diceM.forEach(m => m.userData.on = m.visible);
   body.instanceMatrix.needsUpdate = true; face.instanceMatrix.array.set(M);
   if (face) { const F = face.instanceMatrix.array, off = face.geometry.getAttribute('aOff');
-    for (let i = 0; i < N; i++) { const k = prac ? kindOf(i) : (washOn && washSim ? washRenderKind(i, washSim, washFlip, washKind, kindAt) : kindAt[i]);
+    for (let i = 0; i < N; i++) { const k = prac ? kindOf(i) : (washOn && washView ? washRenderKind(i, washView, washFlip, washKind, kindAt) : kindAt[i]);
       if (k < 0) { F.fill(0, i*16, i*16+15); if (off) { off.array[i*2] = 0; off.array[i*2+1] = 0; } }
       else if (off) { off.array[i*2] = (k % 8)/8; off.array[i*2+1] = 1 - (Math.floor(k/8)+1)/6; } }
     if (off) off.needsUpdate = true; }
@@ -4850,7 +5143,7 @@ const send = () => {
   say({ h: mine.hands.some(Boolean) ? [...mine.hands] : 0 });
   if (table?.G.ph === PH.wash) {
     const inp = localWashInput();
-    say({ k: 'wi', tick: washLock?.tick || 0, active: inp.active, x: inp.x, z: inp.z, vx: inp.vx, vz: inp.vz, h: mine.hands.some(Boolean) ? [...mine.hands] : 0 });
+    say({ k: 'wi', tick: washServerTick || 0, active: inp.active, x: inp.x, z: inp.z, vx: inp.vx, vz: inp.vz, h: mine.hands.some(Boolean) ? [...mine.hands] : 0 });
   }
 };
 
@@ -5044,7 +5337,7 @@ import(CDN + 'three@0.170.0/build/three.module.min.js').then(m => { THREE = m; s
   return import(CDN + '@dimforge/rapier3d-compat@0.14.0/rapier.es.js'); })
   .then(async m => { R = m.default?.init ? m.default : m; await R.init(); sim = makeSim(R); hud(); })
   .catch(e => { console.error(e); $('net').textContent = '3D 牌桌載入失敗，請重新整理再試一次。'; if (table) { table.note = '3D 牌桌載入失敗，請重新整理再試一次。'; table.noteT = performance.now() + 1e9; hud(); } });
-window.mj = { faces: () => { const E = table.E, F = face.instanceMatrix.array; return E.h.map(h => h.filter(i => F[i*16] || F[i*16+5] || F[i*16+9]).length); }, options, bot, get table() { return table; }, get sim() { return sim; }, get target() { return target; }, shown, get peers() { return peers; }, get poseBin() { return poseBin; }, get poseDelay() { return poseDelay; }, get poseCount() { return poseCount; }, get predOn() { return predOn; }, get pred() { return pred; }, get washOn() { return washOn; }, get washSim() { return washSim; }, get washKind() { return washKind; }, get washFlip() { return washFlip; }, get washServerTick() { return washServerTick; }, washRenderKind: i => washRenderKind(i, washSim, washFlip, washKind, kindAt), get hands() { return mine.hands; }, get handOrder() { return handOrder.slice(); }, get autoSort() { return autoSort; }, setAutoSort, sortHand: sortHandNow, huTier, huVoiceKey, huTags, hud, ico, paintCry, handLim, at: p => { const v = new THREE.Vector3(...p).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; }, client: p => { const [x, y] = mj.at(p); return rot ? [H-y, x] : [x, y]; } };
+window.mj = { faces: () => { const E = table.E, F = face.instanceMatrix.array; return E.h.map(h => h.filter(i => F[i*16] || F[i*16+5] || F[i*16+9]).length); }, options, bot, get table() { return table; }, get sim() { return sim; }, get target() { return target; }, shown, get peers() { return peers; }, get poseBin() { return poseBin; }, get poseDelay() { return poseDelay; }, get poseCount() { return poseCount; }, get predOn() { return predOn; }, get pred() { return pred; }, get washOn() { return washOn; }, get washSim() { return washView; }, get washView() { return washView; }, get washFace() { return washView?.face; }, get washInterp() { return washInterp; }, get washRollbackWork() { return washRollbackWork; }, get idAt() { return idAt; }, get washKind() { return washKind; }, get washFlip() { return washFlip; }, get washServerTick() { return washServerTick; }, washRenderKind: i => washRenderKind(i, washView, washFlip, washKind, kindAt), get hands() { return mine.hands; }, get handOrder() { return handOrder.slice(); }, get autoSort() { return autoSort; }, setAutoSort, sortHand: sortHandNow, huTier, huVoiceKey, huTags, hud, ico, paintCry, handLim, at: p => { const v = new THREE.Vector3(...p).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; }, client: p => { const [x, y] = mj.at(p); return rot ? [H-y, x] : [x, y]; } };
 }
 
 </script>

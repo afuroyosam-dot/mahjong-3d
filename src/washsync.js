@@ -252,7 +252,7 @@ function bindWashReveal(sim, rev, kinds) {
       if (best >= 0) { kinds[best] = k; used[best] = 1; n++; }
     }
   };
-  match(true, 6.5);
+  match(true, 9.5);
   const leftRev = [];
   for (const item of rev) {
     if (!item || item.length < 3) continue;
@@ -274,6 +274,17 @@ function bindWashReveal(sim, rev, kinds) {
     if (best >= 0) { kinds[best] = k; used[best] = 1; n++; }
   }
   match(false, 2.4);
+  for (let i = 0; i < WASH_N_FLIP; i++) {
+    if (sim.face[i] <= 0 || kinds[i] >= 0) continue;
+    const p = sim.pos(i);
+    let best = -1, bd = 14;
+    for (const item of rev) {
+      if (!item || item.length < 3) continue;
+      const d = Math.hypot(p[0] - item[0], p[2] - item[1]);
+      if (d < bd) { bd = d; best = item[2] | 0; }
+    }
+    if (best >= 0) { kinds[i] = best; n++; }
+  }
   return n;
 }
 
@@ -311,4 +322,30 @@ function washRenderKind(i, sim, anim, kinds, kindAt) {
   const showingFront = (sim && sim.face[i] > 0) || (anim && anim.ang[i] < Math.PI / 2);
   if (showingFront && kindAt && kindAt[i] >= 0) return kindAt[i];
   return -1;
+}
+
+function makeWashView() {
+  const face = new Int8Array(WASH_N_FLIP);
+  const yaw = new Int32Array(WASH_N_FLIP);
+  const flipT = new Uint8Array(WASH_N_FLIP);
+  const air = new Uint8Array(WASH_N_FLIP);
+  const P = new Float32Array(WASH_N_FLIP * 7);
+  face.fill(-1);
+  return {
+    face, yaw, flipT, air, P,
+    pos(i) { return [P[i * 7], P[i * 7 + 1], P[i * 7 + 2]]; }
+  };
+}
+
+function writeWashViewPose(view, i, tile) {
+  if (!view || !tile) return;
+  const o = i * 7;
+  const yaw = ((tile.yaw % WASH_YAW_ANG) + WASH_YAW_ANG) % WASH_YAW_ANG;
+  const rad = yaw / WASH_YAW_ANG * Math.PI * 2;
+  const s = Math.sin(rad / 2), c = Math.cos(rad / 2);
+  view.P[o] = tile.x; view.P[o + 1] = 1; view.P[o + 2] = tile.z;
+  if (tile.up) { view.P[o + 3] = 0; view.P[o + 4] = s; view.P[o + 5] = 0; view.P[o + 6] = c; }
+  else { view.P[o + 3] = s; view.P[o + 4] = 0; view.P[o + 5] = c; view.P[o + 6] = 0; }
+  view.yaw[i] = yaw;
+  view.face[i] = tile.up ? 1 : -1;
 }

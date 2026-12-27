@@ -25,7 +25,7 @@ window.claude = (() => {
       }
       if (m.t === 'lb') { lobbyTables = m.tables || []; lobbySubs.forEach(f => f(lobbyTables)); return; }
       if (m.t === 'st') { lastSt = m; tableHandler?.(m); return; }
-      if (m.t === 'wi' || m.t === 'wc' || m.t === 'w0') { washHandler?.(m); return; }
+      if (m.t === 'wi' || m.t === 'wc' || m.t === 'w0' || m.t === 'wp') { washHandler?.(m); return; }
       if (m.t === 'pong') return;
       if (m.t === 'no') { rejectHandler?.(m); return; }
       if (m.t === 'kick') { tableCode = ''; tableHandler = null; kickHandler?.(m); post({ t: 'join', r: 'lobby' }); return; }

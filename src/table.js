@@ -58,7 +58,7 @@ export class Table {
     this.washTick = 0; this.washSeed0 = 1; this.washAuto = 0; this.washStart = null;
     this.autoStir = false; this.autoT0 = 0;
     this.washActs = [null, null, null, null]; this.washCanon = null; this.washSum = 0;
-    this.washFace = new Int8Array(144); this.washNeedSnap = false; this.washPrevH = [null, null, null, null];
+    this.washFace = new Int8Array(144); this.washNeedSnap = false; this.lastWp = 0; this.washPrevH = [null, null, null, null];
     this.washFacePrev = new Uint8Array(144);
     this.X.washFace = this.washFace;
     this.stir = null; this.stirAcc = 0; this.stirPrevH = [null, null, null, null];
@@ -473,16 +473,10 @@ export class Table {
     this.dealT = this.t() + (this.fast ? 400 : seq.length * 170 + 700); this.dirty = true; this.phase(PH.dice);
   }
   rowOf(E, s) {
-    const X = this.X, w = E.r?.w.find(x => x.s === s), show = !!w || (E.r && this.G.sh?.[s]), h = E.h[s].slice(); let dr = -1;
-    if (w && !X.isFl(w.id) && (w.f < 0 || E.r.w[0] === w)) dr = w.id; else if (E.t === s && E.dr >= 0 && h.includes(E.dr) && (E.s === 'act' || E.s === 'hua')) dr = E.dr;
-    if (h.includes(dr)) h.splice(h.indexOf(dr), 1); h.sort(X.byKind);
-    const out = [], th = s * Math.PI / 2, flat = X.qy(th), down = X.qmul(flat, X.DOWN), a = show ? 0 : E.r ? Math.PI : 1.05, st = X.qmul(flat, [Math.sin(a / 2), 0, 0, Math.cos(a / 2)]), y = show || E.r ? 1 : 2.2;
-    const nf = Math.min(4, E.f[s].length), wm = E.m[s].length * (3 * X.TW + .55), wide = nf * 2.75 + (nf ? .8 : 0) + h.length * 2.72 + 3.4 + wm; let u = -Math.min(wide / 2, 34.2);
-    const put = (i, u, y, q, o = 33) => out.push([i, [...X.spot(s, u, o)].map((v, k) => k === 1 ? y : v), q]);
-    E.f[s].forEach((i, k) => put(i, u + 1.36 + (k % 4) * 2.75, 1 + (k >> 2) * 2.02, flat)); u += nf * 2.75 + (nf ? .8 : 0);
-    h.forEach((i, k) => put(i, u + 1.36 + k * 2.72, y, st, show ? 33 : 33.2)); u += h.length * 2.72; if (dr >= 0) { if (w) put(dr, 0, 1, flat, 27); else put(dr, u + 1.36 + .6, y, st, show ? 33 : 33.2); } u += 3.4;
-    for (const m of E.m[s]) { m.i.forEach((i, k) => put(i, u + 1.35 + (k > 2 ? 1 : k) * X.TW, k > 2 ? 3.02 : 1, m.t === 'a' ? down : flat)); u += 3 * X.TW + .55; }
-    return out;
+    const X = this.X, w = E.r?.w.find(x => x.s === s), show = !!w || (E.r && this.G.sh?.[s]);
+    let winId = -1, winFlat = false;
+    if (w && !X.isFl(w.id) && (w.f < 0 || E.r.w[0] === w)) { winId = w.id; winFlat = true; }
+    return X.layoutRowTuples(E, s, { show, ended: !!E.r, winId, winFlat, sortHand: X.byKind });
   }
   spread(E, wait, d = .28) {
     for (let s = 0; s < 4; s++) {
@@ -742,6 +736,24 @@ export class Table {
       sum: this.washSum, frame: this.washCanon, start: snap, rev: this.washReveal(),
       check: 0,
       snap: null
+    };
+  }
+  washPoseSnap() {
+    if (!this.wash) return null;
+    this.wash.writePose(this.P);
+    this.syncWashFace();
+    const packed = [];
+    const ids = new Array(144);
+    const fk = new Array(144);
+    for (let i = 0; i < 144; i++) {
+      const o = i * 7;
+      packed.push(Math.round(this.P[o] * 50), Math.round(this.P[o + 2] * 50), this.wash.yaw[i] | 0, this.wash.face[i] > 0 ? 1 : 0);
+      ids[i] = this.fog.eph[i];
+      fk[i] = this.wash.face[i] > 0 ? this.X.kindOf(i) : -1;
+    }
+    return {
+      t: 'wp', ts: this.t(), tk: this.washTick, seed: this.washSeed0, gen: this.washGen,
+      auto: this.washAuto, p: packed, ids, fk, rev: this.washReveal()
     };
   }
   snapWalls() {

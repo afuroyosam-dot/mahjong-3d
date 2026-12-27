@@ -17,9 +17,11 @@ export async function loadEngine() {
     'N', 'TW', 'TL', 'TH', 'HALF', 'WD', 'WS', 'DOWN', 'kindOf', 'freshLayout', 'WINDS', 'spot',
     'wallPlan', 'makeSim', 'neighbours', 'mixed', 'pack', 'unpack', 'upY', 'qy', 'qmul',
     'deal', 'flowerStep', 'options', 'act', 'resolve', 'settle', 'wallOrder', 'bot',
-    'encE', 'decE', 'limit', 'isFl', 'byKind', 'kOf'
+    'encE', 'decE', 'limit', 'isFl', 'byKind', 'kOf',
+    'layoutRow', 'layoutRowTuples', 'layoutHits', 'railHits', 'wallTilesForSeat', 'localHandVisual',
+    'LAY_HAND_BOOST', 'LAY_U_LIM', 'LAY_HAND_O', 'LAY_FLAT_O'
   ].join(',');
-  const M = new Function(`${src('sim.js')}\n${src('rules.js')}\nreturn {${names}}`)();
+  const M = new Function(`${src('sim.js')}\n${src('rules.js')}\n${src('layout.js')}\nreturn {${names}}`)();
   cached = { R: RAPIER, Pose, ...M };
   return cached;
 }
