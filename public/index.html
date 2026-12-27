@@ -1504,7 +1504,7 @@ function makeWashSim() {
     pinchBy.fill(-1);
   }
 
-  function applySeat(seat, inp, autoOn) {
+  function applySeat(seat, inp) {
     const base = seat * 2;
     const h0 = palms[base], h1 = palms[base + 1];
     if (inp && inp.active) {
@@ -1514,9 +1514,15 @@ function makeWashSim() {
     if (inp && inp.active2) {
       h1.on = 1; h1.x = inp.x2; h1.z = inp.z2; h1.vx = inp.vx2; h1.vz = inp.vz2; h1.pinch = 0;
     } else { h1.on = 0; }
-    const a0 = palms[8 + base], a1 = palms[9 + base];
-    if (autoOn) {
-      const hs = washAutoHandsTick(seat, washSeed(seed, seat, gen), tick);
+    if (inp && inp.action === ACT_SLAP) slapAt(inp.ax, inp.az);
+    if (inp && inp.action === ACT_FLIP) flipTile(inp.aid);
+  }
+
+  function applyTableAuto() {
+    const a0 = palms[8], a1 = palms[9];
+    for (let p = 10; p < 16; p++) { palms[p].on = 0; palms[p].auto = 0; }
+    if (autoMask) {
+      const hs = washAutoHandsTick(0, washSeed(seed, 0, gen), tick);
       const p0 = quantizeHand(hs[0][0], hs[0][1], 0, 0);
       const p1 = quantizeHand(hs[1][0], hs[1][1], 0, 0);
       if (a0.on) { a0.vx = Math.trunc((p0.x - a0.x) * 60); a0.vz = Math.trunc((p0.z - a0.z) * 60); }
@@ -1526,8 +1532,6 @@ function makeWashSim() {
       a0.on = 1; a0.x = p0.x; a0.z = p0.z; a0.auto = 1;
       a1.on = 1; a1.x = p1.x; a1.z = p1.z; a1.auto = 1;
     } else { a0.on = 0; a1.on = 0; a0.auto = 0; a1.auto = 0; }
-    if (inp && inp.action === ACT_SLAP) slapAt(inp.ax, inp.az);
-    if (inp && inp.action === ACT_FLIP) flipTile(inp.aid);
   }
 
   function underAutoPalm(i) {
@@ -1560,7 +1564,8 @@ function makeWashSim() {
     if (frame && frame.seed != null) seed = frame.seed >>> 0;
     if (frame && frame.gen != null) gen = frame.gen | 0;
     for (let p = 0; p < palms.length; p++) palms[p].cd = Math.max(0, palms[p].cd - 1);
-    for (let s = 0; s < 4; s++) applySeat(s, seats ? seats[s] : null, (autoMask >> s) & 1);
+    for (let s = 0; s < 4; s++) applySeat(s, seats ? seats[s] : null);
+    applyTableAuto();
     for (let p = 0; p < palms.length; p++) applyPalm(palms[p]);
     maybeFlipUp();
     integrate();
@@ -1742,23 +1747,26 @@ function makeStirSim() {
     }
     return P;
   }
-  function applySeat(seat, inp, autoOn) {
+  function applySeat(seat, inp) {
     const base = seat * 2;
     const h0 = palms[base], h1 = palms[base + 1];
     if (inp && inp.active) { h0.on = 1; h0.x = inp.x; h0.z = inp.z; h0.vx = inp.vx; h0.vz = inp.vz; }
     else h0.on = 0;
     if (inp && inp.active2) { h1.on = 1; h1.x = inp.x2; h1.z = inp.z2; h1.vx = inp.vx2; h1.vz = inp.vz2; }
     else h1.on = 0;
-    const a0 = palms[8 + base];
-    if (autoOn) {
-      const hs = stirAutoHandTick(seat, washSeed(seed0, seat, 1), tick);
+  }
+  function applyTableAuto() {
+    const a0 = palms[8];
+    for (let p = 9; p < 16; p++) palms[p].on = 0;
+    if (autoMask) {
+      const hs = stirAutoHandTick(0, washSeed(seed0, 0, 1), tick);
       const p0 = quantizeHand(hs[0], hs[1], 0, 0);
       if (a0.on) { a0.vx = Math.trunc((p0.x - a0.x) * 60); a0.vz = Math.trunc((p0.z - a0.z) * 60); }
       else { a0.vx = 0; a0.vz = 0; }
       a0.on = 1; a0.x = p0.x; a0.z = p0.z;
     } else a0.on = 0;
   }
-  let seed0 = 1;
+  let seed0 = 1, autoMask = 0;
   function applyPalm(p) {
     if (!p.on) return;
     const sp = hypotQSafe(p.vx, p.vz);
@@ -1825,9 +1833,10 @@ function makeStirSim() {
   }
   function step(frame) {
     const seats = frame && frame.seats ? frame.seats : frame;
-    const autoMask = frame && frame.autoMask != null ? frame.autoMask | 0 : 0;
+    autoMask = frame && frame.autoMask != null ? frame.autoMask | 0 : 0;
     if (frame && frame.seed != null) seed0 = frame.seed >>> 0;
-    for (let s = 0; s < 4; s++) applySeat(s, seats ? seats[s] : null, (autoMask >> s) & 1);
+    for (let s = 0; s < 4; s++) applySeat(s, seats ? seats[s] : null);
+    applyTableAuto();
     for (let p = 0; p < palms.length; p++) applyPalm(palms[p]);
     integrate();
     collideWinds();
@@ -2511,7 +2520,7 @@ function applyState(st) {
   t.E = inflateView(st.view, t.G.rule);
   if (st.wash) applyWashNet({ t: 'st', wash: st.wash });
   if (was !== t.G.ph) phase(was);
-  if (autoActive()) { if (!t.autoT0) t.autoT0 = performance.now(); }
+  if (autoActive()) { if (!t.autoT0) t.autoT0 = t.G.autoT0 || performance.now(); }
   else t.autoT0 = 0;
   if (st.tiles) applyTiles(st.tiles, st.g?.ph);
   if (st.dice) t.G.dc = st.dice;
@@ -2725,12 +2734,11 @@ function localPalmHands() {
 }
 function localAutoHands(now) {
   if (!autoActive() || !table) return [];
-  if (!table.autoT0) table.autoT0 = now;
-  const seat = mySeat();
-  if (table.G.ph === PH.wash) return washAutoHands(seat, washMeta.seed, (washSim?.tick || 0) / 60);
-  const seed = washSeed(table.autoT0, table.G.k, seat);
+  if (!table.autoT0) table.autoT0 = table.G.autoT0 || now;
+  if (table.G.ph === PH.wash) return washAutoHands(0, washMeta.seed, (washSim?.tick || 0) / 60);
+  const seed = washSeed(table.G.autoT0 || table.autoT0, table.G.k, 0);
   const el = Math.max(0, (now - table.autoT0) / 1000);
-  return autoHandsFor(false, seat, seed, el);
+  return autoHandsFor(false, 0, seed, el);
 }
 function startWashLock() {
   washSim = makeWashSim();
@@ -2784,7 +2792,7 @@ function tickWash(now, dt) {
     return false;
   }
   if (!washOn || !washSim) startWashLock();
-  washSim.setMeta(washMeta.seed, washMeta.gen, washMeta.auto | (autoActive() ? (1 << mySeat()) : 0));
+  washSim.setMeta(washMeta.seed, washMeta.gen, (washMeta.auto || autoActive()) ? 1 : 0);
   let acc = tickWash.acc = Math.min((tickWash.acc || 0) + dt, 0.05);
   let n = 0;
   while (acc >= 1 / 60 && n < 3) {
@@ -2847,7 +2855,7 @@ function tickStir(now, dt) {
   stirAcc = Math.min(stirAcc + dt, 0.05);
   let n = 0;
   while (stirAcc >= 1 / 60 && n < 3) {
-    const frame = emptyFrame(autoActive() ? (1 << mySeat()) : 0, table.G.k || 1, 1);
+    const frame = emptyFrame(autoActive() ? 1 : 0, table.G.k || 1, 1);
     const me = mySeat();
     if (me >= 0) frame.seats[me] = localWashInput();
     stirSim.step(frame);
@@ -2883,7 +2891,7 @@ function tickPredict(now, dt) {
   }
   let remote = 4;
   for (let s = 0; s < 4; s++) {
-    if (s === mySeat()) continue;
+    if (s === mySeat() || autoActive()) continue;
     const hs = bhHands(table.bh?.[s]);
     for (let i = 0; i < 2; i++, remote++) {
       if (hs[i]) pred.setPalm(remote, hs[i][0], hs[i][1], 1);
@@ -2994,7 +3002,7 @@ function startSim() { // 從目前牌位接手
   if (G.ph === PH.turn) sim.turnOver(); if (G.ph === PH.build) sim.buildWalls();
   if (G.ph === PH.wash) { nb ||= neighbours(target); sim.resume(G.st); }
 }
-function phase(was) { const p = table.G.ph; if (hot(p) && was !== p) { table.washT = performance.now(); table.autoT = 0; table.idle = {}; if (table.host) table.G.ar = []; if (p === PH.wash) startWashLock(); else startPredict(); } else if (!hot(p) && table.host) table.G.ar = []; if (p === PH.wash && was !== p) { table.G.as ||= [0, 0, 0, 0]; table.G.as[mySeat()] = 1; table.autoT0 = performance.now(); startWashLock(); } if (p === PH.stir && was !== p) startStirLock(); if (!hot(p)) table.autoT0 = 0; if (!hot(p) && hot(was)) { stopPredict(true); stopWashLock(); stopStirLock(); } if (p !== PH.wash && washOn) stopWashLock(); if (p !== PH.stir && stirOn) stopStirLock(); if (p === PH.end && was !== p) { table.endT = performance.now(); resHide = false; } if (p !== PH.play) { sel = -1; if (!drag?.peek) drag = null; } if (p === PH.deal && was !== PH.deal) { handOrder = []; handManual = false; handRound = ''; } if (p !== PH.play && p !== PH.deal && p !== PH.end) { handOrder = []; handManual = false; } if (was === PH.build && p !== PH.build && gatherAnim) { if (gatherAnim.plan) snapGatherPose(gatherAnim.plan); gatherAnim = null; diceHold = 1; shown.set(target); } if (p === PH.wash && was !== PH.wash) { nb = was === PH.look ? null : neighbours(target); mix = 0; } if (!hot(p)) mine.hands = [0, 0]; }
+function phase(was) { const p = table.G.ph; if (hot(p) && was !== p) { table.washT = performance.now(); table.autoT = 0; table.idle = {}; if (table.host) table.G.ar = []; if (p === PH.wash) startWashLock(); else startPredict(); } else if (!hot(p) && table.host) table.G.ar = []; if (p === PH.wash && was !== p) { table.G.as = [1, 1, 1, 1]; table.autoT0 = table.G.autoT0 || performance.now(); startWashLock(); } if (p === PH.stir && was !== p) startStirLock(); if (!hot(p)) table.autoT0 = 0; if (!hot(p) && hot(was)) { stopPredict(true); stopWashLock(); stopStirLock(); } if (p !== PH.wash && washOn) stopWashLock(); if (p !== PH.stir && stirOn) stopStirLock(); if (p === PH.end && was !== p) { table.endT = performance.now(); resHide = false; } if (p !== PH.play) { sel = -1; if (!drag?.peek) drag = null; } if (p === PH.deal && was !== PH.deal) { handOrder = []; handManual = false; handRound = ''; } if (p !== PH.play && p !== PH.deal && p !== PH.end) { handOrder = []; handManual = false; } if (was === PH.build && p !== PH.build && gatherAnim) { if (gatherAnim.plan) snapGatherPose(gatherAnim.plan); gatherAnim = null; diceHold = 1; shown.set(target); } if (p === PH.wash && was !== PH.wash) { nb = was === PH.look ? null : neighbours(target); mix = 0; } if (!hot(p)) mine.hands = [0, 0]; }
 function stats() { if (P5(table.G.ph)) { table.G.st = [0, sim.S.hits, 0]; table.G.h = sim.S.loud; return; } table.G.st = [Math.round(sim.S.secs*10)/10, sim.S.hits, sim.S.flips]; }
 
 const seenActs = {};
@@ -3044,7 +3052,7 @@ function hostAuto(now, alive) { // 電腦不再自動搓牌；代搓只在玩家
   void now; void alive;
 }
 const canAuto = () => table && hot(table.G.ph) && table.G.seats[mySeat()] === table.me;
-const autoActive = () => !!(table?.G?.as && table.G.as[mySeat()]);
+const autoActive = () => { const as = table?.G?.as; return Array.isArray(as) ? as.some(Boolean) : !!as; };
 $('autob').onclick = () => { audio(); if (!canAuto()) return; say({ au: autoActive() ? 0 : 1 }); };
 function hudWash() {
   const on = canAuto(), n = recs().length, active = autoActive();

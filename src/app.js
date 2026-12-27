@@ -113,7 +113,7 @@ function applyState(st) {
   t.E = inflateView(st.view, t.G.rule);
   if (st.wash) applyWashNet({ t: 'st', wash: st.wash });
   if (was !== t.G.ph) phase(was);
-  if (autoActive()) { if (!t.autoT0) t.autoT0 = performance.now(); }
+  if (autoActive()) { if (!t.autoT0) t.autoT0 = t.G.autoT0 || performance.now(); }
   else t.autoT0 = 0;
   if (st.tiles) applyTiles(st.tiles, st.g?.ph);
   if (st.dice) t.G.dc = st.dice;
@@ -327,12 +327,11 @@ function localPalmHands() {
 }
 function localAutoHands(now) {
   if (!autoActive() || !table) return [];
-  if (!table.autoT0) table.autoT0 = now;
-  const seat = mySeat();
-  if (table.G.ph === PH.wash) return washAutoHands(seat, washMeta.seed, (washSim?.tick || 0) / 60);
-  const seed = washSeed(table.autoT0, table.G.k, seat);
+  if (!table.autoT0) table.autoT0 = table.G.autoT0 || now;
+  if (table.G.ph === PH.wash) return washAutoHands(0, washMeta.seed, (washSim?.tick || 0) / 60);
+  const seed = washSeed(table.G.autoT0 || table.autoT0, table.G.k, 0);
   const el = Math.max(0, (now - table.autoT0) / 1000);
-  return autoHandsFor(false, seat, seed, el);
+  return autoHandsFor(false, 0, seed, el);
 }
 function startWashLock() {
   washSim = makeWashSim();
@@ -386,7 +385,7 @@ function tickWash(now, dt) {
     return false;
   }
   if (!washOn || !washSim) startWashLock();
-  washSim.setMeta(washMeta.seed, washMeta.gen, washMeta.auto | (autoActive() ? (1 << mySeat()) : 0));
+  washSim.setMeta(washMeta.seed, washMeta.gen, (washMeta.auto || autoActive()) ? 1 : 0);
   let acc = tickWash.acc = Math.min((tickWash.acc || 0) + dt, 0.05);
   let n = 0;
   while (acc >= 1 / 60 && n < 3) {
@@ -449,7 +448,7 @@ function tickStir(now, dt) {
   stirAcc = Math.min(stirAcc + dt, 0.05);
   let n = 0;
   while (stirAcc >= 1 / 60 && n < 3) {
-    const frame = emptyFrame(autoActive() ? (1 << mySeat()) : 0, table.G.k || 1, 1);
+    const frame = emptyFrame(autoActive() ? 1 : 0, table.G.k || 1, 1);
     const me = mySeat();
     if (me >= 0) frame.seats[me] = localWashInput();
     stirSim.step(frame);
@@ -485,7 +484,7 @@ function tickPredict(now, dt) {
   }
   let remote = 4;
   for (let s = 0; s < 4; s++) {
-    if (s === mySeat()) continue;
+    if (s === mySeat() || autoActive()) continue;
     const hs = bhHands(table.bh?.[s]);
     for (let i = 0; i < 2; i++, remote++) {
       if (hs[i]) pred.setPalm(remote, hs[i][0], hs[i][1], 1);
@@ -596,7 +595,7 @@ function startSim() { // 從目前牌位接手
   if (G.ph === PH.turn) sim.turnOver(); if (G.ph === PH.build) sim.buildWalls();
   if (G.ph === PH.wash) { nb ||= neighbours(target); sim.resume(G.st); }
 }
-function phase(was) { const p = table.G.ph; if (hot(p) && was !== p) { table.washT = performance.now(); table.autoT = 0; table.idle = {}; if (table.host) table.G.ar = []; if (p === PH.wash) startWashLock(); else startPredict(); } else if (!hot(p) && table.host) table.G.ar = []; if (p === PH.wash && was !== p) { table.G.as ||= [0, 0, 0, 0]; table.G.as[mySeat()] = 1; table.autoT0 = performance.now(); startWashLock(); } if (p === PH.stir && was !== p) startStirLock(); if (!hot(p)) table.autoT0 = 0; if (!hot(p) && hot(was)) { stopPredict(true); stopWashLock(); stopStirLock(); } if (p !== PH.wash && washOn) stopWashLock(); if (p !== PH.stir && stirOn) stopStirLock(); if (p === PH.end && was !== p) { table.endT = performance.now(); resHide = false; } if (p !== PH.play) { sel = -1; if (!drag?.peek) drag = null; } if (p === PH.deal && was !== PH.deal) { handOrder = []; handManual = false; handRound = ''; } if (p !== PH.play && p !== PH.deal && p !== PH.end) { handOrder = []; handManual = false; } if (was === PH.build && p !== PH.build && gatherAnim) { if (gatherAnim.plan) snapGatherPose(gatherAnim.plan); gatherAnim = null; diceHold = 1; shown.set(target); } if (p === PH.wash && was !== PH.wash) { nb = was === PH.look ? null : neighbours(target); mix = 0; } if (!hot(p)) mine.hands = [0, 0]; }
+function phase(was) { const p = table.G.ph; if (hot(p) && was !== p) { table.washT = performance.now(); table.autoT = 0; table.idle = {}; if (table.host) table.G.ar = []; if (p === PH.wash) startWashLock(); else startPredict(); } else if (!hot(p) && table.host) table.G.ar = []; if (p === PH.wash && was !== p) { table.G.as = [1, 1, 1, 1]; table.autoT0 = table.G.autoT0 || performance.now(); startWashLock(); } if (p === PH.stir && was !== p) startStirLock(); if (!hot(p)) table.autoT0 = 0; if (!hot(p) && hot(was)) { stopPredict(true); stopWashLock(); stopStirLock(); } if (p !== PH.wash && washOn) stopWashLock(); if (p !== PH.stir && stirOn) stopStirLock(); if (p === PH.end && was !== p) { table.endT = performance.now(); resHide = false; } if (p !== PH.play) { sel = -1; if (!drag?.peek) drag = null; } if (p === PH.deal && was !== PH.deal) { handOrder = []; handManual = false; handRound = ''; } if (p !== PH.play && p !== PH.deal && p !== PH.end) { handOrder = []; handManual = false; } if (was === PH.build && p !== PH.build && gatherAnim) { if (gatherAnim.plan) snapGatherPose(gatherAnim.plan); gatherAnim = null; diceHold = 1; shown.set(target); } if (p === PH.wash && was !== PH.wash) { nb = was === PH.look ? null : neighbours(target); mix = 0; } if (!hot(p)) mine.hands = [0, 0]; }
 function stats() { if (P5(table.G.ph)) { table.G.st = [0, sim.S.hits, 0]; table.G.h = sim.S.loud; return; } table.G.st = [Math.round(sim.S.secs*10)/10, sim.S.hits, sim.S.flips]; }
 
 const seenActs = {};
@@ -646,7 +645,7 @@ function hostAuto(now, alive) { // 電腦不再自動搓牌；代搓只在玩家
   void now; void alive;
 }
 const canAuto = () => table && hot(table.G.ph) && table.G.seats[mySeat()] === table.me;
-const autoActive = () => !!(table?.G?.as && table.G.as[mySeat()]);
+const autoActive = () => { const as = table?.G?.as; return Array.isArray(as) ? as.some(Boolean) : !!as; };
 $('autob').onclick = () => { audio(); if (!canAuto()) return; say({ au: autoActive() ? 0 : 1 }); };
 function hudWash() {
   const on = canAuto(), n = recs().length, active = autoActive();
