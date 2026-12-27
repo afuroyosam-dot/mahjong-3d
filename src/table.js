@@ -729,13 +729,23 @@ export class Table {
       this.P.set([x, y, z, w.q[0], w.q[1], w.q[2], w.q[3]], i * 7);
     }
   }
+  pinStirWindsDown() {
+    for (const i of this.X.WINDS) {
+      const o = i * 7, yaw = Math.atan2(2 * (this.P[o + 6] * this.P[o + 4] + this.P[o + 3] * this.P[o + 5]), 1 - 2 * (this.P[o + 3] ** 2 + this.P[o + 4] ** 2));
+      const q = this.X.qmul(this.X.qy(yaw), this.X.DOWN);
+      this.P[o + 1] = this.X.TH / 2;
+      this.P[o + 3] = q[0]; this.P[o + 4] = q[1]; this.P[o + 5] = q[2]; this.P[o + 6] = q[3];
+    }
+  }
   beginStir() {
     this.sim.read(this.P);
-    this.stir = makeStirSim();
+    this.pinStirWindsDown();
+    this.stir = makeStirSim(this.X.WINDS);
     this.stir.loadPose(this.P);
     this.stirAcc = 0;
     this.stirPrevH = [null, null, null, null];
     this.stir.writePose(this.P);
+    this.pinStirWindsDown();
     this.dirty = true;
   }
   endStir() {
@@ -773,6 +783,7 @@ export class Table {
       n++;
     }
     this.stir.writePose(this.P);
+    this.pinStirWindsDown();
     if (n) this.dirty = true;
   }
   tick(dt = 1 / 60) {
@@ -844,7 +855,7 @@ export class Table {
           this.dirty = true;
         }
         if (G.ph === PH.wash && this.wash) { this.wash.writePose(this.P); this.syncWashFace(); }
-        else if (G.ph === PH.stir && this.stir) this.stir.writePose(this.P);
+        else if (G.ph === PH.stir && this.stir) { this.stir.writePose(this.P); this.pinStirWindsDown(); }
         else this.sim.read(this.P);
         if (hot(G.ph) || P5(G.ph)) { this.stats(); G.h = this.sim.S.loud; this.sim.S.loud *= .5; }
       }
@@ -967,7 +978,7 @@ export class Table {
     const g = filterGame(X, { ...G, seats: G.seats, names: this.G.seats.map(id => this.seatName(id)), ready: this.G.seats.map(id => this.rdOf(id) === G.k), owner: this.host, host: this.host, hostSeat, ap: this.G.seats.map((_, s) => this.mindlessSeat(s) ? 1 : 0), au: this.G.seats.map((_, s) => this.autoPlaySeat(s) ? 1 : 0), voices: this.voices(), as: this.autoFlags(), autoT0: this.autoStir ? this.autoT0 : 0 }, this.E, seat, this.fog);
     const viewE = g.view;
     delete g.view;
-    const view = G.ph === PH.pick ? { windIds: X.WINDS.map(i => this.fog.eph[i]) } : viewE;
+    const view = (G.ph === PH.stir || G.ph === PH.line || G.ph === PH.pick) ? { windIds: X.WINDS.map(i => this.fog.eph[i]) } : viewE;
     return {
       t: 'st', code: this.code, me: playerId, seat, g, view, tiles,
       host: this.host, hostId: this.host, hostSeat, isHost: playerId === this.host,

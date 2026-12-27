@@ -74,6 +74,7 @@ export function visibleKinds(X, G, E, P, seat) {
   if (ph >= 1 && ph <= 11 && !E && P) {
     const faces = ph === 2 ? X.washFace : null;
     for (let i = 0; i < 144; i++) {
+      if ((ph === 6 || ph === 7 || ph === 8) && X.WINDS.includes(i)) continue; // 抽位前不露東南西北
       if (faces && faces.length === 144) { if (faces[i] > 0) show(i); }
       else if (X.upY(P, i) > -0.25) show(i); // 側立或翻開的牌看得到牌面，平放蓋住的仍藏著
     }

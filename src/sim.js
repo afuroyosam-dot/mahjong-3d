@@ -115,7 +115,7 @@ function makeSim(R) {
       for (let s = 0; s < 4; s++) { const c = Math.cos(s*Math.PI/2), n = Math.sin(s*Math.PI/2);
         a.slice(s*35, s*35+35).sort((p, q) => (p.x*c - p.z*n) - (q.x*c - q.z*n) || p.i - q.i).forEach((o, k) => { const j = k >> 1;
           st[o.i].push({ t: j*.02, d: .8, p: spot(s, (j-8.5)*2.72, k & 1 ? 30.1 : 26.4), q: qy(s*Math.PI/2), h: 4 }); }); }
-      WINDS.forEach((i, k) => { st[i].push({ t: .5, d: .6, p: [(k-1.5)*5, TH/2, 0], q: qy(0), h: 6 }); st[i].push({ t: 1.9, d: .45, p: [(k-1.5)*5, TH/2, 0], q: DOWN, h: 3.6 }); });
+      WINDS.forEach((i, k) => { st[i].push({ t: .5, d: .6, p: [(k-1.5)*5, TH/2, 0], q: DOWN, h: 6 }); st[i].push({ t: 1.9, d: .45, p: [(k-1.5)*5, TH/2, 0], q: DOWN, h: 3.6 }); });
       return st;
     }),
     // 二、搓亂後照當下的左右位置排成一列
@@ -208,7 +208,15 @@ function makeSim(R) {
     for (let i = 0; i < N; i++) { const t = B[i].translation(); T[i].x = t.x; T[i].y = t.y; T[i].z = t.z; }
     const RP = bowl ? 13.2 : 7.2; let stir = 0; for (const o of hands.values()) stir = Math.max(stir, o.sp || 0);
     if (bowl) freezeIdle(WINDS); // 搓風時其餘 140 張每幀重新鎖死
-    if (bowl) for (const i of WINDS) { const r = Math.hypot(T[i].x, T[i].z); if (r > 12.2) { const v = B[i].linvel(); B[i].setTranslation({ x: T[i].x * 12.2 / r, y: T[i].y, z: T[i].z * 12.2 / r }, true); B[i].setLinvel({ x: v.x * .35, y: 0, z: v.z * .35 }, true); } }
+    if (bowl) for (const i of WINDS) {
+      const r = Math.hypot(T[i].x, T[i].z); if (r > 12.2) { const v = B[i].linvel(); B[i].setTranslation({ x: T[i].x * 12.2 / r, y: T[i].y, z: T[i].z * 12.2 / r }, true); B[i].setLinvel({ x: v.x * .35, y: 0, z: v.z * .35 }, true); }
+      const rot = B[i].rotation(), up = 1 - 2 * (rot.x * rot.x + rot.z * rot.z);
+      if (up > -0.85) {
+        const yaw = Math.atan2(2 * (rot.w * rot.y + rot.x * rot.z), 1 - 2 * (rot.x * rot.x + rot.y * rot.y));
+        const q = qmul(qy(yaw), DOWN); B[i].setRotation({ x: q[0], y: q[1], z: q[2], w: q[3] }, true);
+        B[i].setAngvel({ x: 0, y: B[i].angvel().y, z: 0 }, true);
+      }
+    }
     if (bowl && stir > 4) for (const i of WINDS) { const r = Math.hypot(T[i].x, T[i].z), k = Math.max(0, r - 5); if (k && r) { const v = B[i].linvel(), f = Math.min(420, k*55)*h; B[i].applyImpulse({ x: -T[i].x/r*f - v.x*1.2*h, y: 0, z: -T[i].z/r*f - v.z*1.2*h }, true); } }
     for (const o of hands.values()) {
       if (o.x === undefined) { o.x = o.tx; o.z = o.tz; }

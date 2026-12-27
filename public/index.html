@@ -400,7 +400,7 @@ function makeSim(R) {
       for (let s = 0; s < 4; s++) { const c = Math.cos(s*Math.PI/2), n = Math.sin(s*Math.PI/2);
         a.slice(s*35, s*35+35).sort((p, q) => (p.x*c - p.z*n) - (q.x*c - q.z*n) || p.i - q.i).forEach((o, k) => { const j = k >> 1;
           st[o.i].push({ t: j*.02, d: .8, p: spot(s, (j-8.5)*2.72, k & 1 ? 30.1 : 26.4), q: qy(s*Math.PI/2), h: 4 }); }); }
-      WINDS.forEach((i, k) => { st[i].push({ t: .5, d: .6, p: [(k-1.5)*5, TH/2, 0], q: qy(0), h: 6 }); st[i].push({ t: 1.9, d: .45, p: [(k-1.5)*5, TH/2, 0], q: DOWN, h: 3.6 }); });
+      WINDS.forEach((i, k) => { st[i].push({ t: .5, d: .6, p: [(k-1.5)*5, TH/2, 0], q: DOWN, h: 6 }); st[i].push({ t: 1.9, d: .45, p: [(k-1.5)*5, TH/2, 0], q: DOWN, h: 3.6 }); });
       return st;
     }),
     // 二、搓亂後照當下的左右位置排成一列
@@ -493,7 +493,15 @@ function makeSim(R) {
     for (let i = 0; i < N; i++) { const t = B[i].translation(); T[i].x = t.x; T[i].y = t.y; T[i].z = t.z; }
     const RP = bowl ? 13.2 : 7.2; let stir = 0; for (const o of hands.values()) stir = Math.max(stir, o.sp || 0);
     if (bowl) freezeIdle(WINDS); // 搓風時其餘 140 張每幀重新鎖死
-    if (bowl) for (const i of WINDS) { const r = Math.hypot(T[i].x, T[i].z); if (r > 12.2) { const v = B[i].linvel(); B[i].setTranslation({ x: T[i].x * 12.2 / r, y: T[i].y, z: T[i].z * 12.2 / r }, true); B[i].setLinvel({ x: v.x * .35, y: 0, z: v.z * .35 }, true); } }
+    if (bowl) for (const i of WINDS) {
+      const r = Math.hypot(T[i].x, T[i].z); if (r > 12.2) { const v = B[i].linvel(); B[i].setTranslation({ x: T[i].x * 12.2 / r, y: T[i].y, z: T[i].z * 12.2 / r }, true); B[i].setLinvel({ x: v.x * .35, y: 0, z: v.z * .35 }, true); }
+      const rot = B[i].rotation(), up = 1 - 2 * (rot.x * rot.x + rot.z * rot.z);
+      if (up > -0.85) {
+        const yaw = Math.atan2(2 * (rot.w * rot.y + rot.x * rot.z), 1 - 2 * (rot.x * rot.x + rot.y * rot.y));
+        const q = qmul(qy(yaw), DOWN); B[i].setRotation({ x: q[0], y: q[1], z: q[2], w: q[3] }, true);
+        B[i].setAngvel({ x: 0, y: B[i].angvel().y, z: 0 }, true);
+      }
+    }
     if (bowl && stir > 4) for (const i of WINDS) { const r = Math.hypot(T[i].x, T[i].z), k = Math.max(0, r - 5); if (k && r) { const v = B[i].linvel(), f = Math.min(420, k*55)*h; B[i].applyImpulse({ x: -T[i].x/r*f - v.x*1.2*h, y: 0, z: -T[i].z/r*f - v.z*1.2*h }, true); } }
     for (const o of hands.values()) {
       if (o.x === undefined) { o.x = o.tx; o.z = o.tz; }
@@ -1740,12 +1748,23 @@ function benchWash(steps = 180) {
 }
 
 const STIR_WINDS = [108, 112, 116, 120];
-const STIR_SET = new Set(STIR_WINDS);
 const STIR_RP = Math.round(13.2 * ONE);
 const STIR_RP2 = STIR_RP * STIR_RP;
 const STIR_BOUND = Math.round(12.2 * ONE);
 
-function makeStirSim() {
+function stirWindList(ids) {
+  const src = Array.isArray(ids) && ids.length === 4 ? ids : STIR_WINDS;
+  const out = [];
+  for (const raw of src) {
+    const i = raw | 0;
+    if (i >= 0 && i < N && !out.includes(i)) out.push(i);
+  }
+  return out.length === 4 ? out : STIR_WINDS.slice();
+}
+
+function makeStirSim(windIds) {
+  const WINDS = stirWindList(windIds);
+  const STIR_SET = new Set(WINDS);
   const x = new Int32Array(N), y = new Int32Array(N), z = new Int32Array(N);
   const vx = new Int32Array(N), vz = new Int32Array(N);
   const yaw = new Int32Array(N), face = new Int8Array(N);
@@ -1753,6 +1772,13 @@ function makeStirSim() {
   const palms = Array.from({ length: 16 }, () => ({ on: 0, x: 0, z: 0, vx: 0, vz: 0 }));
   let tick = 0;
 
+  function pinFrozen() {
+    for (let i = 0; i < N; i++) {
+      if (STIR_SET.has(i)) { face[i] = -1; continue; }
+      x[i] = frozenX[i]; z[i] = frozenZ[i]; y[i] = frozenY[i]; yaw[i] = frozenYaw[i];
+      vx[i] = 0; vz[i] = 0;
+    }
+  }
   function loadPose(P) {
     for (let i = 0; i < N; i++) {
       const o = i * 7;
@@ -1760,17 +1786,14 @@ function makeStirSim() {
       y[i] = frozenY[i] = REST_Y;
       z[i] = frozenZ[i] = toQ(P[o + 2]);
       yaw[i] = frozenYaw[i] = yawFloatToIdx(yawFromQuat(P[o + 3], P[o + 4], P[o + 5], P[o + 6]));
-      face[i] = upFromQuat(P[o + 3], P[o + 5]) >= 0 ? 1 : -1;
+      face[i] = STIR_SET.has(i) ? -1 : (upFromQuat(P[o + 3], P[o + 5]) >= 0 ? 1 : -1);
       vx[i] = 0; vz[i] = 0;
     }
     tick = 0;
   }
   function writePose(P) {
+    pinFrozen();
     for (let i = 0; i < N; i++) {
-      if (!STIR_SET.has(i)) {
-        x[i] = frozenX[i]; z[i] = frozenZ[i]; y[i] = frozenY[i]; yaw[i] = frozenYaw[i];
-        vx[i] = 0; vz[i] = 0;
-      }
       const o = i * 7;
       P[o] = fromQ(x[i]); P[o + 1] = WASH_TH / 2; P[o + 2] = fromQ(z[i]);
       const half = yawToIdx(Math.trunc(yaw[i] / 2));
@@ -1804,7 +1827,7 @@ function makeStirSim() {
     if (!p.on) return;
     const sp = hypotQSafe(p.vx, p.vz);
     if (sp < Math.round(0.6 * ONE)) return;
-    for (const i of STIR_WINDS) {
+    for (const i of WINDS) {
       const dx = x[i] - p.x, dz = z[i] - p.z;
       const d2 = dx * dx + dz * dz;
       if (d2 > STIR_RP2) continue;
@@ -1822,7 +1845,7 @@ function makeStirSim() {
     const minD = Math.round(3.15 * ONE);
     for (let a = 0; a < 4; a++) {
       for (let b = a + 1; b < 4; b++) {
-        const i = STIR_WINDS[a], j = STIR_WINDS[b];
+        const i = WINDS[a], j = WINDS[b];
         let dx = x[j] - x[i], dz = z[j] - z[i];
         let d = hypotQSafe(dx, dz);
         if (d >= minD) continue;
@@ -1874,12 +1897,13 @@ function makeStirSim() {
     integrate();
     collideWinds();
     collideWinds();
-    for (let i = 0; i < N; i++) if (!STIR_SET.has(i)) { x[i] = frozenX[i]; z[i] = frozenZ[i]; vx[i] = 0; vz[i] = 0; }
+    pinFrozen();
     tick++;
     return tick;
   }
   return {
     x, z, vx, vz, face,
+    winds: WINDS,
     get tick() { return tick; },
     loadPose, writePose, step,
     pos(i) { return [fromQ(x[i]), fromQ(y[i]), fromQ(z[i])]; },
@@ -2104,6 +2128,7 @@ function makePredict() {
   const head = new Int16Array(GW * GH), next = new Int16Array(N);
   const palms = Array.from({ length: 18 }, () => ({ on: 0, x: 0, z: 0, tx: 0, tz: 0, sp: 0, placed: 0 }));
   let acc = 0, finger = 0, stir = 0, converge = 0, seeded = 0, nowMs = 0, hits = 0;
+  let stirKeep = WINDS_PRED.slice();
 
   const cellOf = (px, pz) => {
     const cx = clamp(((px - G0) / CELL) | 0, 0, GW - 1);
@@ -2282,7 +2307,7 @@ function makePredict() {
 
   function markFrozen() {
     if (!stir) { frozen.fill(0); return; }
-    for (let i = 0; i < N; i++) frozen[i] = WINDS_PRED.includes(i) ? 0 : 1;
+    for (let i = 0; i < N; i++) frozen[i] = stirKeep.includes(i) ? 0 : 1;
   }
 
   function tick(h) {
@@ -2316,6 +2341,7 @@ function makePredict() {
     clearPalms() { for (let p = 0; p < palms.length; p++) { palms[p].on = 0; palms[p].placed = 0; palms[p].sp = 0; } },
     setFinger(on) { finger = on ? 1 : 0; },
     setStir(on) { stir = on ? 1 : 0; },
+    setStirWinds(ids) { stirKeep = Array.isArray(ids) && ids.length ? ids.slice() : WINDS_PRED.slice(); },
     setConverge(on) { converge = on ? 1 : 0; },
     setNow(ms) { nowMs = ms; },
     setHidden(i, on) { hidden[i] = on ? 1 : 0; if (on) hasAuth[i] = 0; },
@@ -2874,6 +2900,7 @@ function startPredict() {
   pred.load(shown);
   predSeeded = true; predOn = true;
   pred.setStir(table?.G.ph === PH.stir);
+  pred.setStirWinds(stirWindInsts());
   pred.setConverge(false);
   syncPredAuth();
 }
@@ -2886,19 +2913,37 @@ function stopPredict(snap) {
   }
   predOn = false; predSeeded = false;
 }
-let stirSim = null, stirOn = false, stirAcc = 0;
+let stirSim = null, stirOn = false, stirAcc = 0, stirWindKey = '';
+function stirWindInsts() {
+  const ids = table?.view?.windIds, out = [];
+  if (Array.isArray(ids)) for (const id of ids) { const inst = instOf.get(id); if (inst !== undefined) out.push(inst); }
+  if (out.length === 4) return out;
+  const ranked = [];
+  for (let i = 0; i < N; i++) ranked.push([Math.hypot(target[i * 7], target[i * 7 + 2]), i]);
+  ranked.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  return ranked.slice(0, 4).map(x => x[1]);
+}
+function forceTileDown(P, i) {
+  const o = i * 7, yaw = Math.atan2(2 * (P[o + 6] * P[o + 4] + P[o + 3] * P[o + 5]), 1 - 2 * (P[o + 3] ** 2 + P[o + 4] ** 2));
+  const q = qmul(qy(yaw), DOWN);
+  P[o + 1] = TH / 2; P[o + 3] = q[0]; P[o + 4] = q[1]; P[o + 5] = q[2]; P[o + 6] = q[3];
+}
 function startStirLock() {
-  stirSim = makeStirSim();
-  stirSim.loadPose(shown);
+  const winds = stirWindInsts();
+  stirWindKey = winds.slice().sort((a, b) => a - b).join(',');
+  stirSim = makeStirSim(winds);
+  stirSim.loadPose(tilesReady ? target : shown);
   stirOn = true; stirAcc = 0;
 }
-function stopStirLock() { stirOn = false; stirSim = null; }
+function stopStirLock() { stirOn = false; stirSim = null; stirWindKey = ''; }
 function tickStir(now, dt) {
   if (!table || table.G.ph !== PH.stir || prac || gatherAnim || !tilesReady) {
     if (stirOn) stopStirLock();
     return false;
   }
-  if (!stirOn || !stirSim) startStirLock();
+  const winds = stirWindInsts();
+  const key = winds.slice().sort((a, b) => a - b).join(',');
+  if (!stirOn || !stirSim || key !== stirWindKey) startStirLock();
   stirAcc = Math.min(stirAcc + dt, 0.05);
   let n = 0;
   while (stirAcc >= 1 / 60 && n < 3) {
@@ -2909,11 +2954,11 @@ function tickStir(now, dt) {
     stirAcc -= 1 / 60; n++;
   }
   stirSim.writePose(shown);
+  const keep = new Set(winds);
   for (let i = 0; i < N; i++) {
     shown[i * 7 + 1] = TH / 2;
-    if (![108, 112, 116, 120].includes(i)) {
-      shown[i * 7] = target[i * 7]; shown[i * 7 + 2] = target[i * 7 + 2];
-    }
+    if (!keep.has(i)) shown.set(target.subarray(i * 7, i * 7 + 7), i * 7);
+    else forceTileDown(shown, i);
   }
   return true;
 }
@@ -2926,6 +2971,7 @@ function tickPredict(now, dt) {
   if (!predOn) return false;
   pred.setNow(now);
   pred.setStir(table.G.ph === PH.stir);
+  pred.setStirWinds(stirWindInsts());
   pred.setConverge(false);
   const palms = localPalmHands();
   const finger = ptr.size > 0 || autoActive();
@@ -3081,7 +3127,7 @@ function startSim() { // 從目前牌位接手
   if (G.ph === PH.turn) sim.turnOver(); if (G.ph === PH.build) sim.buildWalls();
   if (G.ph === PH.wash) { nb ||= neighbours(target); sim.resume(G.st); }
 }
-function phase(was) { const p = table.G.ph; if (hot(p) && was !== p) { table.washT = performance.now(); table.autoT = 0; table.idle = {}; if (table.host) table.G.ar = []; if (p === PH.wash) startWashLock(); else startPredict(); } else if (!hot(p) && table.host) table.G.ar = []; if (p === PH.wash && was !== p) { table.G.as = [1, 1, 1, 1]; table.autoT0 = table.G.autoT0 || performance.now(); startWashLock(); } if (p === PH.stir && was !== p) startStirLock(); if (!hot(p)) table.autoT0 = 0; if (!hot(p) && hot(was)) { stopPredict(true); stopWashLock(); stopStirLock(); } if (p !== PH.wash && washOn) stopWashLock(); if (p !== PH.stir && stirOn) stopStirLock(); if (p === PH.end && was !== p) { table.endT = performance.now(); resHide = false; } if (p !== PH.play) { sel = -1; if (!drag?.peek) drag = null; } if (p === PH.deal && was !== PH.deal) { handOrder = []; handManual = false; handRound = ''; } if (p !== PH.play && p !== PH.deal && p !== PH.end) { handOrder = []; handManual = false; } if (was === PH.build && p !== PH.build && gatherAnim) { if (gatherAnim.plan) snapGatherPose(gatherAnim.plan); gatherAnim = null; diceHold = 1; shown.set(target); } if (p === PH.wash && was !== PH.wash) { nb = was === PH.look ? null : neighbours(target); mix = 0; } if (!hot(p)) mine.hands = [0, 0]; }
+function phase(was) { const p = table.G.ph; if (hot(p) && was !== p) { table.washT = performance.now(); table.autoT = 0; table.idle = {}; if (table.host) table.G.ar = []; if (p === PH.wash) startWashLock(); } else if (!hot(p) && table.host) table.G.ar = []; if (p === PH.wash && was !== p) { table.G.as = [1, 1, 1, 1]; table.autoT0 = table.G.autoT0 || performance.now(); startWashLock(); } if (p === PH.stir && was !== p) startStirLock(); if (!hot(p)) table.autoT0 = 0; if (!hot(p) && hot(was)) { stopPredict(true); stopWashLock(); stopStirLock(); } if (p !== PH.wash && washOn) stopWashLock(); if (p !== PH.stir && stirOn) stopStirLock(); if (p === PH.end && was !== p) { table.endT = performance.now(); resHide = false; } if (p !== PH.play) { sel = -1; if (!drag?.peek) drag = null; } if (p === PH.deal && was !== PH.deal) { handOrder = []; handManual = false; handRound = ''; } if (p !== PH.play && p !== PH.deal && p !== PH.end) { handOrder = []; handManual = false; } if (was === PH.build && p !== PH.build && gatherAnim) { if (gatherAnim.plan) snapGatherPose(gatherAnim.plan); gatherAnim = null; diceHold = 1; shown.set(target); } if (p === PH.wash && was !== PH.wash) { nb = was === PH.look ? null : neighbours(target); mix = 0; } if (!hot(p)) mine.hands = [0, 0]; }
 function stats() { if (P5(table.G.ph)) { table.G.st = [0, sim.S.hits, 0]; table.G.h = sim.S.loud; return; } table.G.st = [Math.round(sim.S.secs*10)/10, sim.S.hits, sim.S.flips]; }
 
 const seenActs = {};

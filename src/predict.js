@@ -48,6 +48,7 @@ export function makePredict() {
   const head = new Int16Array(GW * GH), next = new Int16Array(N);
   const palms = Array.from({ length: 18 }, () => ({ on: 0, x: 0, z: 0, tx: 0, tz: 0, sp: 0, placed: 0 }));
   let acc = 0, finger = 0, stir = 0, converge = 0, seeded = 0, nowMs = 0, hits = 0;
+  let stirKeep = WINDS_PRED.slice();
 
   const cellOf = (px, pz) => {
     const cx = clamp(((px - G0) / CELL) | 0, 0, GW - 1);
@@ -226,7 +227,7 @@ export function makePredict() {
 
   function markFrozen() {
     if (!stir) { frozen.fill(0); return; }
-    for (let i = 0; i < N; i++) frozen[i] = WINDS_PRED.includes(i) ? 0 : 1;
+    for (let i = 0; i < N; i++) frozen[i] = stirKeep.includes(i) ? 0 : 1;
   }
 
   function tick(h) {
@@ -260,6 +261,7 @@ export function makePredict() {
     clearPalms() { for (let p = 0; p < palms.length; p++) { palms[p].on = 0; palms[p].placed = 0; palms[p].sp = 0; } },
     setFinger(on) { finger = on ? 1 : 0; },
     setStir(on) { stir = on ? 1 : 0; },
+    setStirWinds(ids) { stirKeep = Array.isArray(ids) && ids.length ? ids.slice() : WINDS_PRED.slice(); },
     setConverge(on) { converge = on ? 1 : 0; },
     setNow(ms) { nowMs = ms; },
     setHidden(i, on) { hidden[i] = on ? 1 : 0; if (on) hasAuth[i] = 0; },

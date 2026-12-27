@@ -67,6 +67,10 @@ function layout() {
     stir.step({ autoMask: 1, seed: 3, seats });
     stir.writePose(P);
     for (let i = 0; i < 144; i++) assert.equal(P[i * 7 + 1], REST, '搓風時牌應貼桌');
+    for (const i of [108, 112, 116, 120]) {
+      const up = 1 - 2 * (P[i * 7 + 3] ** 2 + P[i * 7 + 5] ** 2);
+      assert.ok(up <= -0.25, '搓風時風牌應保持蓋牌');
+    }
   }
 }
 

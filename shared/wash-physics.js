@@ -701,12 +701,23 @@ export function benchWash(steps = 180) {
 }
 
 export const STIR_WINDS = [108, 112, 116, 120];
-const STIR_SET = new Set(STIR_WINDS);
 const STIR_RP = Math.round(13.2 * ONE);
 const STIR_RP2 = STIR_RP * STIR_RP;
 const STIR_BOUND = Math.round(12.2 * ONE);
 
-export function makeStirSim() {
+function stirWindList(ids) {
+  const src = Array.isArray(ids) && ids.length === 4 ? ids : STIR_WINDS;
+  const out = [];
+  for (const raw of src) {
+    const i = raw | 0;
+    if (i >= 0 && i < N && !out.includes(i)) out.push(i);
+  }
+  return out.length === 4 ? out : STIR_WINDS.slice();
+}
+
+export function makeStirSim(windIds) {
+  const WINDS = stirWindList(windIds);
+  const STIR_SET = new Set(WINDS);
   const x = new Int32Array(N), y = new Int32Array(N), z = new Int32Array(N);
   const vx = new Int32Array(N), vz = new Int32Array(N);
   const yaw = new Int32Array(N), face = new Int8Array(N);
@@ -714,6 +725,13 @@ export function makeStirSim() {
   const palms = Array.from({ length: 16 }, () => ({ on: 0, x: 0, z: 0, vx: 0, vz: 0 }));
   let tick = 0;
 
+  function pinFrozen() {
+    for (let i = 0; i < N; i++) {
+      if (STIR_SET.has(i)) { face[i] = -1; continue; }
+      x[i] = frozenX[i]; z[i] = frozenZ[i]; y[i] = frozenY[i]; yaw[i] = frozenYaw[i];
+      vx[i] = 0; vz[i] = 0;
+    }
+  }
   function loadPose(P) {
     for (let i = 0; i < N; i++) {
       const o = i * 7;
@@ -721,17 +739,14 @@ export function makeStirSim() {
       y[i] = frozenY[i] = REST_Y;
       z[i] = frozenZ[i] = toQ(P[o + 2]);
       yaw[i] = frozenYaw[i] = yawFloatToIdx(yawFromQuat(P[o + 3], P[o + 4], P[o + 5], P[o + 6]));
-      face[i] = upFromQuat(P[o + 3], P[o + 5]) >= 0 ? 1 : -1;
+      face[i] = STIR_SET.has(i) ? -1 : (upFromQuat(P[o + 3], P[o + 5]) >= 0 ? 1 : -1);
       vx[i] = 0; vz[i] = 0;
     }
     tick = 0;
   }
   function writePose(P) {
+    pinFrozen();
     for (let i = 0; i < N; i++) {
-      if (!STIR_SET.has(i)) {
-        x[i] = frozenX[i]; z[i] = frozenZ[i]; y[i] = frozenY[i]; yaw[i] = frozenYaw[i];
-        vx[i] = 0; vz[i] = 0;
-      }
       const o = i * 7;
       P[o] = fromQ(x[i]); P[o + 1] = WASH_TH / 2; P[o + 2] = fromQ(z[i]);
       const half = yawToIdx(Math.trunc(yaw[i] / 2));
@@ -765,7 +780,7 @@ export function makeStirSim() {
     if (!p.on) return;
     const sp = hypotQSafe(p.vx, p.vz);
     if (sp < Math.round(0.6 * ONE)) return;
-    for (const i of STIR_WINDS) {
+    for (const i of WINDS) {
       const dx = x[i] - p.x, dz = z[i] - p.z;
       const d2 = dx * dx + dz * dz;
       if (d2 > STIR_RP2) continue;
@@ -783,7 +798,7 @@ export function makeStirSim() {
     const minD = Math.round(3.15 * ONE);
     for (let a = 0; a < 4; a++) {
       for (let b = a + 1; b < 4; b++) {
-        const i = STIR_WINDS[a], j = STIR_WINDS[b];
+        const i = WINDS[a], j = WINDS[b];
         let dx = x[j] - x[i], dz = z[j] - z[i];
         let d = hypotQSafe(dx, dz);
         if (d >= minD) continue;
@@ -835,12 +850,13 @@ export function makeStirSim() {
     integrate();
     collideWinds();
     collideWinds();
-    for (let i = 0; i < N; i++) if (!STIR_SET.has(i)) { x[i] = frozenX[i]; z[i] = frozenZ[i]; vx[i] = 0; vz[i] = 0; }
+    pinFrozen();
     tick++;
     return tick;
   }
   return {
     x, z, vx, vz, face,
+    winds: WINDS,
     get tick() { return tick; },
     loadPose, writePose, step,
     pos(i) { return [fromQ(x[i]), fromQ(y[i]), fromQ(z[i])]; },
