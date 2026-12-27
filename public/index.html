@@ -1208,7 +1208,7 @@ function after() { const E = table.E; if (E.s === 'claim' || E.s === 'rob') { co
 function settleClaim(force) { return resolve(table.E, force); }
 function finishHand() { const t = table, G = t.G; if (G.ph !== PH.play) return; G.last = { ...G.m }; const m = settle(G.m, t.E); G.m = m; G.sh = [0, 0, 0, 0]; G.ph = PH.end; G.k++; phase(PH.play); }
 
-const quick = G => Math.min(5, G.rule.s); // 摸牌、吃碰槓胡的反應時間
+const quick = G => Math.min(5, G.rule.s); // 吃碰槓胡的反應時間
 function hostPlay(now) { // 主機每一格
   const t = table, G = t.G;
   if (G.ph === PH.dice) {
@@ -1224,7 +1224,7 @@ function hostPlay(now) { // 主機每一格
   if (G.ph !== PH.play) return;
   if (E.s === 'hua' && !E.r) { if (now - t.stepT > 650) bloom(now, 700); return; }
   const age = now - t.stepT, robot = s => !G.seats[s] || isBot(G.seats[s]);
-  if (E.s === 'draw') { if (age > (robot(E.t) ? 550 : quick(G)*1000)) perform(E.t, 'draw'); }
+  if (E.s === 'draw') { if (age > 550) perform(E.t, 'draw'); }
   else if (E.s === 'act') { if (robot(E.t)) { if (age > 1000) perform(E.t, ...bot(E, E.t)); } else if (G.rule.s && age > G.rule.s*1000) perform(E.t, 'd', E.dr >= 0 ? E.dr : E.h[E.t].slice().sort(byKind).reverse().find(i => kOf(i) !== E.nd)); }
   else if (E.s === 'claim' || E.s === 'rob') { if (age < 650) return; let ch = false; for (let s = 0; s < 4; s++) if (robot(s)) { const b = bot(E, s); if (b) ch = act(E, s, ...b) || ch; }
     if (settleClaim(age > quick(G)*1000 + 600)) { if (E.r) finishHand(); changed(); } else if (ch) { wire(); pushGame(); } }
@@ -1257,9 +1257,8 @@ function grab(e) {
   const t = table, G = t.G, me = mySeat();
   if (G.ph === PH.dice && G.ds === me && !G.dv) { const [x, z] = at(e, 3); drag = { dice: 1, x, z, tr: [[x, z, e.timeStamp]] }; return true; }
   if (G.ph !== PH.play) return false; const E = t.E; if (!E) return false;
-  let pick = false; if (E.s === 'draw' && E.t === me) { const [x, z] = at(e, 2), inst = instOf.get(E.w[0]); pick = inst >= 0 && Math.hypot(shown[inst*7]-x, shown[inst*7+2]-z) < 6; }
   const [px, py] = local(e); let b = -1, bd = 1e9; for (const id of (t.view?.hid?.[me] || [])) { const i = instOf.get(id); if (i === undefined) continue; const v = new THREE.Vector3(shown[i*7], shown[i*7+1], shown[i*7+2]).project(cam), dx = (v.x+1)/2*W-px, dy = (1-v.y)/2*H-py, d = Math.abs(dx) + Math.max(0, Math.abs(dy)-26)*3; if (d < bd) { bd = d; b = id; } }
-  if (bd > 30) b = -1; if (b < 0 || !myTurn()) { drag = { peek: 1, px, py, b, pick }; return true; }
+  if (bd > 30) b = -1; if (b < 0 || !myTurn()) { drag = { peek: 1, px, py, b }; return true; }
   drag = { i: b, was: sel === b, px, py, moved: 0, tr: [] }; sel = b; return true;
 }
 function haul(e) {
@@ -1271,7 +1270,7 @@ function haul(e) {
 }
 function release(e) {
   const d = drag, was = peek; drag = null; peek = null; if (!d || e.type !== 'pointerup') return;
-  if (d.peek) { if (was) return; if (d.tap) return pickWind(d.tap); if (d.pick) send1('draw'); else sel = d.b >= 0 && sel !== d.b ? d.b : -1; return; } const a = d.tr[0], b = d.tr[d.tr.length-1], dt = a && b ? Math.max(.016, (b[2]-a[2])/1000) : 1, vx = a ? Math.round((b[0]-a[0])/dt) : 0, vz = a ? Math.round((b[1]-a[1])/dt) : 0;
+  if (d.peek) { if (was) return; if (d.tap) return pickWind(d.tap); sel = d.b >= 0 && sel !== d.b ? d.b : -1; return; } const a = d.tr[0], b = d.tr[d.tr.length-1], dt = a && b ? Math.max(.016, (b[2]-a[2])/1000) : 1, vx = a ? Math.round((b[0]-a[0])/dt) : 0, vz = a ? Math.round((b[1]-a[1])/dt) : 0;
   if (d.dice) { const s = mySeat(), still = Math.hypot(vx, vz) < 8; send1('dice', [d.x, d.z, still ? -Math.sin(s*Math.PI/2)*70 : vx, still ? -Math.cos(s*Math.PI/2)*70 : vz, Math.round(e.timeStamp)]); return; }
   if (!myTurn()) return; const s = mySeat(), out = d.moved ? d.x*Math.sin(s*Math.PI/2) + d.z*Math.cos(s*Math.PI/2) : 99, fwd = -(vx*Math.sin(s*Math.PI/2) + vz*Math.cos(s*Math.PI/2));
   const dk = kindAt[instOf.get(d.i)] ?? kOf(d.i);
@@ -1292,10 +1291,10 @@ function hudPlay(who) {
   if (G.ph === PH.dice) set($('dtip'), G.dv ? `${G.dv.join('、')}，共 ${G.dv[0]+G.dv[1]+G.dv[2]} 點` : `${DP[G.dp] || ''}\n${seated && G.ds === me ? '往桌心甩出骰子' : '等 ' + who(G.seats[G.ds]) + ' 擲骰'}`);
   let o = null; try { o = seated && G.ph === PH.play && E && !E.r ? options(E, me) : null; } catch { o = null; } const key = o ? E.q + JSON.stringify(o) : '';
   if (key !== actKey) { actKey = key; t.optT = now; const b = []; const add = (h, ...c) => b.push([h, c]);
-    if (o) { if (o.draw) add('摸牌', 'draw'); if (o.hu) add(E.s === 'act' ? '自摸' : '胡', 'hu'); if (o.kan) add('槓', 'kan'); for (const k of o.kong || []) add('槓' + ico(k), 'kong', k); if (o.pon) add('碰', 'pon'); (o.chi || []).forEach((c, i) => add('吃' + ico(c[0]) + ico(c[1]), 'chi', i)); if (E.s === 'claim' || E.s === 'rob') add('過', 'pass'); }
+    if (o) { if (o.hu) add(E.s === 'act' ? '自摸' : '胡', 'hu'); if (o.kan) add('槓', 'kan'); for (const k of o.kong || []) add('槓' + ico(k), 'kong', k); if (o.pon) add('碰', 'pon'); (o.chi || []).forEach((c, i) => add('吃' + ico(c[0]) + ico(c[1]), 'chi', i)); if (E.s === 'claim' || E.s === 'rob') add('過', 'pass'); }
     const card = document.createElement('div'); if (o && (E.s === 'claim' || E.s === 'rob')) { card.id = 'big'; card.innerHTML = ico(kOf(E.l)); const c = document.createElement('span'); c.textContent = who(G.seats[E.lf]) + (E.s === 'rob' ? ' 加槓' : ' 打出'); card.append(c); }
     $('acts').replaceChildren(...(card.id ? [card] : []), ...b.map(([h, c]) => { const x = document.createElement('button'); x.className = 'tile' + (c[0] === 'hu' ? ' big' : c[0] === 'pass' ? ' pass' : ''); x.innerHTML = h; x.onclick = () => { audio(); send1(...c); $('acts').replaceChildren(); }; return x; })); }
-  const lim = !o ? 0 : E.s === 'act' ? G.rule.s : quick(G); $('clock').hidden = !lim; if (lim) $('clock').firstChild.style.width = Math.max(0, 100 - (now-t.optT)/lim/10) + '%';
+  const lim = !o || E.s === 'draw' ? 0 : E.s === 'act' ? G.rule.s : quick(G); $('clock').hidden = !lim; if (lim) $('clock').firstChild.style.width = Math.max(0, 100 - (now-t.optT)/lim/10) + '%';
   const end = G.ph === PH.end && G.m && E?.r, film = cine(now), show = end && !film && !resHide, w0 = end && E.r.w[0], cry = $('cry');
   cry.hidden = !film || (w0 && now - t.endT < 1900); if (!cry.hidden) { const ck = w0 ? kOf(w0.id) : -1; if (cry.dataset.k !== String(ck)) { cry.dataset.k = ck; cry.firstChild.innerHTML = ck < 0 ? '' : ico(ck); } set(cry.children[1], !w0 ? '流局' : w0.f < 0 ? '自摸' : E.r.w.length > 1 ? '一炮多響' : '胡'); set(cry.lastChild, w0 ? E.r.w.map(x => who(G.seats[x.s])).join('、') : ''); }
   $('back').hidden = !(end && !film && resHide); document.body.classList.toggle('cine', !!film);

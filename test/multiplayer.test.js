@@ -84,8 +84,8 @@ try {
   assert.ok(other.deny.length, '非輪次出牌要被拒絕');
   // 輪到的人打出自己的牌
   const actor = cs.find(c => c.last.seat === turn) || cs[0];
-  if (actor.last.view.s === 'draw') { actor.send({ t: 'in', k: 'a', q: actor.last.view.q, a: 'draw' }); await nap(200); }
-  await waitFor(actor, s => s.view?.s === 'act' || s.g.ph === 13, 8000, 'act');
+  await waitFor(actor, s => s.view?.s === 'act' || s.view?.s === 'hua' || s.g.ph === 13, 8000, 'act');
+  await waitFor(actor, s => s.view?.s === 'act' || s.g.ph === 14, 8000, 'auto-draw');
   const tile = actor.last.view.hid[actor.last.seat][0];
   actor.send({ t: 'in', k: 'a', q: actor.last.view.q, a: 'd', v: tile });
   await nap(300);
