@@ -67,7 +67,7 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 #mic.gated{background:#8a5a12;color:#fff}
 #mic.off{opacity:.92}
 @keyframes micpulse{50%{filter:brightness(1.18);box-shadow:0 0 0 3px #7dffb388}}
-#sndpanel{position:absolute;top:54px;right:12px;z-index:7;width:min(240px,calc(100% - 24px));padding:10px 12px;border-radius:12px;background:#4a0f1cf2;box-shadow:inset 0 0 0 2px #ffffff24,0 10px 24px #0008;display:grid;gap:8px}
+#sndpanel{position:absolute;top:54px;right:12px;z-index:7;width:min(260px,calc(100% - 24px));max-height:calc(100% - 70px);overflow:auto;padding:10px 12px;border-radius:12px;background:#4a0f1cf2;box-shadow:inset 0 0 0 2px #ffffff24,0 10px 24px #0008;display:grid;gap:8px}
 #sndpanel[hidden]{display:none!important}
 #sndpanel label{display:grid;gap:3px;font-size:13px;color:var(--dim)}
 #sndpanel input[type=range]{width:100%}
@@ -77,7 +77,13 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 .land #sndpanel button{min-height:30px;font-size:12px;padding:3px 8px}
 .land #sndpanel label{font-size:11px;gap:1px}
 .land #sndpanel input[type=range]{height:18px}
-.land #sndpanel #aichat{grid-column:1/-1}
+.land #sndpanel #aichat,.land #sndpanel #aimem{grid-column:1/-1}
+#aimem{display:grid;gap:6px;padding-top:4px;border-top:1px solid #ffffff24}
+#aimem b{font-size:13px}
+#aimem .memrow{display:flex;gap:6px;align-items:center}
+#aimem code{flex:1;font-size:12px;color:var(--ink);overflow:hidden;text-overflow:ellipsis}
+#aimem input{width:100%;min-height:32px;border-radius:8px;background:#3a0f1acc;padding:4px 8px}
+#aimem small{color:var(--dim);font-size:11px}
 .land #mic{min-width:4.8em;font-size:12px;padding:5px 8px}
 .seat .kick,.ps .kick{display:none;min-width:36px;min-height:36px;padding:0 8px;border-radius:8px;background:#c4212d;color:#fff;font:700 16px/1 var(--sans);box-shadow:none}
 .seat .kick{display:none!important;pointer-events:none!important}
@@ -249,6 +255,14 @@ body.shake #stage{animation:shake .42s ease-in-out}
     <label>人聲／牌咖聊天<input id="chatvol" type="range" min="0" max="100" value="100"></label>
     <label>報牌語音<input id="callvol" type="range" min="0" max="100" value="100"></label>
     <button type="button" id="aichat" aria-pressed="true">AI 牌咖聊天 開</button>
+    <div id="aimem">
+      <b>AI 記憶</b>
+      <div class="memrow"><span>記憶碼</span><code id="memcode">—</code><button type="button" id="memcopy">複製</button></div>
+      <input id="mempaste" maxlength="48" placeholder="貼上其他裝置的記憶碼" aria-label="貼上記憶碼">
+      <button type="button" id="memtoggle" aria-pressed="true">記錄角色記憶 開</button>
+      <button type="button" id="memwipe">清除我的 AI 記憶</button>
+      <small>阿雄、小柔、阿凱只記得你這份私人記憶，不會看到手牌。</small>
+    </div>
   </div>
   <button class="tile" id="preset" hidden>洗牌預設<small></small></button>
   <div id="prac" hidden>
@@ -1828,6 +1842,15 @@ window.claude = (() => {
   let lobbyTables = [], tableHandler = null, poseHandler = null, rejectHandler = null, kickHandler = null, washHandler = null, rtcHandler = null, tableCode = '', lastSt = null, lastPose = null;
   try { token = sessionStorage.getItem('mj-token') || ''; } catch {}
   const post = m => { if (up) ws.send(JSON.stringify(m)); };
+  const memJoin = () => {
+    let mem = window.__mjMemoryId || '';
+    let memOn = window.__mjMemoryOn !== false;
+    try {
+      if (!mem) mem = localStorage.getItem('mj-player-memory-id') || '';
+      if (localStorage.getItem('mj-memory-on') === '0') memOn = false;
+    } catch {}
+    return { mem, memOn };
+  };
   function open() {
     ws = new WebSocket(URL_);
     ws.binaryType = 'arraybuffer';
@@ -1840,7 +1863,7 @@ window.claude = (() => {
         me = m.id; token = m.token; try { sessionStorage.setItem('mj-token', token); } catch {}
         up = true; wait = 500; conn.forEach(f => f(true)); ready(true);
         post({ t: 'join', r: 'lobby' });
-        if (tableCode) post({ t: 'join', r: 'table-' + tableCode, n: window.__mjName || '', v: window.__mjVoice || '' });
+        if (tableCode) post({ t: 'join', r: 'table-' + tableCode, n: window.__mjName || '', v: window.__mjVoice || '', ...memJoin() });
         return;
       }
       if (m.t === 'lb') { lobbyTables = m.tables || []; lobbySubs.forEach(f => f(lobbyTables)); return; }
@@ -1869,7 +1892,7 @@ window.claude = (() => {
     async join(n) {
       const code = String(n).replace(/^table-/, '');
       tableCode = code; lastSt = null; lastPose = null;
-      post({ t: 'join', r: 'table-' + code, n: window.__mjName || '', v: window.__mjVoice || '' });
+      post({ t: 'join', r: 'table-' + code, n: window.__mjName || '', v: window.__mjVoice || '', ...memJoin() });
       return tableApi;
     }
   };
@@ -1889,7 +1912,9 @@ window.claude = (() => {
     onKick(f) { kickHandler = f; },
     onRtc(f) { rtcHandler = f; },
     rtc(m) { post(m); },
-    speech(text) { post({ t: 'player_speech', text }); }
+    speech(text) { post({ t: 'player_speech', text }); },
+    memoryPref(mem, memOn) { post({ t: 'memory_pref', mem, memOn }); },
+    memoryWipe(mem) { post({ t: 'memory_wipe', mem }); }
   };
   return {
     use: async n => n === 'room' ? (await Promise.race([first, new Promise(r => setTimeout(() => r(false), 8000))])) && lobbyApi : null,
@@ -3797,6 +3822,25 @@ const MIC_CONSTRAINTS = { audio: { echoCancellation: true, noiseSuppression: tru
 
 function storeGet(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch { return d; } }
 function storeSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
+const MEM_RE = /^[a-zA-Z0-9_-]{8,48}$/;
+function newMemoryId() {
+  const buf = new Uint8Array(8);
+  if (globalThis.crypto?.getRandomValues) crypto.getRandomValues(buf);
+  else for (let i = 0; i < buf.length; i++) buf[i] = Math.floor(Math.random() * 256);
+  return 'mem_' + [...buf].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+function ensurePlayerMemoryId() {
+  let id = storeGet('mj-player-memory-id', '');
+  if (!MEM_RE.test(id)) { id = newMemoryId(); storeSet('mj-player-memory-id', id); }
+  window.__mjMemoryId = id;
+  window.__mjMemoryOn = storeGet('mj-memory-on', '1') !== '0';
+  return id;
+}
+function maskMemoryId(id) {
+  const s = String(id || '');
+  if (s.length < 8) return '—';
+  return s.slice(0, 4) + '****' + s.slice(-4);
+}
 
 function makeMicSystem(hooks = {}) {
   const gate = makeAudioGate();
@@ -3810,6 +3854,9 @@ function makeMicSystem(hooks = {}) {
   let chatVol = +storeGet('mj-chat-vol', '1') || 1;
   let callVol = +storeGet('mj-call-vol', '1') || 1;
   let aiChat = storeGet('mj-ai-chat', '1') !== '0';
+  let memoryId = ensurePlayerMemoryId();
+  let memoryOn = window.__mjMemoryOn !== false;
+  let wipeArmed = 0;
   let localLv = 0, meterRaf = 0, localAn = null;
   const remoteLv = [0, 0, 0, 0];
   const aiSpeak = [null, null, null, null];
@@ -3863,7 +3910,7 @@ function makeMicSystem(hooks = {}) {
   }
 
   function showBubble(seat, text, holdMs) {
-    const line = String(text || '').slice(0, 28);
+    const line = String(text || '').slice(0, 30);
     bubbles[seat] = { text: line, until: performance.now() + (holdMs || 2800) };
     paintSpeak();
   }
@@ -4010,6 +4057,16 @@ function makeMicSystem(hooks = {}) {
     const ai = $('aichat'); if (ai) { ai.textContent = aiChat ? 'AI 牌咖聊天 開' : 'AI 牌咖聊天 關'; ai.setAttribute('aria-pressed', aiChat ? 'true' : 'false'); }
     if ($('chatvol')) $('chatvol').value = String(Math.round(chatVol * 100));
     if ($('callvol')) $('callvol').value = String(Math.round(callVol * 100));
+    if ($('memcode')) $('memcode').textContent = maskMemoryId(memoryId);
+    const mt = $('memtoggle');
+    if (mt) { mt.textContent = memoryOn ? '記錄角色記憶 開' : '記錄角色記憶 關'; mt.setAttribute('aria-pressed', memoryOn ? 'true' : 'false'); }
+    const wipe = $('memwipe');
+    if (wipe && Date.now() > wipeArmed) wipe.textContent = '清除我的 AI 記憶';
+  }
+  function syncMemory() {
+    window.__mjMemoryId = memoryId;
+    window.__mjMemoryOn = memoryOn;
+    hooks.memoryPref?.(memoryId, memoryOn);
   }
 
   function bind() {
@@ -4031,6 +4088,35 @@ function makeMicSystem(hooks = {}) {
     $('sndmaster')?.addEventListener('click', () => hooks.toggleSound?.());
     $('micmode')?.addEventListener('click', () => setPtt(!ptt));
     $('aichat')?.addEventListener('click', () => { aiChat = !aiChat; storeSet('mj-ai-chat', aiChat ? '1' : '0'); paintPanel(); });
+    $('memcopy')?.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(memoryId); hooks.note?.('記憶碼已複製，可在其他裝置貼上。'); }
+      catch { hooks.note?.('記憶碼：' + memoryId); }
+    });
+    $('mempaste')?.addEventListener('change', e => {
+      const next = String(e.target.value || '').trim();
+      if (!MEM_RE.test(next)) { hooks.note?.('記憶碼格式不對。'); return; }
+      memoryId = next; storeSet('mj-player-memory-id', memoryId); e.target.value = '';
+      syncMemory(); paintPanel(); hooks.note?.('已換上這組記憶碼。');
+    });
+    $('memtoggle')?.addEventListener('click', () => {
+      memoryOn = !memoryOn; storeSet('mj-memory-on', memoryOn ? '1' : '0');
+      syncMemory(); paintPanel();
+    });
+    $('memwipe')?.addEventListener('click', async () => {
+      const btn = $('memwipe');
+      if (Date.now() > wipeArmed) {
+        wipeArmed = Date.now() + 3000;
+        if (btn) btn.textContent = '再按一次確認清除';
+        return;
+      }
+      wipeArmed = 0;
+      try {
+        await fetch('/api/memory-wipe', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ playerMemoryId: memoryId }) });
+      } catch {}
+      hooks.memoryWipe?.(memoryId);
+      if (btn) btn.textContent = '清除我的 AI 記憶';
+      hooks.note?.('已清除你的 AI 記憶。');
+    });
     $('chatvol')?.addEventListener('input', e => { chatVol = (+e.target.value || 0) / 100; storeSet('mj-chat-vol', String(chatVol)); chat.setVolume(chatVol); hooks.setChatVol?.(chatVol); });
     $('callvol')?.addEventListener('input', e => { callVol = (+e.target.value || 0) / 100; storeSet('mj-call-vol', String(callVol)); hooks.setCallVol?.(callVol); });
     document.addEventListener('pointerdown', e => {
@@ -4102,6 +4188,8 @@ function makeMicSystem(hooks = {}) {
     get callVol() { return callVol; },
     get chatVol() { return chatVol; },
     get aiChat() { return aiChat; },
+    get memoryId() { return memoryId; },
+    get memoryOn() { return memoryOn; },
     gated, paintMicBtn
   };
 }
@@ -5946,6 +6034,8 @@ bindVoiceUi();
 micSys = makeMicSystem({
   sendRtc: m => window.claude?.table?.rtc?.(m),
   sendSpeech: text => window.claude?.table?.speech?.(text),
+  memoryPref: (mem, memOn) => window.claude?.table?.memoryPref?.(mem, memOn),
+  memoryWipe: mem => window.claude?.table?.memoryWipe?.(mem),
   localSeat: () => localSeat(),
   getAudioContext: () => ac,
   unlockAudio: () => audio(),

@@ -41,12 +41,32 @@ async function checkHud(page, label) {
     ptt: document.getElementById('micmode')?.textContent,
     chat: document.getElementById('chatvol')?.value,
     call: document.getElementById('callvol')?.value,
-    ai: document.getElementById('aichat')?.textContent
+    ai: document.getElementById('aichat')?.textContent,
+    memTitle: document.querySelector('#aimem b')?.textContent,
+    memCode: document.getElementById('memcode')?.textContent,
+    memToggle: document.getElementById('memtoggle')?.textContent,
+    memWipe: document.getElementById('memwipe')?.textContent,
+    memCopy: document.getElementById('memcopy')?.textContent,
+    memPaste: document.getElementById('mempaste')?.getAttribute('placeholder')
   }));
   assert.match(panel.ptt, /自由開麥|按住說話/);
   assert.equal(panel.chat, '100');
   assert.equal(panel.call, '100');
   assert.match(panel.ai, /AI 牌咖聊天/);
+  assert.equal(panel.memTitle, 'AI 記憶');
+  assert.match(panel.memCode, /^mem_/);
+  assert.match(panel.memToggle, /記錄角色記憶/);
+  assert.match(panel.memWipe, /清除我的 AI 記憶/);
+  assert.equal(panel.memCopy, '複製');
+  assert.match(panel.memPaste, /記憶碼/);
+  await page.click('#memtoggle');
+  const off = await page.$eval('#memtoggle', el => el.textContent);
+  assert.match(off, /記錄角色記憶 關/);
+  await page.click('#memtoggle');
+  await page.click('#memwipe');
+  const armed = await page.$eval('#memwipe', el => el.textContent);
+  assert.match(armed, /再按一次確認清除/);
+  await page.click('#memcopy');
 
   await page.evaluate(() => {
     window.mjMic.showBubble(1, '衝啊今晚手氣旺', 4000);

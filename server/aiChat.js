@@ -1,5 +1,9 @@
 /* AI 牌咖：只用公開桌況回話與吐槽，絕不讀任何人的手牌或牌牆內容。 */
-import { VOICE_IDS, synthesizeTts } from './tts.js';
+import { VOICE_IDS, synthesizeTts, ttsProvider } from './tts.js';
+import {
+  loadMemory, recordTurn, recordRoundOutcome, maybeSummarize, shouldSummarize,
+  memoryPromptBlock, sanitizeMemoryId
+} from './memoryStore.js';
 
 const isBot = id => typeof id === 'string' && /^bot\d$/.test(id);
 const isAuto = id => typeof id === 'string' && /^ap\d$/.test(id);
@@ -13,7 +17,7 @@ export const PERSONAS = [
 
 export const ACTOR_FALLBACK = ['xiaobai', 'djallen', 'tiffy', 'hardy', 'lucy', 'xiaobao'];
 export const EVENT_COOLDOWN_MS = 14000;
-export const LLM_TIMEOUT_MS = 4000;
+export const LLM_TIMEOUT_MS = 12000;
 
 const TILE = ['一萬', '二萬', '三萬', '四萬', '五萬', '六萬', '七萬', '八萬', '九萬', '一筒', '二筒', '三筒', '四筒', '五筒', '六筒', '七筒', '八筒', '九筒', '一條', '二條', '三條', '四條', '五條', '六條', '七條', '八條', '九條', '東風', '南風', '西風', '北風', '紅中', '發財', '白板'];
 const FLOWER = ['春', '夏', '秋', '冬', '梅', '蘭', '竹', '菊'];
@@ -82,7 +86,7 @@ const BANKS = {
 
 function clipLine(s) {
   const t = String(s || '').replace(/\s+/g, '').trim();
-  return t.slice(0, 28);
+  return t.slice(0, 30);
 }
 
 function hashPick(list, seed) {
@@ -263,17 +267,91 @@ export function shouldBanterEvent(type, rng = Math.random) {
   return ['hu', 'zimo', 'kong', 'flower_streak', 'draw', 'lian'].includes(type);
 }
 
-function llmPrompt(persona, ctx, userText, event) {
-  return [
+export function llmTimeoutMs(env = process.env) {
+  const n = Number(env.LLM_TIMEOUT_MS);
+  return Number.isFinite(n) && n >= 1000 ? n : LLM_TIMEOUT_MS;
+}
+
+export function runpodChatUrl(env = process.env) {
+  const id = String(env.RUNPOD_LLM_ENDPOINT_ID || '').trim();
+  return id ? `https://api.runpod.ai/v2/${id}/openai/v1/chat/completions` : '';
+}
+
+export function runpodApiKey(env = process.env) {
+  return String(env.RUNPOD_API_KEY || env.RUNPOD_SERVERLESS_API_KEY || '').trim();
+}
+
+export function selectLlmProvider(env = process.env) {
+  if (env.RUNPOD_LLM_ENDPOINT_ID && runpodApiKey(env)) {
+    return {
+      provider: 'runpod',
+      url: runpodChatUrl(env),
+      model: env.RUNPOD_LLM_MODEL || 'Qwen/Qwen2.5-7B-Instruct',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + runpodApiKey(env) }
+    };
+  }
+  if (env.XAI_API_KEY) {
+    return {
+      provider: 'xai',
+      url: 'https://api.x.ai/v1/chat/completions',
+      model: env.XAI_MODEL || 'grok-3-mini-fast',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.XAI_API_KEY }
+    };
+  }
+  if (env.OPENAI_API_KEY) {
+    const base = String(env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
+    return {
+      provider: 'openai',
+      url: base + '/chat/completions',
+      model: env.OPENAI_MODEL || 'gpt-4o-mini',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.OPENAI_API_KEY }
+    };
+  }
+  if (env.GEMINI_API_KEY) {
+    const model = env.GEMINI_MODEL || 'gemini-2.5-flash';
+    return {
+      provider: 'gemini',
+      url: `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.GEMINI_API_KEY}`,
+      model,
+      headers: { 'content-type': 'application/json' }
+    };
+  }
+  if (env.ANTHROPIC_API_KEY) {
+    return {
+      provider: 'anthropic',
+      url: 'https://api.anthropic.com/v1/messages',
+      model: env.ANTHROPIC_MODEL || 'claude-3-5-haiku-latest',
+      headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' }
+    };
+  }
+  return { provider: 'fallback', url: '', model: '', headers: {} };
+}
+
+export function aiPublicStatus(env = process.env) {
+  return {
+    llmProvider: selectLlmProvider(env).provider,
+    ttsProvider: ttsProvider({ env }),
+    memoryEnabled: true
+  };
+}
+
+export function buildLlmMessages(persona, ctx, userText, event, memoryBlock = '') {
+  const system = [
     '你是台灣麻將桌上的牌咖，不是助理，也不是客服。',
     `你叫${persona.name}，個性：${persona.title}。`,
-    '只用繁體中文、台灣口語，回 1 到 2 句，大約 10 到 28 字。',
+    '只用台灣繁體中文口語，回 1 到 2 句，大約 10 到 30 字。',
     '可以吐槽、講風水、催出牌，但禁止提到任何人的手牌、牌牆內容或未公開的牌。',
     '只能根據公開資訊：捨牌、明牌、花牌、分數、莊家、圈風、剩牌數。',
-    '公開桌況：' + JSON.stringify(ctx),
-    event ? ('剛剛發生：' + event) : ('玩家說：' + userText),
-    '只輸出那一句台詞，不要引號，不要解釋。'
+    '若記得這位玩家的暱稱、玩笑或恩怨，就自然帶一句，口氣像真人牌咖。',
+    memoryBlock ? ('你記得的事：\n' + memoryBlock) : '這桌先用公開氣氛聊天，不要假裝記得私事。',
+    '公開桌況：' + JSON.stringify(ctx)
   ].join('\n');
+  const user = (event ? ('剛剛發生：' + event) : ('玩家說：' + userText)) + '\n只輸出那一句台詞，不要引號，不要解釋。';
+  return { system, user, prompt: system + '\n' + user };
+}
+
+function llmPrompt(persona, ctx, userText, event, memoryBlock = '') {
+  return buildLlmMessages(persona, ctx, userText, event, memoryBlock).prompt;
 }
 
 async function withTimeout(promise, ms) {
@@ -288,41 +366,125 @@ async function withTimeout(promise, ms) {
   }
 }
 
-async function callLlm(prompt, opts = {}) {
+function openAiBody(model, system, user, maxTokens = 80) {
+  return {
+    model,
+    messages: [
+      { role: 'system', content: system },
+      { role: 'user', content: user }
+    ],
+    max_tokens: maxTokens,
+    temperature: 0.9
+  };
+}
+
+export async function callLlm(promptOrMessages, opts = {}) {
   const env = opts.env || process.env;
   const fetchFn = opts.fetch || fetch;
-  const timeout = opts.timeout ?? LLM_TIMEOUT_MS;
+  const timeout = opts.timeout ?? llmTimeoutMs(env);
+  const selected = selectLlmProvider(env);
+  if (selected.provider === 'fallback') return '';
+  const system = typeof promptOrMessages === 'object' ? String(promptOrMessages.system || '') : '';
+  const user = typeof promptOrMessages === 'object' ? String(promptOrMessages.user || promptOrMessages.prompt || '') : String(promptOrMessages || '');
+  const prompt = system ? (system + '\n' + user) : user;
   const tryJson = async (url, headers, body) => {
     const res = await withTimeout(fetchFn(url, { method: 'POST', headers, body: JSON.stringify(body) }), timeout);
     if (!res.ok) throw new Error('llm');
     return res.json();
   };
-  if (env.XAI_API_KEY) {
-    const data = await tryJson('https://api.x.ai/v1/chat/completions', {
-      'content-type': 'application/json', authorization: 'Bearer ' + env.XAI_API_KEY
-    }, { model: env.XAI_MODEL || 'grok-3-mini-fast', messages: [{ role: 'user', content: prompt }], max_tokens: 80, temperature: 0.9 });
+  if (selected.provider === 'runpod' || selected.provider === 'xai' || selected.provider === 'openai') {
+    const data = await tryJson(selected.url, selected.headers, openAiBody(selected.model, system || '你是台灣麻將牌咖。', user || prompt, opts.maxTokens || 80));
     return String(data?.choices?.[0]?.message?.content || '').trim();
   }
-  if (env.OPENAI_API_KEY) {
-    const base = env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
-    const data = await tryJson(base.replace(/\/$/, '') + '/chat/completions', {
-      'content-type': 'application/json', authorization: 'Bearer ' + env.OPENAI_API_KEY
-    }, { model: env.OPENAI_MODEL || 'gpt-4o-mini', messages: [{ role: 'user', content: prompt }], max_tokens: 80, temperature: 0.9 });
-    return String(data?.choices?.[0]?.message?.content || '').trim();
-  }
-  if (env.GEMINI_API_KEY) {
-    const model = env.GEMINI_MODEL || 'gemini-2.5-flash';
-    const data = await tryJson(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.GEMINI_API_KEY}`, {
-      'content-type': 'application/json'
-    }, { contents: [{ parts: [{ text: prompt }] }] });
+  if (selected.provider === 'gemini') {
+    const data = await tryJson(selected.url, selected.headers, {
+      systemInstruction: system ? { parts: [{ text: system }] } : undefined,
+      contents: [{ parts: [{ text: user || prompt }] }]
+    });
     return String(data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
   }
-  if (env.ANTHROPIC_API_KEY) {
-    const data = await tryJson('https://api.anthropic.com/v1/messages', {
-      'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01'
-    }, { model: env.ANTHROPIC_MODEL || 'claude-3-5-haiku-latest', max_tokens: 80, messages: [{ role: 'user', content: prompt }] });
+  if (selected.provider === 'anthropic') {
+    const data = await tryJson(selected.url, selected.headers, {
+      model: selected.model,
+      max_tokens: opts.maxTokens || 80,
+      system: system || undefined,
+      messages: [{ role: 'user', content: user || prompt }]
+    });
     return String(data?.content?.[0]?.text || '').trim();
   }
+  return '';
+}
+
+let warmupAt = 0;
+let warmupInflight = null;
+export function resetWarmupState() { warmupAt = 0; warmupInflight = null; }
+
+export async function warmupLlm(opts = {}) {
+  const env = opts.env || process.env;
+  const selected = selectLlmProvider(env);
+  if (selected.provider === 'fallback') return false;
+  const now = Date.now();
+  const gap = opts.gapMs ?? 45000;
+  if (warmupInflight) return warmupInflight;
+  if (warmupAt && now - warmupAt < gap) return true;
+  warmupAt = now;
+  warmupInflight = (async () => {
+    try {
+      await callLlm({ system: 'warmup', user: '嗯' }, { ...opts, env, timeout: opts.timeout ?? Math.max(llmTimeoutMs(env), 20000), maxTokens: 1 });
+      return true;
+    } catch {
+      return false;
+    } finally {
+      warmupInflight = null;
+    }
+  })();
+  return warmupInflight;
+}
+
+function humanPlayers(table) {
+  const seats = table?.G?.seats || [];
+  const out = [];
+  for (let s = 0; s < seats.length; s++) {
+    const id = seats[s];
+    if (!id || isCpu(id)) continue;
+    const p = table.players?.get(id) || [...(table.ghosts?.values?.() || [])].find(g => g.id === id);
+    if (p) out.push(p);
+  }
+  return out;
+}
+
+function speakerMemory(table, speaker) {
+  const humans = humanPlayers(table);
+  if (speaker?.memoryEnabled === false) return { mem: null, memoryId: '' };
+  if (speaker?.memoryId) {
+    const id = sanitizeMemoryId(speaker.memoryId);
+    if (!id) return { mem: null, memoryId: '' };
+    return { mem: loadMemory(id, { nickname: speaker.nickname || speaker.name || '', memoryEnabled: speaker.memoryEnabled !== false }), memoryId: id };
+  }
+  if (humans.length === 1) {
+    const p = humans[0];
+    if (p.memoryEnabled === false) return { mem: null, memoryId: '' };
+    const id = sanitizeMemoryId(p.memoryId);
+    if (!id) return { mem: null, memoryId: '' };
+    return { mem: loadMemory(id, { nickname: p.name || '', memoryEnabled: true }), memoryId: id };
+  }
+  return { mem: null, memoryId: '' };
+}
+
+function memoryActor(persona) {
+  if (!persona) return '';
+  if (persona.key === 'xiong' || persona.name === '阿雄') return 'hardy';
+  if (persona.key === 'rou' || persona.name === '小柔') return 'lucy';
+  if (persona.key === 'kai' || persona.name === '阿凱') return 'xiaobao';
+  return persona.actor || '';
+}
+
+function outcomeNote(table, ev) {
+  const name = seat => table.seatName ? table.seatName(table.G?.seats?.[seat]) : ('座位' + seat);
+  if (ev.type === 'zimo') return (name(ev.seat) || '有人') + '自摸';
+  if (ev.type === 'hu') return (name(ev.from) || '有人') + '放槍給' + (name(ev.seat) || '贏家');
+  if (ev.type === 'draw') return '這局流局';
+  if (ev.type === 'lian') return '連莊' + (ev.n || '');
   return '';
 }
 
@@ -351,18 +513,51 @@ export function makeDirector(opts = {}) {
     sendSpeak?.(payload);
     return payload;
   }
-  async function replyText(table, persona, userText, event) {
+  async function replyText(table, persona, userText, event, memoryBlock = '') {
     const st = room(table.code);
     const ctx = publicContextFromTable(table, st.chat);
+    const messages = buildLlmMessages(persona, ctx, userText, event, memoryBlock);
     let line = '';
-    try { line = clipLine(await callLlm(llmPrompt(persona, ctx, userText, event), opts.llm || {})); } catch { line = ''; }
+    try { line = clipLine(await callLlm(messages, opts.llm || {})); } catch { line = ''; }
     if (!line) line = fallbackReply(persona, event ? eventIntent(event) : detectIntent(userText), st.recent, nowFn());
     return line;
+  }
+  async function rememberSpeech(table, speaker, persona, userText, reply) {
+    const pack = speakerMemory(table, speaker);
+    if (!pack.memoryId || speaker?.memoryEnabled === false) return;
+    const nick = speaker?.nickname || speaker?.name || '';
+    recordTurn(pack.memoryId, { speaker: '玩家', actor: memoryActor(persona), text: userText, nickname: nick }, { nickname: nick, memoryEnabled: true });
+    if (reply) recordTurn(pack.memoryId, { speaker: persona?.name || '牌咖', actor: memoryActor(persona), text: reply }, { nickname: nick, memoryEnabled: true });
+    const mem = loadMemory(pack.memoryId, { nickname: nick });
+    if (shouldSummarize(mem)) {
+      maybeSummarize(pack.memoryId, {
+        nickname: nick,
+        llmSummarize: opts.llmSummarize || (async current => {
+          const raw = await callLlm({
+            system: '把麻將牌桌對話壓成 JSON，不要手牌或牌牆。',
+            user: JSON.stringify({ nickname: current.nickname, recentTurns: current.recentTurns, personas: current.personas }) + '\n只輸出 {"personas":{"hardy":{"summary":"","facts":[],"grudges":[]}}}'
+          }, opts.llm || {});
+          try { return JSON.parse(String(raw || '').replace(/^```json|```$/g, '').trim()); } catch { return null; }
+        })
+      }).catch(() => {});
+    }
+  }
+  async function rememberRound(table, ev) {
+    const note = outcomeNote(table, ev);
+    if (!note) return;
+    const actors = assignPersonas(table).filter(Boolean).map(p => memoryActor(p));
+    for (const p of humanPlayers(table)) {
+      if (p.memoryEnabled === false) continue;
+      const id = sanitizeMemoryId(p.memoryId);
+      if (!id) continue;
+      recordRoundOutcome(id, { note, actors }, { nickname: p.name || '', memoryEnabled: true });
+      maybeSummarize(id, { force: true, nickname: p.name || '' }).catch(() => {});
+    }
   }
   return {
     room,
     drop(code) { rooms.delete(code); },
-    async onPlayerSpeech(table, text, sendSpeak) {
+    async onPlayerSpeech(table, text, sendSpeak, speaker) {
       const clean = String(text || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 80);
       if (!clean || !table) return null;
       const st = room(table.code);
@@ -373,11 +568,16 @@ export function makeDirector(opts = {}) {
       const seat = pickReplySeat(table, clean, st.lastReplySeat);
       if (seat < 0) return null;
       const persona = assignPersonas(table)[seat];
-      const line = await replyText(table, persona, clean, '');
-      return speak(table, seat, line, sendSpeak);
+      const pack = speakerMemory(table, speaker);
+      const memoryBlock = pack.mem ? memoryPromptBlock(pack.mem, memoryActor(persona)) : '';
+      const line = await replyText(table, persona, clean, '', memoryBlock);
+      const spoken = await speak(table, seat, line, sendSpeak);
+      rememberSpeech(table, speaker, persona, clean, spoken?.text || line).catch?.(() => {});
+      return spoken;
     },
     async onGameEvent(table, ev, sendSpeak) {
       if (!table || !ev) return null;
+      rememberRound(table, ev).catch?.(() => {});
       const st = room(table.code);
       const now = nowFn();
       if (now - st.lastEventAt < EVENT_COOLDOWN_MS) return null;
@@ -391,7 +591,9 @@ export function makeDirector(opts = {}) {
       if (ev.type === 'pon' && bots.includes(ev.from)) seat = ev.from;
       if (seat == null || seat < 0) seat = bots[0];
       const persona = assignPersonas(table)[seat];
-      const line = await replyText(table, persona, '', ev.type);
+      const pack = speakerMemory(table, null);
+      const memoryBlock = pack.mem ? memoryPromptBlock(pack.mem, memoryActor(persona)) : '';
+      const line = await replyText(table, persona, '', ev.type, memoryBlock);
       st.lastEventAt = now;
       return speak(table, seat, line, sendSpeak);
     }

@@ -35,9 +35,16 @@ npm test
 | `ORIGIN` | 只接受這些網址的連線，逗號分隔，例如 `https://mahjong.example.com` | 不限制 |
 | `GRACE` | 斷線後由電腦接手座位的毫秒數；本人帶原本的 token 仍可坐回 | 60000 |
 | `ELEVENLABS_API_KEY` | AI 牌咖語音合成與備援語音辨識 | 無（沒有金鑰時只顯示對話泡泡） |
-| `XAI_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` | AI 牌咖對話模型，依此順序自動選用 | 無（改用內建台灣麻將台詞庫） |
+| `CUSTOM_TTS_URL` / `CUSTOM_TTS_API_KEY` | 自架 TTS（例如 CosyVoice）。POST `{ text, actor, voiceId, language:'zh-TW' }`，回傳音訊或 `{ audioB64 }` | 無（改用 ElevenLabs） |
+| `RUNPOD_LLM_ENDPOINT_ID` + `RUNPOD_API_KEY` 或 `RUNPOD_SERVERLESS_API_KEY` | RunPod Serverless vLLM（OpenAI 相容） | 無 |
+| `RUNPOD_LLM_MODEL` | RunPod 模型名稱 | `Qwen/Qwen2.5-7B-Instruct` |
+| `LLM_TIMEOUT_MS` | 現場回話等待上限；逾時改用內建台詞 | 12000 |
+| `XAI_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` | AI 牌咖對話模型。順序：RunPod → xAI → OpenAI → Gemini → Anthropic | 無（改用內建台灣麻將台詞庫） |
+| `MEMORY_DATA_DIR` | 每位玩家的私人角色記憶 JSON 目錄 | `data/memory` |
 | `ICE_SERVERS_JSON` | WebRTC STUN/TURN 清單 JSON | Google / Cloudflare STUN |
 
-`GET /healthz` 回 `ok`，可給主機做健康檢查。
+`GET /healthz` 回 `ok`，可給主機做健康檢查。`GET /api/ai-status` 回 `{ llmProvider, ttsProvider, memoryEnabled }`，不含任何金鑰。
+
+語音合成只把 AI 要唸的那一句台詞送給 TTS；角色記憶留在伺服器磁碟，不會寫進 TTS 請求。
 
 接手開發前先看 `HANDOFF.md`，規則看 `SPEC.md`。
