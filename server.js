@@ -23,14 +23,15 @@ const lobby = new Set();
 const rid = n => randomBytes(n).toString('hex');
 
 const server = http.createServer((q, s) => {
-  let p; try { p = decodeURIComponent(new URL(q.url, 'http://x').pathname); } catch { s.writeHead(400).end(); return; }
+  let p, voiceV = ''; try { const u = new URL(q.url, 'http://x'); p = decodeURIComponent(u.pathname); voiceV = u.searchParams.get('v') || ''; } catch { s.writeHead(400).end(); return; }
   if (p === '/healthz') { s.end('ok'); return; }
   const f = path.join(DIR, p === '/' ? 'index.html' : p);
   if (!f.startsWith(DIR + path.sep)) { s.writeHead(403).end(); return; }
   fs.readFile(f, (e, b) => {
     if (e) { s.writeHead(404).end('Not found'); return; }
     const ext = path.extname(f), voice = p === '/voices' || p.startsWith('/voices/');
-    s.writeHead(200, { 'content-type': TYPE[ext] || (ext === '.mp3' ? 'audio/mpeg' : 'application/octet-stream'), 'cache-control': voice ? 'public, max-age=31536000, immutable' : 'no-cache', 'x-content-type-options': 'nosniff' }).end(b);
+    const cache = voice ? (voiceV ? 'public, max-age=31536000, immutable' : 'public, max-age=0, must-revalidate') : 'no-cache';
+    s.writeHead(200, { 'content-type': TYPE[ext] || (ext === '.mp3' ? 'audio/mpeg' : 'application/octet-stream'), 'cache-control': cache, 'x-content-type-options': 'nosniff' }).end(b);
   });
 });
 
