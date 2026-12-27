@@ -36,19 +36,45 @@ const server = http.createServer((q, s) => {
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_MSG, verifyClient: ({ origin }) => !ORIGIN.length || ORIGIN.includes(origin) });
 
 function send(u, obj) { if (u?.ws?.readyState === 1) try { if (u.ws.bufferedAmount > 512000 && obj?.t === 'st') return; u.ws.send(JSON.stringify(obj)); } catch {} }
+function sendBin(u, buf) { if (u?.ws?.readyState === 1 && buf) try { if (u.ws.bufferedAmount > 512000) return; u.ws.send(buf); } catch {} }
 function lobbyState() { return { t: 'lb', tables: [...tables.values()].map(tb => tb.lobbyInfo()).slice(0, 12) }; }
 function castLobby() { const m = lobbyState(); for (const id of lobby) send(byId.get(id), m); }
 function tableOf(u) { return u?.table ? tables.get(u.table) : null; }
 
 function pushTable(tb) {
-  const snaps = tb.snapshots();
-  for (const p of tb.players.values()) {
-    if (p.gone || !p.ws) continue;
-    const u = byId.get(p.id); if (!u) continue;
-    send(u, snaps.get(p.id) || tb.snapshot(p.id));
+  const now = Date.now();
+  tb.prepareFog();
+  const stream = tb.poseStreaming();
+  if (stream) {
+    const bins = tb.binaryPoses();
+    for (const p of tb.players.values()) {
+      if (p.gone || !p.ws) continue;
+      const u = byId.get(p.id); if (!u) continue;
+      sendBin(u, bins.get(p.id));
+    }
+    const jsonGap = FAST ? 80 : 110;
+    if (tb.dirty || tb.forceJson || now - (tb.lastJson || 0) >= jsonGap) {
+      const snaps = tb.snapshots(true);
+      for (const p of tb.players.values()) {
+        if (p.gone || !p.ws) continue;
+        const u = byId.get(p.id); if (!u) continue;
+        send(u, snaps.get(p.id) || tb.snapshot(p.id, tb._hide, true));
+      }
+      tb.lastJson = now;
+      tb.forceJson = false;
+    }
+  } else {
+    const snaps = tb.snapshots();
+    for (const p of tb.players.values()) {
+      if (p.gone || !p.ws) continue;
+      const u = byId.get(p.id); if (!u) continue;
+      send(u, snaps.get(p.id) || tb.snapshot(p.id));
+    }
+    tb.lastJson = now;
   }
+  tb._hide = null;
   tb.dirty = false;
-  tb.lastPush = Date.now();
+  tb.lastPush = now;
 }
 
 function ensureTable(code) {
@@ -131,7 +157,7 @@ wss.on('connection', ws => {
             send(victim, lobbyState());
           }
         }
-        tb.dirty = true; tb.forcePush = true;
+        tb.dirty = true; tb.forcePush = true; tb.forceJson = true;
         pushTable(tb); castLobby();
         if (u.table) send(u, tb.snapshot(u.id));
       }
@@ -143,7 +169,7 @@ wss.on('connection', ws => {
       if (!r.ok) send(u, { t: 'no', why: r.why || '不行' });
       else {
         tb.dirty = true;
-        if (m.k !== 'h') { tb.forcePush = true; send(u, tb.snapshot(u.id)); }
+        if (m.k !== 'h') { tb.forcePush = true; tb.forceJson = true; send(u, tb.snapshot(u.id)); }
       }
     }
   });
@@ -167,7 +193,7 @@ wss.on('connection', ws => {
 setInterval(() => {
   const dt = FAST ? 1 / 20 : 1 / 40;
   const now = Date.now();
-  const simGap = FAST ? 40 : 50;
+  const simGap = FAST ? 33 : 33;
   for (const [code, tb] of tables) {
     tb.tick(dt);
     if (tb.closeIfDeserted()) { tables.delete(code); castLobby(); continue; }

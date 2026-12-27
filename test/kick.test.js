@@ -234,6 +234,7 @@ function client(token) {
     w.on('error', bad);
     w.on('open', () => c.send({ t: 'hello', token }));
     w.on('message', d => {
+      if (typeof d !== 'string' && d[0] !== 0x7b) { c.bin = (c.bin || 0) + 1; return; }
       const m = JSON.parse(d);
       if (m.t === 'hi') { Object.assign(c, m); ok(c); }
       else if (m.t === 'st') c.last = m;

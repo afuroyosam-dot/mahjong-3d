@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import RAPIER from '@dimforge/rapier3d-compat';
+import * as Pose from './pose.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const src = f => fs.readFileSync(path.join(DIR, f), 'utf8');
@@ -19,6 +20,6 @@ export async function loadEngine() {
     'encE', 'decE', 'limit', 'isFl', 'byKind', 'kOf'
   ].join(',');
   const M = new Function(`${src('sim.js')}\n${src('rules.js')}\nreturn {${names}}`)();
-  cached = { R: RAPIER, ...M };
+  cached = { R: RAPIER, Pose, ...M };
   return cached;
 }

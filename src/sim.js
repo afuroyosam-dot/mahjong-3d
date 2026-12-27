@@ -62,7 +62,7 @@ function makeSim(R) {
   world.numSolverIterations = 3;
   world.numAdditionalFrictionIterations = 2;
   const ev = new R.EventQueue(true);
-  const wall = (x, y, z, hx, hy, hz) => world.createCollider(R.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setFriction(.32).setRestitution(.12));
+  const wall = (x, y, z, hx, hy, hz) => world.createCollider(R.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setFriction(.32).setRestitution(.35));
   wall(0, -5, 0, 60, 5, 60); wall(0, 45, 0, 60, 5, 60);
   for (const s of [-1, 1]) { wall(s*(HALF+5), 20, 0, 5, 25, 60); wall(0, 20, s*(HALF+5), 60, 25, 5); }
   const B = [], Col = [], C = new Map();
@@ -75,7 +75,7 @@ function makeSim(R) {
   const D = [0, 1, 2].map(k => { const b = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(k*2, -20, 0).setLinearDamping(.25).setAngularDamping(.35));
     world.createCollider(R.ColliderDesc.roundCuboid(.68, .68, .68, .12).setMass(.35).setFriction(.3).setRestitution(.52), b); return b; }), tw = new Map();
   const hands = new Map(), faces = new Int8Array(N);
-  let acc = 0, anim = null, live = false, part = false, bowl = false; // bowl：抽位搓四張風牌時，桌面像淺碗，牌會滑回中間
+  let acc = 0, anim = null, live = false, part = false, bowl = false, edgePush = false; // bowl：抽位搓四張風牌時，桌面像淺碗，牌會滑回中間
  
   const S = { hits: 0, flips: 0, loud: 0, secs: 0 };
 
@@ -101,6 +101,8 @@ function makeSim(R) {
 
   const api = {
     S, hands, read, load, B,
+    setEdgePush(on) { edgePush = !!on; },
+    setTimestep(h) { if (h > 0) world.timestep = h; },
     turnOver: () => play(P => { // 蓋牌、收回桌心；依每張牌現在的位置就近排，不重新排序
       const a = [...Array(N).keys()].sort((a, b) => P[a*7+2] - P[b*7+2] || a - b), st = Array(N);
       for (let r = 0; r < 8; r++) a.slice(r*18, r*18+18).sort((a, b) => P[a*7] - P[b*7] || a - b).forEach((i, c) => { const x = (c-8.5)*2.95, z = (r-3.5)*3.95;
@@ -190,7 +192,8 @@ function makeSim(R) {
         return false;
       }
       if (!live) return false;
-      for (const [i, o] of [...tw]) { if (!o.p) { const t = B[i].translation(), r = B[i].rotation(); o.p = [t.x, t.y, t.z]; o.q = [r.x, r.y, r.z, r.w]; } o.t += dt; let p = o.p, q = o.q, last = 0;
+      twIds.length = 0; for (const i of tw.keys()) twIds.push(i);
+      for (let n = 0; n < twIds.length; n++) { const i = twIds[n], o = tw.get(i); if (!o) continue; if (!o.p) { const t = B[i].translation(), r = B[i].rotation(); o.p = [t.x, t.y, t.z]; o.q = [r.x, r.y, r.z, r.w]; } o.t += dt; let p = o.p, q = o.q, last = 0;
         for (const s of o.st) { last = s.t + s.d; if (o.t <= s.t) break; const k = Math.min(1, (o.t-s.t)/s.d), e = ease(k); p = [0,1,2].map(j => p[j] + (s.p[j]-p[j])*e); p[1] += Math.sin(Math.PI*k)*s.h; q = slerp(q, s.q, e); }
         place(i, p, q); if (o.t >= o.st[o.st.length-1].t + o.st[o.st.length-1].d) { tw.delete(i); o.then?.(); } }
       S.secs += dt; acc = Math.min(acc + dt, .06);
@@ -200,9 +203,10 @@ function makeSim(R) {
   };
 
   const T = Array.from({ length: N }, () => ({ x: 0, y: 0, z: 0 }));
+  const lifted = new Uint8Array(N), twIds = [];
   function tick(h) {
     for (let i = 0; i < N; i++) { const t = B[i].translation(); T[i].x = t.x; T[i].y = t.y; T[i].z = t.z; }
-    const lifted = new Set(); // 幾隻手疊在一起，也只掀一次
+    lifted.fill(0); // 幾隻手疊在一起，也只掀一次
     const RP = bowl ? 11 : 7.2; let stir = 0; for (const o of hands.values()) stir = Math.max(stir, o.sp || 0);
     if (bowl && stir > 8) for (const i of WINDS) { const r = Math.hypot(T[i].x, T[i].z), k = Math.max(0, r - 5); if (k && r) { const v = B[i].linvel(), f = Math.min(420, k*55)*h; B[i].applyImpulse({ x: -T[i].x/r*f - v.x*1.2*h, y: 0, z: -T[i].z/r*f - v.z*1.2*h }, true); } }
     for (const o of hands.values()) {
@@ -231,12 +235,22 @@ function makeSim(R) {
         if (d2 > 1 || T[i].y > 7 || sp < 1.5) continue;
         const w = 1 - d2, v = B[i].linvel(), k = Math.min(1, 30*h*(.35 + w));
         const lead = Math.max(0, (dx*vx + dz*vz)/(sp*RP)); // 1＝手前緣
-        const lift = !part && sp > 45 && !lifted.has(i) ? lead*lead*(Math.min(sp, K.top)-45)*K.lift*h : 0; if (lift) lifted.add(i);
+        const lift = !part && sp > 45 && !lifted[i] ? lead*lead*(Math.min(sp, K.top)-45)*K.lift*h : 0; if (lift) lifted[i] = 1;
         if (bowl) { // 抽位：掌心轉動，四張牌在掌下互相繞開，不會整團平移
           const l = Math.hypot(dx, dz) || 1, g = K.pull*(.35 + .65*w), c = K.spin*sp*Math.min(1, l/3); B[i].applyImpulse({ x: (vx*g - dz/l*c - v.x)*k, y: -w*4*h, z: (vz*g + dx/l*c - v.z)*k }, true); continue; }
         B[i].applyImpulse({ x: (vx-v.x)*k, y: lift - w*4*h, z: (vz-v.z)*k }, true);
         if (lift) B[i].applyTorqueImpulse({ x: vz/sp*lift*K.tq, y: 0, z: -vx/sp*lift*K.tq }, true);
         else B[i].applyTorqueImpulse({ x: 0, y: (dx*vz - dz*vx)*.0009, z: 0 }, true);
+      }
+    }
+    if (edgePush && live && !part) { // 洗牌時桌緣輕推回中間；牌仍碰得到真的木框，沒有隱形牆
+      const lim = HALF - 4, k = 420 * h;
+      for (let i = 0; i < N; i++) {
+        if (B[i].isKinematic() || B[i].isFixed() || !Col[i].isEnabled()) continue;
+        const t = T[i]; let fx = 0, fz = 0;
+        if (t.x > lim) fx -= (t.x - lim) * k; else if (t.x < -lim) fx += (-lim - t.x) * k;
+        if (t.z > lim) fz -= (t.z - lim) * k; else if (t.z < -lim) fz += (-lim - t.z) * k;
+        if (fx || fz) B[i].applyImpulse({ x: fx, y: 0, z: fz }, true);
       }
     }
     world.step(ev);

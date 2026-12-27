@@ -5,14 +5,17 @@ window.claude = (() => {
   let ws = null, me = '', token = '', up = false, wait = 500, ready;
   const first = new Promise(r => ready = r);
   const conn = new Set(), lobbySubs = new Set();
-  let lobbyTables = [], tableHandler = null, rejectHandler = null, kickHandler = null, tableCode = '';
+  let lobbyTables = [], tableHandler = null, poseHandler = null, rejectHandler = null, kickHandler = null, tableCode = '';
   try { token = sessionStorage.getItem('mj-token') || ''; } catch {}
   const post = m => { if (up) ws.send(JSON.stringify(m)); };
   function open() {
     ws = new WebSocket(URL_);
+    ws.binaryType = 'arraybuffer';
     ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', token }));
     ws.onmessage = e => {
-      let m; try { m = JSON.parse(e.data); } catch { return; }
+      const raw = e.data;
+      if (raw && typeof raw !== 'string') { poseHandler?.(raw); return; }
+      let m; try { m = JSON.parse(raw); } catch { return; }
       if (m.t === 'hi') {
         me = m.id; token = m.token; try { sessionStorage.setItem('mj-token', token); } catch {}
         up = true; wait = 500; conn.forEach(f => f(true)); ready(true);
@@ -56,6 +59,7 @@ window.claude = (() => {
     send(intent) { post({ t: 'in', ...intent }); },
     kick(target) { post({ t: 'kick', ...(target && typeof target === 'object' ? target : { id: target }) }); },
     onState(f) { tableHandler = f; },
+    onPose(f) { poseHandler = f; },
     onReject(f) { rejectHandler = f; },
     onKick(f) { kickHandler = f; }
   };

@@ -1,7 +1,7 @@
 {
 const $ = i => document.getElementById(i), WIND = '東南西北', COL = ['#ffd24a', '#64b8ff', '#ff94bd', '#86e0b4'];
 const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2;
-const N = 144, WD = 20, WS = 6.5, TH = 2.0, DOWN = [0, 0, 1, 0];
+const N = 144, WD = 20, WS = 6.5, TH = 2.0, HALF = 35, DOWN = [0, 0, 1, 0];
 const slerp = (a, b, t) => { let d = a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3], s = 1; if (d < 0) { d = -d; s = -1; } let u = 1-t, v = t; if (d < .9995) { const o = Math.acos(d), k = Math.sin(o); u = Math.sin((1-t)*o)/k; v = Math.sin(t*o)/k; } const r = [0,1,2,3].map(i => a[i]*u + b[i]*v*s), l = Math.hypot(...r); return r.map(x => x/l); };
 const qy = a => [0, Math.sin(a/2), 0, Math.cos(a/2)];
 const qmul = (a, b) => [a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1], a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0], a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3], a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];
@@ -16,6 +16,12 @@ let target = freshLayout();            // 伺服器送來或練習用的牌位
 const shown = target.slice();          // 畫面上的牌位（平滑後）
 let posePrev = null, poseNext = null, poseAt = 0, poseSpan = 56;
 const poseById = new Map();
+const POSE_RING = 10, poseRing = Array.from({ length: POSE_RING }, () => new Float32Array(N * 7)), poseStamp = new Float64Array(POSE_RING);
+let poseHead = 0, poseCount = 0, poseDelay = 64, poseArrAt = 0, poseGapN = 0, poseGapI = 0, poseBin = 0, poseSlotIds = new Uint16Array(N);
+const poseGaps = new Float32Array(16);
+const isMobile = () => matchMedia('(pointer:coarse)').matches || Math.min(innerWidth, innerHeight) <= 540;
+const washReach = () => !!(prac || (table && hot(table.G.ph)));
+const handLim = () => washReach() ? HALF - 0.4 : 33.5;
 let tool = 0, sound = true, topView = false, nb = null, mix = 0;
 const N0 = window.MJ_SELF_HOSTED ? Math.floor(Date.now()/100) : 0;
 const mine = { hands: [0, 0], fl: [N0, 0], sl: [N0, 0, 0], pt: [N0, 0], ab: [N0, -1], act: [N0] };
@@ -76,10 +82,11 @@ async function enter(code, create) {
   table = { code, room: room || solo(), name, G: newGame(), host: false, epoch: 0, seen: 0, t0: performance.now(), lost: performance.now(), rd: 0, note, noteT: performance.now(), me: window.claude?.me?.() || '' };
   if (!room) create = true;
   const kept = enter.kept; enter.kept = null;
-  target = freshLayout(); nb = null; mix = 0; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1);
+  target = freshLayout(); nb = null; mix = 0; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); poseCount = 0; poseHead = 0; poseArrAt = 0; poseBin = 0; poseGapN = 0;
   table.unsub = () => {};
   const net = window.claude?.table;
   net?.onState(applyState);
+  net?.onPose(applyPose);
   net?.onReject(m => { if (table) { table.note = m.why || '這個動作不行'; table.noteT = performance.now(); hud(); } });
   net?.onKick(m => kickedOut(m?.why || '你已被房主移出牌桌'));
   say({ k: 'n', n: name });
@@ -92,9 +99,73 @@ function applyState(st) {
   const was = t.G.ph; t.me = st.me || t.me; t.G = st.g || t.G; t.view = st.view; t.hash = st.hash; t.proof = st.proof; t.bh = st.bh;
   t.E = inflateView(st.view, t.G.rule);
   if (was !== t.G.ph) phase(was);
-  applyTiles(st.tiles, st.g?.ph);
+  if (st.tiles) applyTiles(st.tiles, st.g?.ph);
   if (st.dice) t.G.dc = st.dice;
   hud();
+}
+function pushPoseSample() {
+  const now = performance.now();
+  if (poseArrAt) {
+    poseGaps[poseGapI] = now - poseArrAt; poseGapI = (poseGapI + 1) % 16; poseGapN = Math.min(16, poseGapN + 1);
+    let sum = 0, mx = 0; for (let i = 0; i < poseGapN; i++) { const g = poseGaps[i]; sum += g; if (g > mx) mx = g; }
+    const avg = sum / poseGapN;
+    poseDelay = Math.max(55, Math.min(75, avg * 1.35 + Math.max(0, mx - avg) * 0.35));
+  }
+  poseArrAt = now;
+  poseRing[poseHead].set(target); poseStamp[poseHead] = now;
+  poseHead = (poseHead + 1) % POSE_RING; if (poseCount < POSE_RING) poseCount++;
+  posePrev = poseRing[(poseHead - Math.min(2, poseCount) + POSE_RING) % POSE_RING];
+  poseNext = poseRing[(poseHead - 1 + POSE_RING) % POSE_RING];
+  poseAt = now;
+}
+function slerpInto(A, B, o, t, out) {
+  let ax = A[o+3], ay = A[o+4], az = A[o+5], aw = A[o+6], bx = B[o+3], by = B[o+4], bz = B[o+5], bw = B[o+6];
+  let d = ax*bx + ay*by + az*bz + aw*bw, s = 1; if (d < 0) { d = -d; s = -1; }
+  let u = 1 - t, v = t;
+  if (d < .9995) { const ang = Math.acos(Math.min(1, d)), k = Math.sin(ang) || 1; u = Math.sin((1-t)*ang)/k; v = Math.sin(t*ang)/k; }
+  let x = ax*u + bx*v*s, y = ay*u + by*v*s, z = az*u + bz*v*s, w = aw*u + bw*v*s, l = Math.hypot(x, y, z, w) || 1;
+  out[o+3] = x/l; out[o+4] = y/l; out[o+5] = z/l; out[o+6] = w/l;
+}
+function sampleShown(now) {
+  if (poseCount < 1) { shown.set(target); return; }
+  const newest = (poseHead - 1 + POSE_RING) % POSE_RING, oldest = (poseHead - poseCount + POSE_RING) % POSE_RING;
+  const renderT = now - poseDelay;
+  if (poseCount === 1 || renderT <= poseStamp[oldest]) { shown.set(poseRing[poseCount === 1 ? newest : oldest]); return; }
+  if (renderT >= poseStamp[newest]) { shown.set(poseRing[newest]); return; }
+  let a = oldest;
+  for (let n = 0; n < poseCount - 1; n++) {
+    const b = (a + 1) % POSE_RING;
+    if (renderT >= poseStamp[a] && renderT <= poseStamp[b]) {
+      const u = (renderT - poseStamp[a]) / Math.max(1, poseStamp[b] - poseStamp[a]), A = poseRing[a], B = poseRing[b];
+      for (let i = 0; i < N; i++) { const o = i * 7; shown[o] = A[o] + (B[o] - A[o]) * u; shown[o+1] = A[o+1] + (B[o+1] - A[o+1]) * u; shown[o+2] = A[o+2] + (B[o+2] - A[o+2]) * u; slerpInto(A, B, o, u, shown); }
+      return;
+    }
+    a = b;
+  }
+  shown.set(poseRing[newest]);
+}
+function applyPose(buf) {
+  if (!table) return;
+  const data = buf instanceof ArrayBuffer ? buf : buf?.buffer ? buf : null; if (!data) return;
+  const f = decodePose(data instanceof ArrayBuffer ? new Uint8Array(data) : data); if (!f) return;
+  poseBin++;
+  if (f.key) {
+    for (let s = 0; s < f.slots.length; s++) poseSlotIds[s] = f.slots[s].id;
+    applyTiles(f.slots, f.ph);
+    return;
+  }
+  const gathering = f.ph === PH.build || (f.flags & 1);
+  if (gathering) { if (!gatherAnim) startGatherAnim(); return; }
+  for (const ch of f.changes) {
+    const id = poseSlotIds[ch.slot]; if (!id) continue;
+    let inst = instOf.get(id); if (inst === undefined) continue;
+    if (ch.k !== undefined) kindAt[inst] = ch.k;
+    idAt[inst] = id;
+    if (ch.p) { target.set(ch.p, inst * 7); poseById.set(id, ch.p); }
+    else if (poseById.has(id)) target.set(poseById.get(id), inst * 7);
+  }
+  if (!tilesReady) { shown.set(target); tilesReady = true; }
+  pushPoseSample();
 }
 function inflateView(v, rule) {
   if (!v) return null;
@@ -176,11 +247,8 @@ function applyTiles(tiles, ph) {
   }
   for (const id of [...poseById.keys()]) if (!live.has(id)) poseById.delete(id);
   if (!tilesReady) { shown.set(target); tilesReady = true; }
-  const nowPose = performance.now();
-  if (poseAt) poseSpan = Math.max(40, Math.min(120, nowPose - poseAt));
-  if (remapped > 8) { shown.set(target); posePrev = target.slice(); poseNext = target.slice(); }
-  else { posePrev = shown.slice(); poseNext = target.slice(); }
-  poseAt = nowPose;
+  if (remapped > 8) shown.set(target);
+  pushPoseSample();
   if (ph === PH.wash && !nb) nb = neighbours(target);
 }
 function startGatherAnim() {
@@ -294,10 +362,10 @@ function readHands() {
       if (!Array.isArray(h)) return; const k = p.peer + i, m = h[2] === 1 && G.ph === PH.wash ? 1 : 0, id = num(h[3], 0, 143) | 0;
       if (m === 1 && [...sim.hands].some(([q, o]) => q !== k && o.m === 1 && o.id === id)) return;
       alive.add(k); let o = sim.hands.get(k); if (!o || o.m !== m || o.id !== id) sim.hands.set(k, o = { m, id });
-      o.tx = num(h[0], -33.5, 33.5); o.tz = num(h[1], -33.5, 33.5);
+      o.tx = num(h[0], -handLim(), handLim()); o.tz = num(h[1], -handLim(), handLim());
     });
     if (pr.fl?.[0] > a[0]) { a[0] = pr.fl[0]; if (G.ph === PH.wash) sim.flip(num(pr.fl[1], 0, 143) | 0); }
-    if (pr.sl?.[0] > a[1]) { a[1] = pr.sl[0]; if (G.ph === PH.wash && performance.now() - a[2] > 500) { a[2] = performance.now(); sim.slap(num(pr.sl[1], -33.5, 33.5), num(pr.sl[2], -33.5, 33.5)); } }
+    if (pr.sl?.[0] > a[1]) { a[1] = pr.sl[0]; if (G.ph === PH.wash && performance.now() - a[2] > 500) { a[2] = performance.now(); sim.slap(num(pr.sl[1], -handLim(), handLim()), num(pr.sl[2], -handLim(), handLim())); } }
   }
   hostAuto(performance.now(), alive);
   for (const k of sim.hands.keys()) if (!alive.has(k)) sim.hands.delete(k);
@@ -316,7 +384,7 @@ function autoAt(list, seat, dice, el) { // el：開始後幾秒；回傳兩隻�
   const r = list[(sum + d[seat % 3] + k) % n], f = t*HZ, i = Math.floor(f) % r.length, a = r[i], b = r[(i+1) % r.length];
   return [0, 1].map(h => !a[h] ? 0 : !b[h] || i === r.length-1 ? a[h] : [a[h][0] + (b[h][0]-a[h][0])*(f-Math.floor(f)), a[h][1] + (b[h][1]-a[h][1])*(f-Math.floor(f))]);
 }
-const world = (s, [u, o]) => { const c = Math.cos(s*Math.PI/2), n = Math.sin(s*Math.PI/2); return [num(u*c + o*n, -33.5, 33.5), num(-u*n + o*c, -33.5, 33.5)].map(v => Math.round(v*50)/50); };
+const world = (s, [u, o]) => { const c = Math.cos(s*Math.PI/2), n = Math.sin(s*Math.PI/2), lim = handLim(); return [num(u*c + o*n, -lim, lim), num(-u*n + o*c, -lim, lim)].map(v => Math.round(v*50)/50); };
 const mineOf = (s, x, z) => { const c = Math.cos(s*Math.PI/2), n = Math.sin(s*Math.PI/2); return [Math.round((x*c - z*n)*10)/10, Math.round((x*n + z*c)*10)/10]; };
 let autoLive = false, prac = null; // prac：洗牌預設頁，只在自己的畫面
 
@@ -340,8 +408,8 @@ function hudWash() {
 /* 洗牌預設：自己練、錄、試播，不影響牌桌 */
 let psim = null;
 const pracLay = () => { const P = freshLayout(); for (let i = 0; i < N; i++) P.set(DOWN, i*7+3); return P; };
-function openPrac() { psim ||= makeSim(R); const l = slots(), e = l.indexOf(null); prac = { P: pracLay(), at: e < 0 ? 0 : e, run: null, msg: '' }; psim.load(prac.P); psim.release(); mine.hands = [0, 0]; document.body.classList.add('prac'); hudPrac(); }
-function closePrac() { prac = null; ptr.clear(); mine.hands = [0, 0]; hitSeen = 0; document.body.classList.remove('prac'); $('prac').hidden = true; hud(); }
+function openPrac() { psim ||= makeSim(R); const l = slots(), e = l.indexOf(null); prac = { P: pracLay(), at: e < 0 ? 0 : e, run: null, msg: '' }; psim.load(prac.P); psim.release(); psim.setEdgePush(true); mine.hands = [0, 0]; document.body.classList.add('prac'); hudPrac(); }
+function closePrac() { prac = null; ptr.clear(); mine.hands = [0, 0]; hitSeen = 0; psim?.setEdgePush(false); document.body.classList.remove('prac'); $('prac').hidden = true; hud(); }
 function pracRun(kind) { psim.load(pracLay()); psim.release(); ptr.clear(); mine.hands = [0, 0]; prac.msg = ''; prac.run = kind && { kind, t: performance.now() + (kind === 'rec' ? 3000 : 400), f: [] }; hudPrac(); }
 function pracTick(now, dt) {
   const s = mySeat(), run = prac.run, el = run ? (now - run.t)/1000 : 0;
@@ -674,7 +742,13 @@ const local = e => {
   const x = e.clientX - viewOx, y = e.clientY - viewOy;
   return rot ? [y, H - x] : [x, y];
 };
-function fit() { layout(); if (!ren) return; const mobile = matchMedia('(pointer:coarse)').matches || Math.min(W, H) <= 540; ren.setPixelRatio(Math.min(devicePixelRatio || 1, mobile ? 1.5 : 2)); ren.setSize(W, H, false); cam.aspect = W/H; camT = 0; }
+function fit() { layout(); if (!ren) return; const mobile = isMobile(); ren.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2)); ren.setSize(W, H, false); cam.aspect = W/H; camT = 0; syncShadow(); }
+let shadowOn = null;
+function syncShadow() {
+  if (!ren) return;
+  const on = !isMobile() && !(table && hot(table.G.ph));
+  if (shadowOn === on) return; shadowOn = on; ren.shadowMap.enabled = on;
+}
 const mySeat = () => { const i = table ? table.G.seats.indexOf(table.me) : -1; return i < 0 ? 0 : i; };
 async function verifyProof(p) { try { const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(p.order) + '|' + p.salt)); const hex = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join(''); return hex === p.hash; } catch { return false; } }
 /* 洗牌時兩側按鈕佔掉的範圍 [離中線多遠, 按鈕底部]；鏡頭要退到桌子完全避開它們 */
@@ -724,19 +798,15 @@ function frame(now) {
       for (const s of st) { if (gatherAnim.t <= s.t) break; const k = Math.min(1, (gatherAnim.t - s.t)/s.d), e = ease(k); p = [0,1,2].map(j => p[j] + (s.p[j]-p[j])*e); p[1] += Math.sin(Math.PI*k)*s.h; q = slerp(q, s.q, e); }
       target.set([...p, ...q], i*7); kindAt[i] = -1; }
   }
-  const src = prac ? prac.P : gatherAnim ? target : (poseNext || target), M = body.instanceMatrix.array;
-  const interp = !prac && !gatherAnim && posePrev && poseNext && tilesReady;
-  const u = interp ? Math.min(1, (now - poseAt) / poseSpan) : 1;
+  const src = prac ? prac.P : gatherAnim ? target : null, M = body.instanceMatrix.array;
+  if (src) shown.set(src); else sampleShown(now);
   const f = prac || gatherAnim ? 1 : 1 - Math.exp(-dt*18);
-  for (let i = 0; i < N; i++) { const o = i*7;
-    if (!interp || u >= 1) for (let k = 0; k < 7; k++) shown[o+k] = src[o+k];
-    else {
-      for (let k = 0; k < 3; k++) shown[o+k] = posePrev[o+k] + (poseNext[o+k] - posePrev[o+k]) * u;
-      const q = slerp([posePrev[o+3], posePrev[o+4], posePrev[o+5], posePrev[o+6]], [poseNext[o+3], poseNext[o+4], poseNext[o+5], poseNext[o+6]], u);
-      shown.set(q, o+3);
-    }
-    const [x, y, z, w] = [shown[o+3], shown[o+4], shown[o+5], shown[o+6]];
-    M.set([1-2*(y*y+z*z), 2*(x*y+z*w), 2*(x*z-y*w), 0, 2*(x*y-z*w), 1-2*(x*x+z*z), 2*(y*z+x*w), 0, 2*(x*z+y*w), 2*(y*z-x*w), 1-2*(x*x+y*y), 0, shown[o], shown[o+1], shown[o+2], 1], i*16); }
+  syncShadow();
+  for (let i = 0; i < N; i++) { const o = i*7, x = shown[o+3], y = shown[o+4], z = shown[o+5], w = shown[o+6], m = i*16;
+    M[m] = 1-2*(y*y+z*z); M[m+1] = 2*(x*y+z*w); M[m+2] = 2*(x*z-y*w); M[m+3] = 0;
+    M[m+4] = 2*(x*y-z*w); M[m+5] = 1-2*(x*x+z*z); M[m+6] = 2*(y*z+x*w); M[m+7] = 0;
+    M[m+8] = 2*(x*z+y*w); M[m+9] = 2*(y*z-x*w); M[m+10] = 1-2*(x*x+y*y); M[m+11] = 0;
+    M[m+12] = shown[o]; M[m+13] = shown[o+1]; M[m+14] = shown[o+2]; M[m+15] = 1; }
   const E = t?.E, mv = (i, x, y, z) => { M[i*16+12] = x; M[i*16+13] = y; M[i*16+14] = z; };
   if (topView && E && t.G.ph >= PH.play && t.G.seats[mySeat()] === t.me && !E.r) { // 俯視時自己的手牌放平給自己看，位置不變
     const th = mySeat()*Math.PI/2, [x, y, z, w] = qmul(qy(th), [Math.sin(.11), 0, 0, Math.cos(.11)]); for (const id of (t.view?.hid?.[mySeat()] || [])) { const i = instOf.get(id); if (i === undefined || shown[i*7+1] >= 2.6) continue; M.set([1-2*(y*y+z*z), 2*(x*y+z*w), 2*(x*z-y*w), 0, 2*(x*y-z*w), 1-2*(x*x+z*z), 2*(y*z+x*w), 0, 2*(x*z+y*w), 2*(y*z-x*w), 1-2*(x*x+y*y), 0, shown[i*7], 1.6, shown[i*7+2], 1], i*16); } }
@@ -755,9 +825,9 @@ function frame(now) {
   face.instanceMatrix.needsUpdate = true;
   handM.forEach(h => h.visible = false); if (prac) pracTick(now, dt);
   if (t && hot(t.G.ph)) {
-    { const s = mySeat(); mine.hands.slice(0, 2).forEach((h, i) => { if (!Array.isArray(h)) return; const m = handM[s*2+i], x = num(h[0], -33.5, 33.5), z = num(h[1], -33.5, 33.5), y = h[2] === 1 ? 10 : 3.4;
-        m.visible = true; m.rotation.y = s*Math.PI/2; m.position.set(x, y, z); }); }
-    if (t.bh) for (const q in t.bh) { const s = q & 3, h = t.bh[q], m = handM[s*2]; if (!Array.isArray(h) || m.visible) continue; const k = m.userData.on ? 1-Math.exp(-dt*18) : 1; m.visible = true; m.rotation.y = s*Math.PI/2; m.position.set(m.position.x+(num(h[0], -34, 34)-m.position.x)*k, 3.4, m.position.z+(num(h[1], -34, 34)-m.position.z)*k); }
+    { const s = mySeat(), lim = handLim(); for (let i = 0; i < 2; i++) { const h = mine.hands[i]; if (!Array.isArray(h)) continue; const m = handM[s*2+i], x = num(h[0], -lim, lim), z = num(h[1], -lim, lim), y = h[2] === 1 ? 10 : 3.4;
+        m.visible = true; m.rotation.y = s*Math.PI/2; m.position.set(x, y, z); } }
+    if (t.bh) for (const q in t.bh) { const s = q & 3, h = t.bh[q], m = handM[s*2]; if (!Array.isArray(h) || m.visible) continue; const k = m.userData.on ? 1-Math.exp(-dt*18) : 1, lim = handLim(); m.visible = true; m.rotation.y = s*Math.PI/2; m.position.set(m.position.x+(num(h[0], -lim, lim)-m.position.x)*k, 3.4, m.position.z+(num(h[1], -lim, lim)-m.position.z)*k); }
     if (t.G.ph === PH.wash && nb && now - mixT > 500) { mixT = now; mix = mixed(target, nb); hudMix(); }
   }
   if (t && (hot(t.G.ph) || P5(t.G.ph))) {
@@ -772,19 +842,22 @@ const stats0 = G => { if (G.ph === PH.wash) { G.st = [0, 0, 0]; hitSeen = 0; } }
 /* ---------- 聲音：牌撞牌 ---------- */
 let ac, nz;
 function audio() { if (ac) { ac.resume?.(); return; } try { ac = new AudioContext(); nz = ac.createBuffer(1, 2400, ac.sampleRate); const d = nz.getChannelData(0); let s = 11; for (let i = 0; i < d.length; i++) { s = s*16807 % 2147483647; d[i] = (s/1073741823-1)*Math.exp(-i/260); } } catch {} }
+let clackAt = 0;
 function clack(n, loud) {
-  if (!sound || !ac) return; n = Math.min(5, n);
-  for (let i = 0; i < n; i++) { const a = ac.currentTime + i*.011, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), v = (hitSeen*31 + i*57) % 100/100;
-    s.buffer = nz; s.playbackRate.value = .8 + v*.7; f.type = 'bandpass'; f.frequency.value = 1700 + v*2300; f.Q.value = 3.2; g.gain.value = (.12 + num(loud, 0, 1)*.8)/Math.sqrt(n); s.connect(f).connect(g).connect(ac.destination); s.start(a); }
+  if (!sound || !ac) return;
+  const t = ac.currentTime; if (t - clackAt < (isMobile() ? 0.04 : 0.028)) return; clackAt = t;
+  n = Math.min(isMobile() ? 3 : 4, n);
+  for (let i = 0; i < n; i++) { const a = t + i*.011, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), v = (hitSeen*31 + i*57) % 100/100;
+    s.buffer = nz; s.playbackRate.value = .8 + v*.7; f.type = 'bandpass'; f.frequency.value = 1700 + v*2300; f.Q.value = 3.2; g.gain.value = (.12 + num(loud, 0, 1)*.8)/Math.sqrt(n); s.connect(f).connect(g).connect(ac.destination); s.start(a); s.onended = () => { try { s.disconnect(); f.disconnect(); g.disconnect(); } catch {} }; }
 }
 
 /* ---------- 手勢 ---------- */
 const ptr = new Map(), cv = $('view');
-function at(e, y) { const [px, py] = local(e), v = new THREE.Vector2(px/W*2-1, 1-py/H*2); ray.setFromCamera(v, cam); const o = ray.ray.origin, d = ray.ray.direction, k = (y-o.y)/d.y; return [Math.round(num(o.x+d.x*k, -33.5, 33.5)*50)/50, Math.round(num(o.z+d.z*k, -33.5, 33.5)*50)/50]; }
+function at(e, y) { const [px, py] = local(e), v = new THREE.Vector2(px/W*2-1, 1-py/H*2); ray.setFromCamera(v, cam); const o = ray.ray.origin, d = ray.ray.direction, k = (y-o.y)/d.y, lim = handLim(); return [Math.round(num(o.x+d.x*k, -lim, lim)*50)/50, Math.round(num(o.z+d.z*k, -lim, lim)*50)/50]; }
 const hold = e => { try { cv.setPointerCapture(e.pointerId); } catch {} };
 /* 每個畫面都能往上滑看特寫；搓牌時桌面是用來搓的，所以從桌邊的木框開始滑 */
 function look(e, tap) { if (drag) return; const [px, py] = local(e); hold(e); drag = { peek: 1, px, py, b: -1, tap, id: e.pointerId }; }
-function offFelt(e) { const [px, py] = local(e); ray.setFromCamera(new THREE.Vector2(px/W*2-1, 1-py/H*2), cam); const o = ray.ray.origin, d = ray.ray.direction; if (d.y > -.02) return true; const k = -o.y/d.y; return Math.abs(o.x + d.x*k) > HALF || Math.abs(o.z + d.z*k) > HALF; }
+function offFelt(e) { const [px, py] = local(e); ray.setFromCamera(new THREE.Vector2(px/W*2-1, 1-py/H*2), cam); const o = ray.ray.origin, d = ray.ray.direction; if (d.y > -.02) return true; const k = -o.y/d.y, lim = washReach() ? HALF + 1.6 : HALF; return Math.abs(o.x + d.x*k) > lim || Math.abs(o.z + d.z*k) > lim; }
 function pickWind([x, z]) { const G = table.G; if (G.ph !== PH.pick || picker(G) !== mySeat()) return; let best = -1, d = 5; WINDS.forEach((i, w) => { const k = Math.hypot(shown[i*7]-x, shown[i*7+2]-z); if (k < d && !G.pk.includes(w)) { d = k; best = w; } }); if (best >= 0) { mine.pt = [mine.pt[0]+1, best]; say({ pt: mine.pt }); } }
 for (const id of ['panel', 'res']) $(id).addEventListener('pointerdown', e => { if (table && ren && !e.target.closest('button')) look(e); }); // 面板的空白處也可以滑
 cv.addEventListener('pointerdown', e => {
@@ -945,5 +1018,5 @@ import(CDN + 'three@0.170.0/build/three.module.min.js').then(m => { THREE = m; s
   return import(CDN + '@dimforge/rapier3d-compat@0.14.0/rapier.es.js'); })
   .then(async m => { R = m.default?.init ? m.default : m; await R.init(); sim = makeSim(R); hud(); })
   .catch(e => { console.error(e); $('net').textContent = '3D 牌桌載入失敗，請重新整理再試一次。'; if (table) { table.note = '3D 牌桌載入失敗，請重新整理再試一次。'; table.noteT = performance.now() + 1e9; hud(); } });
-window.mj = { faces: () => { const E = table.E, F = face.instanceMatrix.array; return E.h.map(h => h.filter(i => F[i*16] || F[i*16+5] || F[i*16+9]).length); }, options, bot, get table() { return table; }, get sim() { return sim; }, get target() { return target; }, shown, get peers() { return peers; }, at: p => { const v = new THREE.Vector3(...p).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; }, client: p => { const [x, y] = mj.at(p); return rot ? [H-y, x] : [x, y]; } };
+window.mj = { faces: () => { const E = table.E, F = face.instanceMatrix.array; return E.h.map(h => h.filter(i => F[i*16] || F[i*16+5] || F[i*16+9]).length); }, options, bot, get table() { return table; }, get sim() { return sim; }, get target() { return target; }, shown, get peers() { return peers; }, get poseBin() { return poseBin; }, get poseDelay() { return poseDelay; }, get poseCount() { return poseCount; }, get hands() { return mine.hands; }, handLim, at: p => { const v = new THREE.Vector3(...p).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; }, client: p => { const [x, y] = mj.at(p); return rot ? [H-y, x] : [x, y]; } };
 }
