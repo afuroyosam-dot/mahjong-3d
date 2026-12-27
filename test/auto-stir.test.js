@@ -70,7 +70,7 @@ const moved = (A, B) => {
   }
   return { n, max };
 };
-const bh0 = () => bhHands(table.bh?.[table.G.seats.indexOf(human.id)])[0];
+const bh0 = () => bhHands(table.bh?.[0] || table.bh?.[table.G.seats.indexOf(human.id)])[0];
 
 table.intent(human.id, { k: 'rd' });
 for (let n = 0; n < 400 && table.G.ph !== PH.stir; n++) step();
@@ -121,9 +121,9 @@ for (let n = 0; n < 400 && table.G.ph !== PH.wash; n++) step();
 assert.equal(table.G.ph, PH.wash, '應進入洗牌');
 
 step(2);
-assert.equal(table.players.get(human.id).autoStir, true, '進入洗牌應自動開始代搓');
-assert.ok(autoHands().length >= 2, '洗牌代搓應同時出兩隻手');
-assert.equal(table.snapshot(human.id).g.as[table.G.seats.indexOf(human.id)], 1);
+assert.equal(table.autoStir, true, '進入洗牌應自動開始代搓');
+assert.equal(autoHands().length, 2, '洗牌代搓應同時出兩隻手');
+assert.deepEqual(table.snapshot(human.id).g.as, [1, 1, 1, 1]);
 assert.equal(table.rdOf('bot1') === table.G.k || table.G.seats.filter(id => String(id).startsWith('bot')).every(id => table.rdOf(id) === table.G.k), true, '電腦應自動準備，不擋住流程');
 
 const wash0 = table.P.slice();
@@ -139,22 +139,116 @@ assert.ok(outer >= 8, '自動洗牌應把牌帶到外圈，外圈張數 ' + oute
 
 table.intent(human.id, { k: 'h', h: [[9, 7, 0]] });
 step(2);
-assert.ok(autoHands().length >= 2, '玩家插手時自動代搓應繼續');
+assert.equal(autoHands().length, 2, '玩家插手時自動代搓應繼續');
 assert.ok([...table.sim.hands.keys()].some(k => String(k).startsWith(human.id)), '玩家自己的手也應同時在桌上');
 
 assert.equal(table.intent(human.id, { k: 'au', on: 0 }).ok, true);
 table.intent(human.id, { k: 'h', h: 0 });
 step(3);
 assert.deepEqual(autoHands(), [], '洗牌關掉代搓後應停手');
-assert.equal(table.snapshot(human.id).g.as[table.G.seats.indexOf(human.id)], 0);
+assert.deepEqual(table.snapshot(human.id).g.as, [0, 0, 0, 0]);
 
 assert.equal(table.intent(human.id, { k: 'au', on: 1 }).ok, true);
 step(4);
-assert.ok(autoHands().length >= 2, '重新打開代搓應再出手');
+assert.equal(autoHands().length, 2, '重新打開代搓應再出手');
 table.intent(human.id, { k: 'rd' });
 for (let n = 0; n < 400 && table.G.ph === PH.wash; n++) step();
 assert.notEqual(table.G.ph, PH.wash, '準備後應離開洗牌');
-assert.equal(table.players.get(human.id).autoStir, false, '離開洗牌後代搓應自動關閉');
+assert.equal(table.autoStir, false, '離開洗牌後代搓應自動關閉');
 assert.deepEqual(autoHands(), [], '離開洗牌後不該留下自動手');
+
+{
+  let clock4 = 5_000_000;
+  const table4 = new Table(X, '8640', { fast: true, now: () => clock4 });
+  const users = [0, 1, 2, 3].map(i => ({ id: 'p' + i, token: 'pt' + i, ws: { readyState: 1 } }));
+  users.forEach((u, i) => table4.join(u, 'P' + i));
+  const step4 = (n = 1) => { for (let i = 0; i < n; i++) { clock4 += 50; table4.tick(1 / 20); } };
+  const autoN = () => [...table4.sim.hands.keys()].filter(k => String(k).startsWith('auto')).length;
+  const autoPalms = () => {
+    if (!table4.wash) return 0;
+    let n = 0; for (let p = 8; p < 16; p++) if (table4.wash.palms[p].on) n++;
+    return n;
+  };
+  const syncAs = () => users.map(u => table4.snapshot(u.id).g.as);
+  users.forEach(u => table4.intent(u.id, { k: 'rd' }));
+  for (let n = 0; n < 900 && table4.G.ph !== PH.seated; n++) {
+    if (table4.G.ph === 8) {
+      const b = table4.picker();
+      if (b >= 0) {
+        const w = [0, 1, 2, 3].find(x => !table4.G.pk.includes(x));
+        table4.intent(table4.G.seats[b], { k: 'pt', w });
+      }
+    }
+    step4();
+  }
+  assert.equal(table4.G.ph, PH.seated, '四人應完成抽位');
+  users.forEach(u => table4.intent(u.id, { k: 'rd' }));
+  for (let n = 0; n < 500 && table4.G.ph !== PH.wash; n++) step4();
+  assert.equal(table4.G.ph, PH.wash, '四人應進入洗牌');
+  step4(2);
+  assert.equal(table4.autoStir, true, '四人入座進入洗牌應開啟全桌代搓');
+  assert.equal(table4.autoMask(), 1, '全桌代搓遮罩應為單一開關');
+  assert.equal(autoN(), 2, '四人同時在桌也只該有一對代搓手');
+  assert.equal(autoPalms(), 2, '固定點物理只該套用一對代搓掌');
+  assert.ok(syncAs().every(as => as.join() === '1,1,1,1'), '四人應看到同一組代搓開啟狀態');
+  const washBh = table4.snapshot(users[0].id).bh;
+  assert.equal(Object.keys(washBh || {}).length, 1, '代搓手位只該送出一組軌跡');
+
+  assert.equal(table4.intent(users[0].id, { k: 'au', on: 0 }).ok, true);
+  step4(2);
+  assert.equal(table4.autoStir, false);
+  assert.equal(autoN(), 0, '任一玩家關掉後全桌應停搓');
+  assert.equal(autoPalms(), 0);
+  assert.ok(syncAs().every(as => as.join() === '0,0,0,0'), '座位 0 關掉後其餘座位也應看到關閉');
+
+  assert.equal(table4.intent(users[2].id, { k: 'au', on: 1 }).ok, true);
+  step4(2);
+  assert.equal(table4.autoStir, true);
+  assert.equal(autoN(), 2, '座位 2 重新打開後仍只該有一對代搓手');
+  assert.equal(autoPalms(), 2);
+  assert.ok(syncAs().every(as => as.join() === '1,1,1,1'), '座位 2 打開後四人都應看到開啟');
+
+  table4.intent(users[1].id, { k: 'h', h: [[8, -5, 0]] });
+  table4.intent(users[3].id, { k: 'h', h: [[-7, 6, 0], [4, 4, 0]] });
+  step4(2);
+  assert.equal(autoPalms(), 2, '真人插手時仍只該有一對代搓掌');
+  assert.ok(table4.snapshot(users[1].id).hh?.[table4.G.seats.indexOf(users[1].id)], '真人仍可隨時搓牌');
+}
+
+{
+  const run = toggles => {
+    let clock = 7_000_000;
+    const tb = new Table(X, '8641', { fast: true, now: () => clock });
+    const users = [0, 1, 2, 3].map(i => ({ id: 'q' + i, token: 'qt' + i, ws: { readyState: 1 } }));
+    users.forEach((u, i) => tb.join(u, 'Q' + i));
+    const step = (n = 1) => { for (let i = 0; i < n; i++) { clock += 50; tb.tick(1 / 20); } };
+    users.forEach(u => tb.intent(u.id, { k: 'rd' }));
+    for (let n = 0; n < 900 && tb.G.ph !== PH.seated; n++) {
+      if (tb.G.ph === 8) {
+        const b = tb.picker();
+        if (b >= 0) {
+          const w = [0, 1, 2, 3].find(x => !tb.G.pk.includes(x));
+          tb.intent(tb.G.seats[b], { k: 'pt', w });
+        }
+      }
+      step();
+    }
+    users.forEach(u => tb.intent(u.id, { k: 'rd' }));
+    for (let n = 0; n < 500 && tb.G.ph !== PH.wash; n++) step();
+    step(3);
+    for (const [seat, on, wait] of toggles) {
+      tb.intent(users[seat].id, { k: 'au', on });
+      step(wait);
+    }
+    return { sum: tb.wash.checksum(), auto: tb.washAuto, tick: tb.washTick, as: tb.snapshot(users[0].id).g.as, P: Array.from(tb.P) };
+  };
+  const seq = [[0, 0, 4], [2, 1, 5], [3, 0, 3], [1, 1, 6]];
+  const a = run(seq), b = run(seq);
+  assert.equal(a.sum, b.sum, '相同開關序列的伺服器固定點校驗應一致');
+  assert.equal(a.auto, b.auto);
+  assert.equal(a.tick, b.tick);
+  assert.deepEqual(a.as, b.as);
+  assert.deepEqual(a.P, b.P, '開關代搓後牌位應保持位元一致');
+}
 
 console.log('auto stir ok', { stirMove: +stir1.max.toFixed(2), washMoved: wash1.n, washMax: +wash1.max.toFixed(2), mix0: +mix0.toFixed(3), mix1: +mix1.toFixed(3), outer });

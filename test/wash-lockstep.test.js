@@ -46,6 +46,13 @@ function humanFrame(tick, seatsActive) {
   }
   assert.equal(a.checksum(), b.checksum(), '伺服器與客戶端固定點模擬 640 tick 應完全一致');
   assert.equal(a.tick, 640);
+  let autoOn = 0; for (let p = 8; p < 16; p++) if (a.palms[p].on) autoOn++;
+  assert.equal(autoOn, 2, '即使舊遮罩寫 15，也只該有一對代搓掌');
+  const one = makeWashSim(), many = makeWashSim();
+  one.loadPose(P); many.loadPose(P);
+  one.setMeta(9, 1, 1); many.setMeta(9, 1, 15);
+  for (let t = 0; t < 120; t++) { one.step(emptyFrame(1, 9, 1)); many.step(emptyFrame(15, 9, 1)); }
+  assert.equal(one.checksum(), many.checksum(), 'autoMask 1 與 15 應跑同一條全桌代搓軌跡');
 }
 
 {
@@ -81,11 +88,11 @@ function humanFrame(tick, seatsActive) {
   const spots = [[0, 31.2], [0, -31.2], [31.2, 0], [-31.2, 0], [-30.2, -30.2], [30.2, -30.2], [30.2, 30.2], [-30.2, 30.2]];
   for (let i = 8; i < WASH_N; i++) sim.setTile(i, ((i % 12) - 5.5) * 3.1, (Math.floor(i / 12) - 5.5) * 3.1);
   spots.forEach((s, i) => sim.setTile(i, s[0], s[1]));
-  sim.setMeta(3, 1, 15);
+  sim.setMeta(3, 1, 1);
   const start = spots.map(s => ({ x: s[0], z: s[1], r: Math.hypot(s[0], s[1]) }));
   const minR = start.map(s => s.r);
   for (let t = 0; t < 8 * WASH_HZ; t++) {
-    sim.step(emptyFrame(15, 3, 1));
+    sim.step(emptyFrame(1, 3, 1));
     for (let i = 0; i < 8; i++) {
       const p = sim.pos(i);
       minR[i] = Math.min(minR[i], Math.hypot(p[0], p[2]));
@@ -310,15 +317,15 @@ function humanFrame(tick, seatsActive) {
   const P = layout(true);
   const a = makeWashSim(), b = makeWashSim();
   a.loadPose(P); b.loadPose(P);
-  a.setMeta(11, 1, 15); b.setMeta(11, 1, 15);
+  a.setMeta(11, 1, 1); b.setMeta(11, 1, 1);
   const upEvents = [];
   let maxUp = 0, sawDownAfterUp = 0;
   const seenUp = new Set();
   for (let t = 0; t < 10 * WASH_HZ; t++) {
     const prev = [];
     for (let i = 0; i < WASH_N; i++) prev[i] = a.face[i];
-    a.step(emptyFrame(15, 11, 1));
-    b.step(emptyFrame(15, 11, 1));
+    a.step(emptyFrame(1, 11, 1));
+    b.step(emptyFrame(1, 11, 1));
     let up = 0, newly = 0;
     for (let i = 0; i < WASH_N; i++) {
       if (a.face[i] > 0) up++;

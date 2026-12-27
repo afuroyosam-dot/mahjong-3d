@@ -483,7 +483,7 @@ export function makeWashSim() {
     pinchBy.fill(-1);
   }
 
-  function applySeat(seat, inp, autoOn) {
+  function applySeat(seat, inp) {
     const base = seat * 2;
     const h0 = palms[base], h1 = palms[base + 1];
     if (inp && inp.active) {
@@ -493,9 +493,15 @@ export function makeWashSim() {
     if (inp && inp.active2) {
       h1.on = 1; h1.x = inp.x2; h1.z = inp.z2; h1.vx = inp.vx2; h1.vz = inp.vz2; h1.pinch = 0;
     } else { h1.on = 0; }
-    const a0 = palms[8 + base], a1 = palms[9 + base];
-    if (autoOn) {
-      const hs = washAutoHandsTick(seat, washSeed(seed, seat, gen), tick);
+    if (inp && inp.action === ACT_SLAP) slapAt(inp.ax, inp.az);
+    if (inp && inp.action === ACT_FLIP) flipTile(inp.aid);
+  }
+
+  function applyTableAuto() {
+    const a0 = palms[8], a1 = palms[9];
+    for (let p = 10; p < 16; p++) { palms[p].on = 0; palms[p].auto = 0; }
+    if (autoMask) {
+      const hs = washAutoHandsTick(0, washSeed(seed, 0, gen), tick);
       const p0 = quantizeHand(hs[0][0], hs[0][1], 0, 0);
       const p1 = quantizeHand(hs[1][0], hs[1][1], 0, 0);
       if (a0.on) { a0.vx = Math.trunc((p0.x - a0.x) * 60); a0.vz = Math.trunc((p0.z - a0.z) * 60); }
@@ -505,8 +511,6 @@ export function makeWashSim() {
       a0.on = 1; a0.x = p0.x; a0.z = p0.z; a0.auto = 1;
       a1.on = 1; a1.x = p1.x; a1.z = p1.z; a1.auto = 1;
     } else { a0.on = 0; a1.on = 0; a0.auto = 0; a1.auto = 0; }
-    if (inp && inp.action === ACT_SLAP) slapAt(inp.ax, inp.az);
-    if (inp && inp.action === ACT_FLIP) flipTile(inp.aid);
   }
 
   function underAutoPalm(i) {
@@ -539,7 +543,8 @@ export function makeWashSim() {
     if (frame && frame.seed != null) seed = frame.seed >>> 0;
     if (frame && frame.gen != null) gen = frame.gen | 0;
     for (let p = 0; p < palms.length; p++) palms[p].cd = Math.max(0, palms[p].cd - 1);
-    for (let s = 0; s < 4; s++) applySeat(s, seats ? seats[s] : null, (autoMask >> s) & 1);
+    for (let s = 0; s < 4; s++) applySeat(s, seats ? seats[s] : null);
+    applyTableAuto();
     for (let p = 0; p < palms.length; p++) applyPalm(palms[p]);
     maybeFlipUp();
     integrate();
@@ -721,23 +726,26 @@ export function makeStirSim() {
     }
     return P;
   }
-  function applySeat(seat, inp, autoOn) {
+  function applySeat(seat, inp) {
     const base = seat * 2;
     const h0 = palms[base], h1 = palms[base + 1];
     if (inp && inp.active) { h0.on = 1; h0.x = inp.x; h0.z = inp.z; h0.vx = inp.vx; h0.vz = inp.vz; }
     else h0.on = 0;
     if (inp && inp.active2) { h1.on = 1; h1.x = inp.x2; h1.z = inp.z2; h1.vx = inp.vx2; h1.vz = inp.vz2; }
     else h1.on = 0;
-    const a0 = palms[8 + base];
-    if (autoOn) {
-      const hs = stirAutoHandTick(seat, washSeed(seed0, seat, 1), tick);
+  }
+  function applyTableAuto() {
+    const a0 = palms[8];
+    for (let p = 9; p < 16; p++) palms[p].on = 0;
+    if (autoMask) {
+      const hs = stirAutoHandTick(0, washSeed(seed0, 0, 1), tick);
       const p0 = quantizeHand(hs[0], hs[1], 0, 0);
       if (a0.on) { a0.vx = Math.trunc((p0.x - a0.x) * 60); a0.vz = Math.trunc((p0.z - a0.z) * 60); }
       else { a0.vx = 0; a0.vz = 0; }
       a0.on = 1; a0.x = p0.x; a0.z = p0.z;
     } else a0.on = 0;
   }
-  let seed0 = 1;
+  let seed0 = 1, autoMask = 0;
   function applyPalm(p) {
     if (!p.on) return;
     const sp = hypotQSafe(p.vx, p.vz);
@@ -804,9 +812,10 @@ export function makeStirSim() {
   }
   function step(frame) {
     const seats = frame && frame.seats ? frame.seats : frame;
-    const autoMask = frame && frame.autoMask != null ? frame.autoMask | 0 : 0;
+    autoMask = frame && frame.autoMask != null ? frame.autoMask | 0 : 0;
     if (frame && frame.seed != null) seed0 = frame.seed >>> 0;
-    for (let s = 0; s < 4; s++) applySeat(s, seats ? seats[s] : null, (autoMask >> s) & 1);
+    for (let s = 0; s < 4; s++) applySeat(s, seats ? seats[s] : null);
+    applyTableAuto();
     for (let p = 0; p < palms.length; p++) applyPalm(palms[p]);
     integrate();
     collideWinds();

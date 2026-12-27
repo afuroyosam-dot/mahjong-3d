@@ -33,7 +33,7 @@ table.intent(human.id, { k: 'rd' });
 for (let n = 0; n < 400 && table.G.ph !== PH.wash; n++) step();
 assert.equal(table.G.ph, PH.wash, '應進入洗牌');
 step(2);
-assert.equal(table.players.get(human.id).autoStir, true, '洗牌應自動代搓');
+assert.equal(table.autoStir, true, '洗牌應自動代搓');
 
 const snap0 = table.snapshot(human.id);
 assert.ok(snap0.bh && Object.keys(snap0.bh).length, '代搓手位仍可供預測');

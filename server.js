@@ -104,8 +104,10 @@ wss.on('connection', ws => {
   ws.alive = true; ws.on('pong', () => ws.alive = true); ws.on('error', () => {});
   const early = setTimeout(() => u || ws.terminate(), 5000);
   ws.on('message', raw => {
-    const now = Date.now(); bucket = Math.min(120, bucket + (now - last) * .08); last = now; if (--bucket < 0) return;
+    const now = Date.now(); bucket = Math.min(120, bucket + (now - last) * .08); last = now;
     let m; try { m = JSON.parse(raw); } catch { return; } if (!m || typeof m !== 'object') return;
+    const flood = m.t === 'in' && (m.k === 'h' || m.k === 'wi');
+    if (--bucket < 0 && flood) return;
     if (m.t === 'hello' && !u) {
       clearTimeout(early);
       u = typeof m.token === 'string' && users.get(m.token);
