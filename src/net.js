@@ -5,7 +5,7 @@ window.claude = (() => {
   let ws = null, me = '', token = '', up = false, wait = 500, ready;
   const first = new Promise(r => ready = r);
   const conn = new Set(), lobbySubs = new Set();
-  let lobbyTables = [], tableHandler = null, poseHandler = null, rejectHandler = null, kickHandler = null, washHandler = null, tableCode = '', lastSt = null, lastPose = null;
+  let lobbyTables = [], tableHandler = null, poseHandler = null, rejectHandler = null, kickHandler = null, washHandler = null, rtcHandler = null, tableCode = '', lastSt = null, lastPose = null;
   try { token = sessionStorage.getItem('mj-token') || ''; } catch {}
   const post = m => { if (up) ws.send(JSON.stringify(m)); };
   function open() {
@@ -29,6 +29,7 @@ window.claude = (() => {
       if (m.t === 'pong') return;
       if (m.t === 'no') { rejectHandler?.(m); return; }
       if (m.t === 'kick') { tableCode = ''; tableHandler = null; kickHandler?.(m); post({ t: 'join', r: 'lobby' }); return; }
+      if (m.t === 'ai_speak' || String(m.t || '').startsWith('rtc_')) { rtcHandler?.(m); return; }
     };
     ws.onclose = e => {
       if (e.code === 4000) { up = false; conn.forEach(f => f(false)); return; }
@@ -65,7 +66,10 @@ window.claude = (() => {
     onPose(f) { poseHandler = f; if (f && lastPose) f(lastPose); },
     onWash(f) { washHandler = f; },
     onReject(f) { rejectHandler = f; },
-    onKick(f) { kickHandler = f; }
+    onKick(f) { kickHandler = f; },
+    onRtc(f) { rtcHandler = f; },
+    rtc(m) { post(m); },
+    speech(text) { post({ t: 'player_speech', text }); }
   };
   return {
     use: async n => n === 'room' ? (await Promise.race([first, new Promise(r => setTimeout(() => r(false), 8000))])) && lobbyApi : null,

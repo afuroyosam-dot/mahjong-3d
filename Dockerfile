@@ -3,6 +3,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY server.js build.js ./
+COPY server ./server
 COPY src ./src
 COPY shared ./shared
 COPY public/voices ./public/voices

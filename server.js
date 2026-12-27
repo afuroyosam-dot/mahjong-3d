@@ -7,13 +7,18 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { loadEngine } from './src/engine.js';
 import { Table, nick } from './src/table.js';
+import { iceServersFromEnv, relayRtc, micSnapshot, dropSeat, humanSeatOf } from './server/rtc.js';
+import { makeDirector } from './server/aiChat.js';
+import { transcribeScribe } from './server/tts.js';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const PORT = process.env.PORT || 3000;
 const ORIGIN = (process.env.ORIGIN || '').split(',').filter(Boolean);
 const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.mp3': 'audio/mpeg' };
-const MAX_MSG = 16 * 1024, ROOM = /^(lobby|table-\d{4})$/;
+const MAX_MSG = 64 * 1024, ROOM = /^(lobby|table-\d{4})$/;
 const FAST = process.env.MJ_FAST === '1';
+const director = makeDirector();
+const STT_MAX = 1500 * 1024;
 
 const X = await loadEngine();
 const tables = new Map();
@@ -22,9 +27,33 @@ const byId = new Map();
 const lobby = new Set();
 const rid = n => randomBytes(n).toString('hex');
 
-const server = http.createServer((q, s) => {
+function readBody(q, limit) {
+  return new Promise((ok, bad) => {
+    const chunks = []; let n = 0;
+    q.on('data', c => { n += c.length; if (n > limit) { q.destroy(); bad(new Error('too big')); } else chunks.push(c); });
+    q.on('end', () => ok(Buffer.concat(chunks)));
+    q.on('error', bad);
+  });
+}
+
+const server = http.createServer(async (q, s) => {
   let p, voiceV = ''; try { const u = new URL(q.url, 'http://x'); p = decodeURIComponent(u.pathname); voiceV = u.searchParams.get('v') || ''; } catch { s.writeHead(400).end(); return; }
   if (p === '/healthz') { s.end('ok'); return; }
+  if (p === '/api/rtc-config') {
+    s.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' }).end(JSON.stringify({ iceServers: iceServersFromEnv() }));
+    return;
+  }
+  if (p === '/api/stt') {
+    if (q.method !== 'POST') { s.writeHead(405).end(); return; }
+    try {
+      const buf = await readBody(q, STT_MAX);
+      const text = await transcribeScribe(buf, q.headers['content-type'] || 'audio/webm');
+      s.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' }).end(JSON.stringify({ text: text || '' }));
+    } catch {
+      s.writeHead(400, { 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify({ text: '' }));
+    }
+    return;
+  }
   const f = path.join(DIR, p === '/' ? 'index.html' : p);
   if (!f.startsWith(DIR + path.sep)) { s.writeHead(403).end(); return; }
   fs.readFile(f, (e, b) => {
@@ -42,6 +71,18 @@ function sendBin(u, buf) { if (u?.ws?.readyState === 1 && buf) try { if (u.ws.bu
 function lobbyState() { return { t: 'lb', tables: [...tables.values()].map(tb => tb.lobbyInfo()).slice(0, 12) }; }
 function castLobby() { const m = lobbyState(); for (const id of lobby) send(byId.get(id), m); }
 function tableOf(u) { return u?.table ? tables.get(u.table) : null; }
+function castTable(tb, obj, exceptId) {
+  if (!tb || !obj) return;
+  for (const p of tb.players.values()) {
+    if (p.gone || !p.ws || (exceptId && p.id === exceptId)) continue;
+    send(byId.get(p.id), obj);
+  }
+}
+function dropVoice(tb, userId) {
+  if (!tb || !userId) return;
+  const seat = tb.G.seats.indexOf(userId);
+  if (seat >= 0) castTable(tb, dropSeat(tb, seat));
+}
 
 function bumpTable(tb) {
   if (!tb) return;
@@ -137,7 +178,7 @@ wss.on('connection', ws => {
             u.table = null; lobby.add(u.id);
             send(u, { t: 'kick', why: '你已被房主移出牌桌' });
             send(u, lobbyState());
-          } else { send(u, tb.snapshot(u.id)); bumpTable(tb); }
+          } else { send(u, tb.snapshot(u.id)); send(u, micSnapshot(tb)); bumpTable(tb); }
         }
       }
       return;
@@ -148,7 +189,7 @@ wss.on('connection', ws => {
     if (m.t === 'join' && typeof m.r === 'string' && ROOM.test(m.r)) {
       if (m.r === 'lobby') { lobby.add(u.id); send(u, lobbyState()); return; }
       const code = m.r;
-      if (u.table && u.table !== code) { tables.get(u.table)?.leave(u.id, true); }
+      if (u.table && u.table !== code) { const prev = tables.get(u.table); dropVoice(prev, u.id); prev?.leave(u.id, true); }
       const tb = ensureTable(code);
       u.name = nick(m.n || u.name);
       if (m.v || m.voice) u.voice = m.v || m.voice;
@@ -167,6 +208,7 @@ wss.on('connection', ws => {
       }
       lobby.delete(u.id);
       send(u, tb.snapshot(u.id));
+      send(u, micSnapshot(tb));
       bumpTable(tb);
       castLobby();
       return;
@@ -174,6 +216,7 @@ wss.on('connection', ws => {
     if (m.t === 'leave') {
       if (u.table) {
         const tb = tables.get(u.table);
+        dropVoice(tb, u.id);
         tb?.leave(u.id, true);
         bumpTable(tb);
         u.table = null; castLobby();
@@ -194,10 +237,28 @@ wss.on('connection', ws => {
             lobby.add(victim.id);
             send(victim, lobbyState());
           }
+          if (r.seat >= 0) castTable(tb, dropSeat(tb, r.seat));
         }
         bumpTable(tb); castLobby();
         if (u.table) send(u, tb.snapshot(u.id));
       }
+      return;
+    }
+    if ((m.t === 'rtc_mic_state' || m.t === 'rtc_offer' || m.t === 'rtc_answer' || m.t === 'rtc_ice') && u.table) {
+      const tb = tables.get(u.table); if (!tb) return;
+      const r = relayRtc(tb, u, m);
+      if (!r.ok) { send(u, { t: 'no', why: r.why || '不行' }); return; }
+      if (r.broadcast) castTable(tb, r.broadcast);
+      else if (r.toId) send(byId.get(r.toId), r.relay);
+      return;
+    }
+    if (m.t === 'player_speech' && u.table) {
+      const tb = tables.get(u.table); if (!tb) return;
+      if (humanSeatOf(tb, u.id) < 0) return;
+      const now = Date.now();
+      if (u.speechAt && now - u.speechAt < 900) return;
+      u.speechAt = now;
+      director.onPlayerSpeech(tb, m.text, payload => castTable(tb, payload)).catch(() => {});
       return;
     }
     if (m.t === 'in' && u.table) {
@@ -219,7 +280,7 @@ wss.on('connection', ws => {
     clearTimeout(early);
     if (!u || u.ws !== ws) return;
     u.ws = null; lobby.delete(u.id);
-    if (u.table) { const tb = tables.get(u.table); tb?.leave(u.id, false); bumpTable(tb); }
+    if (u.table) { const tb = tables.get(u.table); dropVoice(tb, u.id); tb?.leave(u.id, false); bumpTable(tb); }
     u.bye = setTimeout(() => {
       const tb = u.table && tables.get(u.table);
       if (tb) {
@@ -238,7 +299,9 @@ setInterval(() => {
   const simGap = FAST ? 33 : 33;
   for (const [code, tb] of tables) {
     tb.tick(dt);
-    if (tb.closeIfDeserted()) { tables.delete(code); castLobby(); continue; }
+    const evs = tb.drainChatEvents?.() || [];
+    for (const ev of evs) director.onGameEvent(tb, ev, payload => castTable(tb, payload)).catch(() => {});
+    if (tb.closeIfDeserted()) { director.drop(code); tables.delete(code); castLobby(); continue; }
     const sim = tb.needsSim();
     if (!tb.dirty && !sim) continue;
     if (sim && now - (tb.lastPush || 0) < simGap && !tb.forcePush) continue;
