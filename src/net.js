@@ -5,7 +5,7 @@ window.claude = (() => {
   let ws = null, me = '', token = '', up = false, wait = 500, ready;
   const first = new Promise(r => ready = r);
   const conn = new Set(), lobbySubs = new Set();
-  let lobbyTables = [], tableHandler = null, poseHandler = null, rejectHandler = null, kickHandler = null, tableCode = '', lastSt = null, lastPose = null;
+  let lobbyTables = [], tableHandler = null, poseHandler = null, rejectHandler = null, kickHandler = null, washHandler = null, tableCode = '', lastSt = null, lastPose = null;
   try { token = sessionStorage.getItem('mj-token') || ''; } catch {}
   const post = m => { if (up) ws.send(JSON.stringify(m)); };
   function open() {
@@ -25,6 +25,7 @@ window.claude = (() => {
       }
       if (m.t === 'lb') { lobbyTables = m.tables || []; lobbySubs.forEach(f => f(lobbyTables)); return; }
       if (m.t === 'st') { lastSt = m; tableHandler?.(m); return; }
+      if (m.t === 'wi' || m.t === 'wc' || m.t === 'w0') { washHandler?.(m); return; }
       if (m.t === 'pong') return;
       if (m.t === 'no') { rejectHandler?.(m); return; }
       if (m.t === 'kick') { tableCode = ''; tableHandler = null; kickHandler?.(m); post({ t: 'join', r: 'lobby' }); return; }
@@ -62,6 +63,7 @@ window.claude = (() => {
     kick(target) { post({ t: 'kick', ...(target && typeof target === 'object' ? target : { id: target }) }); },
     onState(f) { tableHandler = f; if (f && lastSt) f(lastSt); },
     onPose(f) { poseHandler = f; if (f && lastPose) f(lastPose); },
+    onWash(f) { washHandler = f; },
     onReject(f) { rejectHandler = f; },
     onKick(f) { kickHandler = f; }
   };

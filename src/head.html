@@ -120,6 +120,7 @@ i{font-style:normal}#acts i,#res i{display:inline-block;width:27px;height:36px;b
 .land.top #play,.land.peek #play{left:auto;right:10px;bottom:16px;width:150px}.land.top #clock,.land.peek #clock{width:120px}
 .peek #seats,.peek #info,.peek #bar,.peek #panel,.peek #res,.peek #dock,.peek #meter,.peek #back,.peek #sortb{opacity:0;pointer-events:none}#seats,#info,#bar,#panel,#res,#dock,#meter{transition:opacity .2s}#panel,#res{touch-action:none}
 #sortb{position:absolute;left:12px;bottom:168px;z-index:5;min-width:52px;min-height:36px;padding:5px 12px;font:700 15px/1.2 var(--sans);box-shadow:0 4px 0 var(--jade),0 6px 0 var(--jade2),0 8px 12px #0006}
+#sortb[aria-pressed=true]{background:var(--jade2);color:var(--ink)}
 .land #sortb{left:8px;bottom:118px;min-height:34px;padding:4px 10px;font-size:14px}
 @media (max-height:400px){.land #sortb{left:8px;bottom:108px;min-width:46px;min-height:32px;padding:3px 8px;font-size:13px}}
 .cine #sortb{opacity:0;pointer-events:none}
@@ -226,7 +227,7 @@ body.shake #stage{animation:shake .42s ease-in-out}
   <div id="da" role="status" hidden><span class="who"><b></b><em></em></span><span class="tiles"></span></div>
   <div id="sayb" role="status" hidden></div>
   <div id="cry" role="status" hidden><div class="rays"></div><div class="burst"></div><div class="tileface"></div><b></b><div class="tags"></div><span></span></div>
-  <button class="tile" id="sortb" hidden>理牌</button>
+  <button class="tile" id="sortb" hidden aria-pressed="true">自動理牌</button>
   <button class="tile" id="back" hidden>結算</button>
   <div id="res" role="dialog" aria-label="結算" hidden></div>
   <div id="meter" hidden><div><span id="mixbar"></span></div><span id="mixt"></span></div>

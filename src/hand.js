@@ -2,6 +2,13 @@
 function stdHandOrder(ids, kindOfId) {
   return (ids || []).slice().sort((a, b) => (kindOfId(a) - kindOfId(b)) || (a - b));
 }
+function autoSortedHand(ids, drawn, kindOfId) {
+  const list = Array.isArray(ids) ? ids.slice() : [];
+  if (drawn != null && drawn >= 0 && list.includes(drawn)) {
+    return [...stdHandOrder(list.filter(id => id !== drawn), kindOfId), drawn];
+  }
+  return stdHandOrder(list, kindOfId);
+}
 function syncHandOrder(prev, ids, opt) {
   const list = Array.isArray(ids) ? ids.slice() : [];
   if (!list.length) return [];
