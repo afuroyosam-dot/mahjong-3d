@@ -1454,8 +1454,8 @@ const u01 = n => {
   n ^= n >>> 13;
   return (n >>> 0) / 4294967296;
 };
-const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
-const clampHand = (x, z) => [Math.round(clamp(x, -LIM, LIM) * 50) / 50, Math.round(clamp(z, -LIM, LIM) * 50) / 50];
+const clampHandAxis = (v, a, b) => v < a ? a : v > b ? b : v;
+const clampHand = (x, z) => [Math.round(clampHandAxis(x, -LIM, LIM) * 50) / 50, Math.round(clampHandAxis(z, -LIM, LIM) * 50) / 50];
 const smooth = t => t * t * (3 - 2 * t);
 
 function washSeed(t0, k, seat) {
