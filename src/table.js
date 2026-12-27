@@ -42,7 +42,7 @@ export class Table {
     this.washT = 0; this.idle = {}; this.seenActs = {};
     this.rollT = 0; this.askT = 0; this.gotT = 0; this.dealT = 0; this.stepT = 0; this.pickT = 0; this.openT = 0;
     this.hash = null; this.salt = null; this.wallOrder = null; this.proof = null;
-    this.gathering = false; this.dirty = true; this.nb = null;
+    this.gathering = false; this.dirty = true; this.forcePush = true; this.lastPush = 0; this.nb = null;
     this.awayT = +process.env.AWAY || 4000; this.graceT = +process.env.GRACE || 60000;
     this.botAt = {}; this.note = '';
   }
@@ -452,19 +452,26 @@ export class Table {
     if (this.humanCount() === 0 && this.ghosts.size === 0 && G.ph !== 0) { /* keep until humans gone handled by server */ }
     return simNeed;
   }
-  snapshot(playerId) {
-    const X = this.X, G = this.G, p = this.players.get(playerId);
-    const seat = p ? G.seats.indexOf(playerId) : -1;
-    const vis = visibleKinds(X, G, this.E, this.P, seat);
-    const hands = [];
+  sharedFog() {
+    const X = this.X, G = this.G, hands = [];
     if (hot(G.ph)) {
       for (const q of this.players.values()) if (!q.gone && Array.isArray(q.hands)) q.hands.forEach(h => { if (Array.isArray(h)) hands.push(h); });
       if (this.bh) for (const s in this.bh) hands.push(this.bh[s]);
     }
     const hide = hot(G.ph) ? occluded(this.P, hands) : new Uint8Array(144);
+    if (G.ph === PH.stir) for (let i = 0; i < 144; i++) if (!X.WINDS.includes(i)) hide[i] = 0; // 凍住的牌不因手掌經過而換代號
     for (let i = 0; i < 144; i++) {
       if (hide[i] && !this.fog.occ[i]) this.fog.occ[i] = 1;
       else if (!hide[i] && this.fog.occ[i]) { this.fog.occ[i] = 0; this.fog.remap(i); }
+    }
+    return hide;
+  }
+  snapshot(playerId, hide) {
+    const X = this.X, G = this.G, p = this.players.get(playerId);
+    const seat = p ? G.seats.indexOf(playerId) : -1;
+    const vis = visibleKinds(X, G, this.E, this.P, seat);
+    hide = hide || this.sharedFog();
+    for (let i = 0; i < 144; i++) {
       if (X.upY(this.P, i) < -0.4 && vis.has(i) === false && this.fog.wasUp?.[i]) this.fog.remap(i);
     }
     this.fog.wasUp ||= new Uint8Array(144);
@@ -478,6 +485,15 @@ export class Table {
       dice: G.dc || 0, hash: this.hash, proof: G.ph === PH.end || G.ph === PH.look ? this.proof : null,
       bh: hot(G.ph) ? this.bh : null, sim: this.needsSim()
     };
+  }
+  snapshots() {
+    const hide = this.sharedFog();
+    const out = new Map();
+    for (const p of this.players.values()) {
+      if (p.gone || !p.ws) continue;
+      out.set(p.id, this.snapshot(p.id, hide));
+    }
+    return out;
   }
   lobbyInfo() {
     const ids = this.G.seats.filter(Boolean);

@@ -58,17 +58,19 @@ function wallPlan(P) {
 
 function makeSim(R) {
   const world = new R.World({ x: 0, y: -981, z: 0 });
-  world.timestep = 1/90;
+  world.timestep = 1/40;
+  world.numSolverIterations = 3;
+  world.numAdditionalFrictionIterations = 2;
   const ev = new R.EventQueue(true);
   const wall = (x, y, z, hx, hy, hz) => world.createCollider(R.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setFriction(.32).setRestitution(.12));
   wall(0, -5, 0, 60, 5, 60); wall(0, 45, 0, 60, 5, 60);
   for (const s of [-1, 1]) { wall(s*(HALF+5), 20, 0, 5, 25, 60); wall(0, 20, s*(HALF+5), 60, 25, 5); }
-  const B = [], C = new Map();
+  const B = [], Col = [], C = new Map();
   for (let i = 0; i < N; i++) {
     const b = world.createRigidBody(R.RigidBodyDesc.dynamic().setLinearDamping(.9).setAngularDamping(1.1));
     const c = world.createCollider(R.ColliderDesc.cuboid(TW/2, TH/2, TL/2).setMass(1).setFriction(.22).setRestitution(.18)
       .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS), b);
-    B.push(b); C.set(c.handle, i);
+    B.push(b); Col.push(c); C.set(c.handle, i);
   }
   const D = [0, 1, 2].map(k => { const b = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(k*2, -20, 0).setLinearDamping(.25).setAngularDamping(.35));
     world.createCollider(R.ColliderDesc.roundCuboid(.68, .68, .68, .12).setMass(.35).setFriction(.3).setRestitution(.52), b); return b; }), tw = new Map();
@@ -78,12 +80,20 @@ function makeSim(R) {
   const S = { hits: 0, flips: 0, loud: 0, secs: 0 };
 
   const kin = (on, ids) => B.forEach((b, i) => (!ids || ids.includes(i)) && b.setBodyType(on ? R.RigidBodyType.KinematicPositionBased : R.RigidBodyType.Dynamic, true));
+  const setColliders = on => Col.forEach(c => c.setEnabled(!!on));
+  const freezeIdle = ids => { // 洗風牌：其餘 140 張完全固定，不參與碰撞
+    const keep = new Set(ids);
+    for (let i = 0; i < N; i++) {
+      if (keep.has(i)) { B[i].setBodyType(R.RigidBodyType.Dynamic, true); Col[i].setEnabled(true); }
+      else { B[i].setBodyType(R.RigidBodyType.Fixed, true); B[i].setLinvel({ x: 0, y: 0, z: 0 }, true); B[i].setAngvel({ x: 0, y: 0, z: 0 }, true); Col[i].setEnabled(false); }
+    }
+  };
   const place = (i, p, q) => { B[i].setTranslation({ x: p[0], y: p[1], z: p[2] }, true); B[i].setRotation({ x: q[0], y: q[1], z: q[2], w: q[3] }, true); };
   const read = P => { for (let i = 0; i < N; i++) { const t = B[i].translation(), r = B[i].rotation(); P.set([t.x, t.y, t.z, r.x, r.y, r.z, r.w], i*7); } return P; };
   const cur = () => read(new Float32Array(N*7));
-  const load = P => { hands.clear(); tw.clear(); anim = null; live = false; kin(true); for (let i = 0; i < N; i++) place(i, P.subarray(i*7, i*7+3), P.subarray(i*7+3, i*7+7)); };
+  const load = P => { hands.clear(); tw.clear(); anim = null; live = false; part = bowl = false; setColliders(true); kin(true); for (let i = 0; i < N; i++) place(i, P.subarray(i*7, i*7+3), P.subarray(i*7+3, i*7+7)); };
   const play = make => {
-    const P = cur(); live = false; kin(true); hands.clear(); tw.clear();
+    const P = cur(); live = false; part = bowl = false; setColliders(true); kin(true); hands.clear(); tw.clear();
     const plan = make(P); let end = 0;
     plan.forEach(st => st.forEach(s => end = Math.max(end, s.t + s.d)));
     anim = { t: 0, end, tiles: plan.map((st, i) => ({ p: [...P.subarray(i*7, i*7+3)], q: [...P.subarray(i*7+3, i*7+7)], st })) };
@@ -119,7 +129,7 @@ function makeSim(R) {
     seatWinds: pk => play(() => { const st = Array.from({ length: N }, () => []);
       pk.forEach(w => { if (w >= 0) st[WINDS[w]].push({ t: 0, d: 1, p: spot(w, 0, 15), q: qy(w*Math.PI/2), h: 3 }); }); return st; }),
     /* ---- 打牌：大部分的牌固定不動，只有打出去的牌和骰子交給物理 ---- */
-    table(loose = []) { anim = null; kin(true); if (loose.length) kin(false, loose); live = part = true; bowl = false; hands.clear(); tw.clear(); },
+    table(loose = []) { anim = null; setColliders(true); kin(true); if (loose.length) kin(false, loose); live = part = true; bowl = false; hands.clear(); tw.clear(); },
     go(i, p, q, o = {}) { B[i].setBodyType(R.RigidBodyType.KinematicPositionBased, true); const st = o.half ? [{ t: 0, d: o.d, p: o.half.slice(0, 3), q: o.half[3], h: 0 }, { t: o.d, d: o.d, p, q, h: 0 }] : [{ t: o.t || 0, d: o.d || .35, p, q, h: o.h ?? 2.5 }]; (o.then2 || []).forEach(s => st.push(s)); tw.set(i, { t: 0, p: null, st, then: o.then }); },
     busy: () => tw.size,
     toss(i, x, z, yaw, vx, vz) { place(i, [x, TH/2+.15, z], qy(yaw)); B[i].setBodyType(R.RigidBodyType.Dynamic, true); B[i].setLinvel({ x: vx, y: 0, z: vz }, true); B[i].setAngvel({ x: 0, y: (vx*Math.cos(yaw) - vz*Math.sin(yaw))*.03, z: 0 }, true); faces[i] = 1; },
@@ -140,7 +150,8 @@ function makeSim(R) {
       return st;
     })),
     release(ids) { // 交給物理（抓位時只放開風牌）
-      anim = null; kin(false, ids); part = bowl = !!ids; live = true; S.hits = S.flips = S.loud = S.secs = 0;
+      anim = null; part = bowl = !!ids; live = true; S.hits = S.flips = S.loud = S.secs = 0;
+      if (ids) freezeIdle(ids); else { setColliders(true); kin(false); }
       const P = cur(); for (let i = 0; i < N; i++) faces[i] = upY(P, i) > 0 ? 1 : -1;
     },
     resume(st) { api.release(); [S.secs, S.hits, S.flips] = st; },
@@ -188,8 +199,10 @@ function makeSim(R) {
     }
   };
 
+  const T = Array.from({ length: N }, () => ({ x: 0, y: 0, z: 0 }));
   function tick(h) {
-    const T = B.map(b => b.translation()), lifted = new Set(); // 幾隻手疊在一起，也只掀一次
+    for (let i = 0; i < N; i++) { const t = B[i].translation(); T[i].x = t.x; T[i].y = t.y; T[i].z = t.z; }
+    const lifted = new Set(); // 幾隻手疊在一起，也只掀一次
     const RP = bowl ? 11 : 7.2; let stir = 0; for (const o of hands.values()) stir = Math.max(stir, o.sp || 0);
     if (bowl && stir > 8) for (const i of WINDS) { const r = Math.hypot(T[i].x, T[i].z), k = Math.max(0, r - 5); if (k && r) { const v = B[i].linvel(), f = Math.min(420, k*55)*h; B[i].applyImpulse({ x: -T[i].x/r*f - v.x*1.2*h, y: 0, z: -T[i].z/r*f - v.z*1.2*h }, true); } }
     for (const o of hands.values()) {
@@ -212,6 +225,8 @@ function makeSim(R) {
           api.go(b, [t.x, y, t.z], turn(g), { d: .15, half: [t.x + vx*.02, Math.max(t.y, y) + up, t.z + vz*.02, turn(g/2)], then: () => { B[b].setBodyType(R.RigidBodyType.Dynamic, true); B[b].setLinvel({ x: 0, y: -10, z: 0 }, true); } }); } }
       // 手掌：壓在掌下的牌被摩擦力帶著走；推得快時掌緣會把牌掀起來
       for (let i = 0; i < N; i++) {
+        if (part && !WINDS.includes(i)) continue; // 洗風牌時手只能推動四張風牌
+        if (!Col[i].isEnabled() || B[i].isFixed()) continue;
         const dx = T[i].x-o.x, dz = T[i].z-o.z, d2 = (dx*dx + dz*dz)/(RP*RP);
         if (d2 > 1 || T[i].y > 7 || sp < 1.5) continue;
         const w = 1 - d2, v = B[i].linvel(), k = Math.min(1, 30*h*(.35 + w));

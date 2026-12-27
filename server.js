@@ -35,18 +35,20 @@ const server = http.createServer((q, s) => {
 
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_MSG, verifyClient: ({ origin }) => !ORIGIN.length || ORIGIN.includes(origin) });
 
-function send(u, obj) { if (u?.ws?.readyState === 1) try { u.ws.send(JSON.stringify(obj)); } catch {} }
+function send(u, obj) { if (u?.ws?.readyState === 1) try { if (u.ws.bufferedAmount > 512000 && obj?.t === 'st') return; u.ws.send(JSON.stringify(obj)); } catch {} }
 function lobbyState() { return { t: 'lb', tables: [...tables.values()].map(tb => tb.lobbyInfo()).slice(0, 12) }; }
 function castLobby() { const m = lobbyState(); for (const id of lobby) send(byId.get(id), m); }
 function tableOf(u) { return u?.table ? tables.get(u.table) : null; }
 
 function pushTable(tb) {
+  const snaps = tb.snapshots();
   for (const p of tb.players.values()) {
     if (p.gone || !p.ws) continue;
     const u = byId.get(p.id); if (!u) continue;
-    send(u, tb.snapshot(p.id));
+    send(u, snaps.get(p.id) || tb.snapshot(p.id));
   }
   tb.dirty = false;
+  tb.lastPush = Date.now();
 }
 
 function ensureTable(code) {
@@ -98,7 +100,10 @@ wss.on('connection', ws => {
       const tb = tables.get(u.table); if (!tb) return;
       const r = tb.intent(u.id, m);
       if (!r.ok) send(u, { t: 'no', why: r.why || '不行' });
-      else { tb.dirty = true; send(u, tb.snapshot(u.id)); }
+      else {
+        tb.dirty = true;
+        if (m.k !== 'h') { tb.forcePush = true; send(u, tb.snapshot(u.id)); }
+      }
     }
   });
   ws.on('close', () => {
@@ -119,16 +124,22 @@ wss.on('connection', ws => {
 });
 
 setInterval(() => {
-  const dt = FAST ? 1 / 20 : 1 / 60;
+  const dt = FAST ? 1 / 20 : 1 / 40;
+  const now = Date.now();
+  const simGap = FAST ? 40 : 50;
   for (const [code, tb] of tables) {
     tb.tick(dt);
     if (tb.closeIfDeserted()) { tables.delete(code); castLobby(); continue; }
-    if (tb.dirty || tb.needsSim()) pushTable(tb);
+    const sim = tb.needsSim();
+    if (!tb.dirty && !sim) continue;
+    if (sim && now - (tb.lastPush || 0) < simGap && !tb.forcePush) continue;
+    tb.forcePush = false;
+    pushTable(tb);
   }
-}, FAST ? 20 : 16);
+}, FAST ? 20 : 25);
 
 setInterval(() => { for (const ws of wss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.ping(); } }, 10000);
 
-server.listen(PORT, () => console.log(`手洗麻將：http://localhost:${PORT}`));
+server.listen(PORT, '0.0.0.0', () => console.log(`手洗麻將：http://localhost:${PORT}`));
 
 export { tables, users };
