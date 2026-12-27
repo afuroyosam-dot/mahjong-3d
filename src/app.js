@@ -656,11 +656,11 @@ function placeBadge() {
   const rel = (seat - mySeat() + 4) % 4;
   let x = p[0], y = p[1];
   if (rel === 0) y -= 46;
-  else if (rel === 2) y += 38;
+  else if (rel === 2) y += 36;
   else if (rel === 1) x -= 62;
   else x += 62;
   const half = Math.max(52, (el.offsetWidth || 96) / 2 + 8);
-  el.style.transform = `translate(-50%,-50%) translate(${num(x, half, W - half)}px,${num(y, 40, H - 28)}px)`;
+  el.style.transform = `translate(-50%,-50%) translate(${num(x, half, W - half)}px,${num(y, 28, H - 28)}px)`;
 }
 $('back').onclick = () => { resHide = false; resKey = ''; hud(); };
 const ok4 = () => { const G = table.G, ids = G.seats.filter(Boolean); return [ids.filter(id => rdOf(id) === G.k).length, ids.length, table.rd === G.k].join(); };
@@ -1002,14 +1002,24 @@ function placeSeats() {
   const rim = [[-38, -38], [38, -38], [38, 38], [-38, 38]].map(([x, z]) => { const v = new THREE.Vector3(x, 1, z).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; });
   const minX = Math.min(...rim.map(p => p[0])), maxX = Math.max(...rim.map(p => p[0])), minY = Math.min(...rim.map(p => p[1])), maxY = Math.max(...rim.map(p => p[1]));
   const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  const stageBox = $('stage').getBoundingClientRect();
+  const btnBox = id => { const r = $(id).getBoundingClientRect(); return { l: r.left - stageBox.left, r: r.right - stageBox.left, t: r.top - stageBox.top, b: r.bottom - stageBox.top }; };
   for (let i = 0; i < 4; i++) { const a = i*Math.PI/2, rel = (i-mySeat()+4) % 4, el = $('seat'+i), w = el.offsetWidth/2 + 4, h = el.offsetHeight/2 + 3; let u = 0, o = 46;
     if (rel === 2) o = -48; else if (rel) { u = rel === 1 ? 48 : -48; o = -16; } // 名牌放在桌沿外側，讓開兩側按鈕
     const th = mySeat()*Math.PI/2, v = new THREE.Vector3(u*Math.cos(th) + o*Math.sin(th), 1, -u*Math.sin(th) + o*Math.cos(th)).project(cam); let x = (v.x+1)/2*W, y = (1-v.y)/2*H;
-    if (x > minX - 2 && x < maxX + 2 && y > minY - 2 && y < maxY + 2) { const dx = x - cx, dy = y - cy, L = Math.hypot(dx, dy) || 1; x = cx + dx / L * ((maxX - minX) / 2 + w + 10); y = cy + dy / L * ((maxY - minY) / 2 + h + 10); }
-    if (rel === 0 && topView && land) { x = w + 8; y = H - h - 6; }
-    const topMin = land ? (P5(table.G.ph) ? 62 : 54) + h : 58;
-    const botMax = H - (land ? h + 6 : W < 760 ? 196 : 130);
-    el.style.transform = `translate(-50%,-50%) translate(${num(x, w, W - w - (rel === 1 && land && !P5(table.G.ph) ? 124 : 0))}px,${num(y, topMin, botMax)}px)`; seatXY[i] = [x, y]; }
+    if (rel === 2) { // 對家名牌放到頂欄正中，離開牌牆
+      const leave = btnBox('leave'), copy = btnBox('copy'), look = btnBox('cam'), snd = btnBox('snd');
+      x = W / 2; y = (Math.min(leave.t, look.t) + Math.max(leave.b, look.b)) / 2;
+      const minX = Math.max(leave.r, copy.r) + w + 8, maxX = Math.min(look.l, snd.l) - w - 8;
+      if (minX <= maxX) x = num(x, minX, maxX);
+    } else {
+      if (x > minX - 2 && x < maxX + 2 && y > minY - 2 && y < maxY + 2) { const dx = x - cx, dy = y - cy, L = Math.hypot(dx, dy) || 1; x = cx + dx / L * ((maxX - minX) / 2 + w + 10); y = cy + dy / L * ((maxY - minY) / 2 + h + 10); }
+      if (rel === 0 && topView && land) { x = w + 8; y = H - h - 6; }
+      const topMin = land ? (P5(table.G.ph) ? 62 : 54) + h : 58;
+      const botMax = H - (land ? h + 6 : W < 760 ? 196 : 130);
+      x = num(x, w, W - w - (rel === 1 && land && !P5(table.G.ph) ? 124 : 0)); y = num(y, topMin, botMax);
+    }
+    el.style.transform = `translate(-50%,-50%) translate(${x}px,${y}px)`; seatXY[i] = [x, y]; }
   placeBadge();
 }
 const set = (el, s) => { if (el.textContent !== s) el.textContent = s; };
