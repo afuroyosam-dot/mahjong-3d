@@ -580,7 +580,7 @@ export class Table {
   }
   hostPlay(now) {
     const G = this.G, X = this.X;
-    const diceWait = this.fast ? 400 : 12000, botDice = this.fast ? 80 : 1500;
+    const diceWait = this.fast ? 400 : 12000, botDice = this.fast ? 80 : 1950;
     if (G.ph === PH.dice) {
       if (!this.rollT && !G.dv && now - this.askT > (isCpu(G.seats[G.ds]) || this.mindlessSeat(G.ds) || this.autoPlaySeat(G.ds) || !G.seats[G.ds] ? botDice : diceWait)) {
         const [x, , z] = X.spot(G.ds, 0, 12), a = Math.sin(now * .0037) * .35, c = Math.cos(a), n = Math.sin(a); this.sim.throwDice(x, z, -(x * c - z * n) * 7, -(z * c + x * n) * 7, now); this.rollT = now;
@@ -589,14 +589,14 @@ export class Table {
         G.dc = this.packDice();
         if (now - this.rollT > 500) { const v = this.sim.readDice(); if (v) { G.dv = v; this.gotT = now; this.dirty = true; } else if (v === 0 || now - this.rollT > 7000) { this.rollT = 0; this.askT = now; this.parkDice(G.ds); G.bad = (G.bad || 0) + 1; this.dirty = true; } }
       }
-      if (G.dv && now - this.gotT > (this.fast ? 80 : 1500)) { const v = G.dv; this.rollT = 0; this.rolled(v); }
+      if (G.dv && now - this.gotT > (this.fast ? 80 : 1950)) { const v = G.dv; this.rollT = 0; this.rolled(v); }
       return;
     }
     this.tidy(now); const E = this.E; if (!E) return;
-    if (G.ph === PH.deal && E.s === 'flower' && !E.r) { if (now < this.dealT || this.sim.busy()) return; this.bloom(now, this.fast ? 80 : 750); return; }
+    if (G.ph === PH.deal && E.s === 'flower' && !E.r) { if (now < this.dealT || this.sim.busy()) return; this.bloom(now, this.fast ? 80 : 980); return; }
     if (G.ph === PH.deal) { if (now > this.dealT && !this.sim.busy()) { G.ph = PH.play; this.stepT = now; if (E.r) this.finishHand(); this.dirty = true; } return; }
     if (G.ph !== PH.play) return;
-    if (E.s === 'hua' && !E.r) { if (now - this.stepT > (this.fast ? 40 : 650)) this.bloom(now, this.fast ? 60 : 700); return; }
+    if (E.s === 'hua' && !E.r) { if (now - this.stepT > (this.fast ? 40 : 850)) this.bloom(now, this.fast ? 60 : 910); return; }
     const age = now - this.stepT, robot = s => !G.seats[s] || isCpu(G.seats[s]) || this.players.get(G.seats[s])?.gone || this.autoPlaySeat(s);
     const quick = Math.min(5, G.rule.s) * 1000;
     if (E.s === 'draw') {
@@ -607,10 +607,10 @@ export class Table {
     }
     else if (E.s === 'act') {
       if (this.mindlessSeat(E.t)) { if (age > (this.fast ? 40 : 1000)) { const mv = this.mindlessPlay(E, E.t); if (mv) this.perform(E.t, ...mv); } }
-      else if (robot(E.t)) { if (age > (this.fast ? 40 : 1000)) this.perform(E.t, ...X.bot(E, E.t)); }
+      else if (robot(E.t)) { if (age > (this.fast ? 40 : 1300)) this.perform(E.t, ...X.bot(E, E.t)); }
       else if (G.rule.s && age > (this.fast ? 800 : G.rule.s * 1000)) this.perform(E.t, 'd', E.dr >= 0 ? E.dr : E.h[E.t].slice().sort(X.byKind).reverse().find(i => X.kOf(i) !== E.nd));
     } else if (E.s === 'claim' || E.s === 'rob') {
-      if (age < (this.fast ? 20 : 650)) return; let ch = false;
+      if (age < (this.fast ? 20 : 850)) return; let ch = false;
       for (let s = 0; s < 4; s++) if (robot(s) && !this.mindlessSeat(s)) { const b = X.bot(E, s); if (b) ch = X.act(E, s, ...b) || ch; }
       if (X.resolve(E, age > (this.fast ? 250 : quick + 600))) { if (E.r) this.finishHand(); this.changed(); } else if (ch) this.dirty = true;
     }
@@ -825,7 +825,7 @@ export class Table {
       }
       if (G.ph === PH.pick) {
         const b = this.picker();
-        if (b >= 0 && now - (this.pickT ||= now) > (isCpu(G.seats[b]) || this.mindlessSeat(b) || this.autoPlaySeat(b) ? (this.fast ? 40 : 900) : (this.fast ? 300 : 12000))) {
+        if (b >= 0 && now - (this.pickT ||= now) > (isCpu(G.seats[b]) || this.mindlessSeat(b) || this.autoPlaySeat(b) ? (this.fast ? 40 : 1170) : (this.fast ? 300 : 12000))) {
           this.pickT = now;
           const u = w => this.P[X.WINDS[w] * 7] * Math.cos(b * Math.PI / 2) - this.P[X.WINDS[w] * 7 + 2] * Math.sin(b * Math.PI / 2);
           G.pk[b] = [0, 1, 2, 3].filter(w => !G.pk.includes(w)).sort((x, y) => u(x) - u(y))[0]; this.sim.takeWinds(G.pk); this.dirty = true;
