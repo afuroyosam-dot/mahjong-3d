@@ -23,19 +23,25 @@ export class Fog {
     this.eph = new Array(144);
     this.real = new Map();
     this.occ = new Uint8Array(144);
+    this.used = new Set();
     this.remapAll();
+  }
+  nextId() {
+    if (this.used.size > 50000) this.used = new Set(this.eph.filter(Boolean));
+    let id; do { id = 1 + (rnd() % 60000); } while (this.used.has(id) || this.real.has(id));
+    this.used.add(id);
+    return id;
   }
   remapAll() {
     this.real.clear();
-    const used = new Set();
     for (let i = 0; i < 144; i++) {
-      let id; do { id = 1 + (rnd() % 60000); } while (used.has(id));
-      used.add(id); this.eph[i] = id; this.real.set(id, i);
+      const id = this.nextId();
+      this.eph[i] = id; this.real.set(id, i);
     }
   }
   remap(i) {
     this.real.delete(this.eph[i]);
-    let id; do { id = 1 + (rnd() % 60000); } while (this.real.has(id));
+    const id = this.nextId();
     this.eph[i] = id; this.real.set(id, i);
   }
   of(eph) { return this.real.has(eph) ? this.real.get(eph) : -1; }

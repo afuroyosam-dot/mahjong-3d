@@ -913,7 +913,22 @@ function applyTiles(tiles, ph) {
     idAt[inst] = tile.id; kindAt[inst] = tile.k ?? -1;
     if (tile.p) { target.set(tile.p, inst * 7); poseById.set(tile.id, tile.p); }
     else if (poseById.has(tile.id)) target.set(poseById.get(tile.id), inst * 7);
-    else target[inst * 7 + 1] = -20; // 尚無位置的新代號先藏起來，避免沿用別張牌的舊姿勢而跳動
+    else if (tilesReady && shown[inst * 7 + 1] > 0) target.set(shown.subarray(inst * 7, inst * 7 + 7), inst * 7); // 換代號又暫無座標時，先留在原本桌上的位置
+    else target[inst * 7 + 1] = -20;
+  }
+  if (tilesReady) { // 遮住期間若代號對到別的格子，座標回來時依位置接回，避免橫越桌面
+    for (const tile of tiles) {
+      if (!tile.p) continue;
+      let inst = instOf.get(tile.id); if (inst === undefined) continue;
+      let bd = (shown[inst*7]-tile.p[0])**2 + (shown[inst*7+2]-tile.p[2])**2;
+      if (bd <= 30*30) continue;
+      let best = inst;
+      for (let i = 0; i < N; i++) { const d = (shown[i*7]-tile.p[0])**2 + (shown[i*7+2]-tile.p[2])**2; if (d < bd) { bd = d; best = i; } }
+      if (best === inst) continue;
+      const other = idAt[best];
+      instOf.set(tile.id, best); idAt[best] = tile.id; kindAt[best] = tile.k ?? -1; target.set(tile.p, best * 7); poseById.set(tile.id, tile.p);
+      if (other) { instOf.set(other, inst); idAt[inst] = other; if (poseById.has(other)) target.set(poseById.get(other), inst * 7); else target.set(shown.subarray(inst*7, inst*7+7), inst * 7); }
+    }
   }
   for (const id of [...poseById.keys()]) if (!live.has(id)) poseById.delete(id);
   if (!tilesReady) { shown.set(target); tilesReady = true; }
