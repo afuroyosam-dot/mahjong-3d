@@ -15,6 +15,8 @@ const P5 = p => p >= PH.dice;
 const isBot = id => typeof id === 'string' && /^bot\d$/.test(id);
 const isAuto = id => typeof id === 'string' && /^ap\d$/.test(id);
 const isCpu = id => isBot(id) || isAuto(id);
+const VOICE_IDS = ['xiaobao', 'lucy', 'tiffy', 'hardy', 'xiaobai', 'djallen'];
+const cleanVoice = v => VOICE_IDS.includes(v) ? v : (v === 'off' || v === 'auto' ? v : 'auto');
 const RDEF = { q: 1, b: 100, t: 20, s: 12, f: 0b0011111101 };
 const RULE = { q: [1, 2, 4, 8], b: [30, 50, 100, 200, 300, 500], t: [10, 20, 50, 100], s: [3, 6, 12, 24] };
 export const cleanRule = x => {
@@ -82,16 +84,20 @@ export class Table {
     return !!(p.disc && this.t() - p.disc > this.graceT);
   }
 
-  join(user, name) {
+  join(user, name, voice) {
     if (this.isKicked(user)) return null;
     const now = this.t();
     const ghost = this.ghosts.get(user.token);
-    if (ghost) return this.reclaim(user, name, ghost);
+    if (ghost) {
+      const p = this.reclaim(user, name, ghost);
+      if (p && voice) p.voice = cleanVoice(voice);
+      return p;
+    }
     let p = this.players.get(user.id);
     if (!p) {
-      p = { id: user.id, token: user.token, name: nick(name), seat: -1, away: false, gone: false, rd: 0, hands: [0, 0], fl: [0, 0], sl: [0, 0, 0], pt: [0, 0], ab: [0, -1], act: [0], lastH: [null, null], lastHT: now, disc: 0, ws: user.ws, ord: ++this.ord };
+      p = { id: user.id, token: user.token, name: nick(name), seat: -1, away: false, gone: false, rd: 0, hands: [0, 0], fl: [0, 0], sl: [0, 0, 0], pt: [0, 0], ab: [0, -1], act: [0], lastH: [null, null], lastHT: now, disc: 0, ws: user.ws, ord: ++this.ord, voice: cleanVoice(voice), autoplay: false };
       this.players.set(user.id, p);
-    } else { p.gone = false; p.away = false; p.ws = user.ws; p.disc = 0; if (name) p.name = nick(name); if (!p.ord) p.ord = ++this.ord; }
+    } else { p.gone = false; p.away = false; p.ws = user.ws; p.disc = 0; if (name) p.name = nick(name); if (!p.ord) p.ord = ++this.ord; if (voice) p.voice = cleanVoice(voice); if (p.autoplay == null) p.autoplay = false; }
     if (!this.host) this.host = user.id;
     else if (this.hostGonePastGrace() || !this.players.has(this.host)) this.transferHost();
     this.seatHuman(p);
@@ -115,7 +121,7 @@ export class Table {
     const now = this.t();
     let p = this.players.get(ghost.id) || this.players.get(user.id);
     if (!p) {
-      p = { id: user.id, token: user.token, name: nick(name || ghost.name), seat: -1, away: false, gone: false, rd: 0, hands: [0, 0], fl: [0, 0], sl: [0, 0, 0], pt: [0, 0], ab: [0, -1], act: [0], lastH: [null, null], lastHT: now, disc: 0, ws: user.ws, ord: ghost.ord || ++this.ord };
+      p = { id: user.id, token: user.token, name: nick(name || ghost.name), seat: -1, away: false, gone: false, rd: 0, hands: [0, 0], fl: [0, 0], sl: [0, 0, 0], pt: [0, 0], ab: [0, -1], act: [0], lastH: [null, null], lastHT: now, disc: 0, ws: user.ws, ord: ghost.ord || ++this.ord, voice: cleanVoice(ghost.voice), autoplay: false };
       this.players.set(user.id, p);
     }
     p.id = user.id; p.token = user.token; p.ws = user.ws; p.gone = false; p.away = false; p.disc = 0;
@@ -145,7 +151,7 @@ export class Table {
       if (seat >= 0) {
         if (this.G.ph === 0) this.G.seats[seat] = 0;
         else {
-          this.ghosts.set(p.token, { id: p.id, seat, name: p.name, bot: null, ord: p.ord });
+          this.ghosts.set(p.token, { id: p.id, seat, name: p.name, bot: null, ord: p.ord, voice: p.voice });
           this.replaceWithAuto(p);
         }
       }
@@ -154,7 +160,7 @@ export class Table {
       if (this.host === id) this.transferHost();
     } else {
       p.away = true; p.disc = this.t(); p.gone = true;
-      this.ghosts.set(p.token, { id: p.id, seat: p.seat, name: p.name, bot: null, ord: p.ord });
+      this.ghosts.set(p.token, { id: p.id, seat: p.seat, name: p.name, bot: null, ord: p.ord, voice: p.voice });
     }
     this.dirty = true;
   }
@@ -240,12 +246,48 @@ export class Table {
   seatName(id) {
     if (isAuto(id)) return '託管中';
     if (isBot(id)) return '電腦' + id[3];
-    return this.players.get(id)?.name || [...this.ghosts.values()].find(x => x.id === id)?.name || '';
+    const p = this.players.get(id);
+    if (p?.autoplay) return '代打中';
+    return p?.name || [...this.ghosts.values()].find(x => x.id === id)?.name || '';
+  }
+  autoPlaySeat(s) {
+    const id = this.G.seats[s];
+    if (!id || isCpu(id)) return false;
+    const p = this.players.get(id);
+    return !!(p && p.autoplay && !p.gone);
+  }
+  voices() {
+    const used = new Set();
+    const out = ['', '', '', ''];
+    for (let s = 0; s < 4; s++) {
+      const id = this.G.seats[s];
+      if (!id || isCpu(id)) continue;
+      const p = this.players.get(id) || [...this.ghosts.values()].find(g => g.id === id);
+      const v = cleanVoice(p?.voice);
+      if (VOICE_IDS.includes(v)) { out[s] = v; used.add(v); }
+    }
+    let k = 0;
+    for (let s = 0; s < 4; s++) {
+      if (out[s]) continue;
+      const id = this.G.seats[s];
+      if (!id) continue;
+      while (k < 12 && used.has(VOICE_IDS[k % 6])) k++;
+      out[s] = VOICE_IDS[k % 6];
+      used.add(out[s]);
+      k++;
+    }
+    return out;
   }
   intent(id, m) {
     const p = this.players.get(id); if (!p || p.gone) return { ok: false, why: '不在桌上' };
     const k = m.k, G = this.G, now = this.t();
     if (k === 'n') { p.name = nick(m.n); this.dirty = true; return { ok: true }; }
+    if (k === 'voice') { p.voice = cleanVoice(m.v); this.dirty = true; return { ok: true }; }
+    if (k === 'autoplay') {
+      if (p.seat < 0) return { ok: false, why: '還沒入座' };
+      p.autoplay = m.on === undefined ? !p.autoplay : !!Number(m.on);
+      this.dirty = true; return { ok: true };
+    }
     if (k === 'h') return this.setHands(p, m.h);
     if (k === 'au') {
       if (!hot(G.ph) || p.seat < 0) return { ok: false, why: '現在不能代搓' };
@@ -282,6 +324,7 @@ export class Table {
       G.pk[seat] = w; this.pickT = now; this.sim.takeWinds(G.pk); this.dirty = true; return { ok: true };
     }
     if (k === 'ab') {
+      if (p.id !== this.host) return { ok: false, why: '只有房主可以新增或移除電腦' };
       if (G.ph !== 0 || p.seat < 0) return { ok: false, why: '現在不能調整電腦' };
       const i = m.i | 0;
       if (i < 0) { const f = G.seats.indexOf(0), n = [1, 2, 3, 4].find(n => !G.seats.includes('bot' + n)); if (f >= 0 && n) G.seats[f] = 'bot' + n; }
@@ -339,6 +382,7 @@ export class Table {
     const a = String(m.a || ''), q = m.q | 0;
     if (a === 'dice') return this.intent(p.id, { k: 'dice', v: m.v });
     if (a === 'show') return this.intent(p.id, { k: 'show' });
+    if (p.autoplay) return { ok: false, why: '代打中，請先關閉自動代打' };
     if (G.ph !== PH.play || !E) return { ok: false, why: '還沒開始打牌' };
     if (q !== E.q && !(E.s === 'claim' || E.s === 'rob')) return { ok: false, why: '局面已更新' };
     let v = m.v;
@@ -538,7 +582,7 @@ export class Table {
     const G = this.G, X = this.X;
     const diceWait = this.fast ? 400 : 12000, botDice = this.fast ? 80 : 1500;
     if (G.ph === PH.dice) {
-      if (!this.rollT && !G.dv && now - this.askT > (isCpu(G.seats[G.ds]) || this.mindlessSeat(G.ds) || !G.seats[G.ds] ? botDice : diceWait)) {
+      if (!this.rollT && !G.dv && now - this.askT > (isCpu(G.seats[G.ds]) || this.mindlessSeat(G.ds) || this.autoPlaySeat(G.ds) || !G.seats[G.ds] ? botDice : diceWait)) {
         const [x, , z] = X.spot(G.ds, 0, 12), a = Math.sin(now * .0037) * .35, c = Math.cos(a), n = Math.sin(a); this.sim.throwDice(x, z, -(x * c - z * n) * 7, -(z * c + x * n) * 7, now); this.rollT = now;
       }
       if (this.rollT && !G.dv) {
@@ -553,7 +597,7 @@ export class Table {
     if (G.ph === PH.deal) { if (now > this.dealT && !this.sim.busy()) { G.ph = PH.play; this.stepT = now; if (E.r) this.finishHand(); this.dirty = true; } return; }
     if (G.ph !== PH.play) return;
     if (E.s === 'hua' && !E.r) { if (now - this.stepT > (this.fast ? 40 : 650)) this.bloom(now, this.fast ? 60 : 700); return; }
-    const age = now - this.stepT, robot = s => !G.seats[s] || isCpu(G.seats[s]) || this.players.get(G.seats[s])?.gone;
+    const age = now - this.stepT, robot = s => !G.seats[s] || isCpu(G.seats[s]) || this.players.get(G.seats[s])?.gone || this.autoPlaySeat(s);
     const quick = Math.min(5, G.rule.s) * 1000;
     if (E.s === 'draw') {
       // 喊牌窗結束、上一張打出的牌停穩後，停一小拍再從牌頭自動摸牌，讓人看得到牌離牆入手。
@@ -679,9 +723,9 @@ export class Table {
     const plan = this.X.wallPlan(this.P);
     for (let i = 0; i < 144; i++) {
       const w = plan[i]; if (!w) continue;
-      const o = w.up ? this.X.WD + 3.7 : this.X.WD;
+      const o = this.X.WD;
       const x = w.u * w.c + o * w.n, z = -w.u * w.n + o * w.c;
-      const y = w.up ? this.X.TH * 1.5 + 0.02 : this.X.TH / 2;
+      const y = w.up ? this.X.TH * 1.5 : this.X.TH / 2;
       this.P.set([x, y, z, w.q[0], w.q[1], w.q[2], w.q[3]], i * 7);
     }
   }
@@ -769,7 +813,7 @@ export class Table {
       }
       if (G.ph === PH.pick) {
         const b = this.picker();
-        if (b >= 0 && now - (this.pickT ||= now) > (isCpu(G.seats[b]) || this.mindlessSeat(b) ? (this.fast ? 40 : 900) : (this.fast ? 300 : 12000))) {
+        if (b >= 0 && now - (this.pickT ||= now) > (isCpu(G.seats[b]) || this.mindlessSeat(b) || this.autoPlaySeat(b) ? (this.fast ? 40 : 900) : (this.fast ? 300 : 12000))) {
           this.pickT = now;
           const u = w => this.P[X.WINDS[w] * 7] * Math.cos(b * Math.PI / 2) - this.P[X.WINDS[w] * 7 + 2] * Math.sin(b * Math.PI / 2);
           G.pk[b] = [0, 1, 2, 3].filter(w => !G.pk.includes(w)).sort((x, y) => u(x) - u(y))[0]; this.sim.takeWinds(G.pk); this.dirty = true;
@@ -920,7 +964,7 @@ export class Table {
     for (let i = 0; i < 144; i++) this.fog.wasUp[i] = X.upY(this.P, i) > -0.25 ? 1 : 0;
     const tiles = lite ? undefined : packTiles(this.fog, this.P, vis, hide, this.gathering || G.ph === PH.build);
     const hostSeat = this.G.seats.indexOf(this.host);
-    const g = filterGame(X, { ...G, seats: G.seats, names: this.G.seats.map(id => this.seatName(id)), ready: this.G.seats.map(id => this.rdOf(id) === G.k), owner: this.host, host: this.host, hostSeat, ap: this.G.seats.map((_, s) => this.mindlessSeat(s) ? 1 : 0), as: this.autoFlags(), autoT0: this.autoStir ? this.autoT0 : 0 }, this.E, seat, this.fog);
+    const g = filterGame(X, { ...G, seats: G.seats, names: this.G.seats.map(id => this.seatName(id)), ready: this.G.seats.map(id => this.rdOf(id) === G.k), owner: this.host, host: this.host, hostSeat, ap: this.G.seats.map((_, s) => this.mindlessSeat(s) ? 1 : 0), au: this.G.seats.map((_, s) => this.autoPlaySeat(s) ? 1 : 0), voices: this.voices(), as: this.autoFlags(), autoT0: this.autoStir ? this.autoT0 : 0 }, this.E, seat, this.fog);
     const viewE = g.view;
     delete g.view;
     const view = G.ph === PH.pick ? { windIds: X.WINDS.map(i => this.fog.eph[i]) } : viewE;

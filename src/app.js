@@ -76,6 +76,7 @@ async function enter(code, create) {
   code = tableCode(code);
   const name = nick($('name').value); store('mj-name', name);
   window.__mjName = name;
+  window.__mjVoice = voiceMode;
   $('open').disabled = $('join').disabled = true;
   await Promise.race([netReady, new Promise(r => setTimeout(r, 6000))]);
   const net0 = window.claude?.table;
@@ -103,6 +104,7 @@ async function enter(code, create) {
   net?.onKick(m => kickedOut(m?.why || '你已被房主移出牌桌'));
   if (enter.pending) { const st = enter.pending; enter.pending = null; applyState(st); }
   say({ k: 'n', n: name });
+  say({ k: 'voice', v: voiceMode });
   try { history.replaceState(null, '', '#table-' + code); } catch {}
   $('lobby').hidden = $('top').hidden = true; $('room').hidden = false; $('rc').textContent = room ? code : '單人桌'; $('copy').disabled = !room; $('copy').firstChild.textContent = room ? '桌號 ' : '未連線 ';
   fit();
@@ -155,6 +157,7 @@ function sampleShown(now) {
     if (renderT >= poseStamp[a] && renderT <= poseStamp[b]) {
       const u = (renderT - poseStamp[a]) / Math.max(1, poseStamp[b] - poseStamp[a]), A = poseRing[a], B = poseRing[b];
       for (let i = 0; i < N; i++) { const o = i * 7; shown[o] = A[o] + (B[o] - A[o]) * u; shown[o+1] = A[o+1] + (B[o+1] - A[o+1]) * u; shown[o+2] = A[o+2] + (B[o+2] - A[o+2]) * u; slerpInto(A, B, o, u, shown); }
+      if (table && hot(table.G.ph)) glueWashY(shown, table.G.ph === PH.wash ? washSim : null);
       return;
     }
     a = b;
@@ -292,14 +295,15 @@ function applyTiles(tiles, ph) {
   if (!tilesReady) { shown.set(target); tilesReady = true; }
   if (remapped > 8 && !(table && hot(table.G.ph) && predOn) && table?.G.ph !== PH.dice) shown.set(target);
   if (table?.G.ph === PH.dice) shown.set(target);
+  if (table && hot(table.G.ph)) glueWashY(shown, table.G.ph === PH.wash ? washSim : null);
   if (remapped > 8 && pred) { pred.load(shown); predSeeded = true; }
   syncPredAuth();
   pushPoseSample();
   if (ph === PH.wash && !nb) nb = neighbours(target);
 }
 function wallPoseOf(w) {
-  const o = w.up ? WD + 3.7 : WD;
-  return [w.u * w.c + o * w.n, w.up ? TH * 1.5 + 0.02 : TH / 2, -w.u * w.n + o * w.c, w.q];
+  const o = WD;
+  return [w.u * w.c + o * w.n, w.up ? TH * 1.5 : TH / 2, -w.u * w.n + o * w.c, w.q];
 }
 function snapGatherPose(plan) {
   for (let i = 0; i < N; i++) {
@@ -408,12 +412,21 @@ function tickWash(now, dt) {
   }
   tickWash.acc = acc;
   washSim.writePose(shown);
+  glueWashY(shown, washSim);
   for (let i = 0; i < N; i++) {
     const face = washSim.face[i] > 0 ? 1 : -1;
     if (washFaceHold[i] === 0) washFaceHold[i] = face;
     else if (face !== washFaceHold[i]) washFaceHold[i] = face;
   }
   return true;
+}
+function glueWashY(P, sim) {
+  if (!P) return;
+  for (let i = 0; i < N; i++) {
+    const flipping = sim && sim.flipT && sim.flipT[i];
+    const lifted = sim && sim.air && sim.air[i];
+    if (!flipping && !lifted) P[i * 7 + 1] = TH / 2;
+  }
 }
 function startPredict() {
   if (prac || !tilesReady) return;
@@ -456,8 +469,11 @@ function tickStir(now, dt) {
     stirAcc -= 1 / 60; n++;
   }
   stirSim.writePose(shown);
-  for (let i = 0; i < N; i++) if (![108, 112, 116, 120].includes(i)) {
-    shown[i * 7] = target[i * 7]; shown[i * 7 + 2] = target[i * 7 + 2];
+  for (let i = 0; i < N; i++) {
+    shown[i * 7 + 1] = TH / 2;
+    if (![108, 112, 116, 120].includes(i)) {
+      shown[i * 7] = target[i * 7]; shown[i * 7 + 2] = target[i * 7 + 2];
+    }
   }
   return true;
 }
@@ -738,7 +754,7 @@ function rolled(v) {
 }
 function startDeal(side, skip) {
   const t = table, G = t.G, P = target, slot = [];
-  for (let i = 0; i < N; i++) { let b = 0, bo = -9; for (let s = 0; s < 4; s++) { const o = P[i*7]*Math.sin(s*Math.PI/2) + P[i*7+2]*Math.cos(s*Math.PI/2), u = P[i*7]*Math.cos(s*Math.PI/2) - P[i*7+2]*Math.sin(s*Math.PI/2); if (Math.abs(o-WD) < 1 && Math.abs(u-WS) < 23.6 && o > bo) { b = s; bo = o; } }
+  for (let i = 0; i < N; i++) { let b = 0, bo = -9; for (let s = 0; s < 4; s++) { const o = P[i*7]*Math.sin(s*Math.PI/2) + P[i*7+2]*Math.cos(s*Math.PI/2), u = P[i*7]*Math.cos(s*Math.PI/2) - P[i*7+2]*Math.sin(s*Math.PI/2); if (Math.abs(o-WD) < 1.6 && Math.abs(u-WS) < 23.6 && o > bo) { b = s; bo = o; } }
     const u = P[i*7]*Math.cos(b*Math.PI/2) - P[i*7+2]*Math.sin(b*Math.PI/2); slot[i] = { side: b, j: Math.round((u-WS)/2.72 + 8.5), up: P[i*7+1] > 2 ? 1 : 0 }; }
   const { E, seq } = deal(wallOrder(slot, side, skip), G.m.dl, G.m.n, G.m.q % 4, G.rule), at = {};
   seq.forEach((ids, k) => ids.forEach(i => (at[i] ||= []).push(k)));
@@ -988,6 +1004,7 @@ function showCall(kind, seat, kinds) {
 function seatName(seat) {
   const t = table, G = t.G, id = G.seats[seat];
   if (isAuto(id) || G.ap?.[seat]) return '託管中';
+  if (G.au?.[seat]) return '代打中';
   if (isBot(id)) return '電腦' + id[3];
   if (id === t.me) return t.name;
   if (G.names?.[seat]) return nick(G.names[seat]);
@@ -1331,7 +1348,7 @@ function frame(now) {
       const at = (o, y) => [w.u*w.c + o*w.n, y, -w.u*w.n + o*w.c], wait = w.j*.03 + w.side*.05;
       let p = [...P0.subarray(i*7, i*7+3)], q = [...P0.subarray(i*7+3, i*7+7)];
       const st = [{ t: wait, d: .95, p: at(w.up ? WD + 3.7 : WD, TH/2), q: w.q, h: 4.5 }];
-      if (w.up) st.push({ t: 1.95 + w.j*.018, d: .55, p: at(WD, TH*1.5 + .02), q: w.q, h: 2.6 });
+      if (w.up) st.push({ t: 1.95 + w.j*.018, d: .55, p: at(WD, TH*1.5), q: w.q, h: 2.6 });
       const endT = st[st.length-1].t + st[st.length-1].d;
       if (gatherAnim.t < endT) finished = 0;
       for (const s of st) { if (gatherAnim.t <= s.t) break; const k = Math.min(1, (gatherAnim.t - s.t)/s.d), e = ease(k); p = [0,1,2].map(j => p[j] + (s.p[j]-p[j])*e); p[1] += Math.sin(Math.PI*k)*s.h; q = slerp(q, s.q, e); }
@@ -1404,13 +1421,25 @@ const VOICE_IDS = ['xiaobao', 'lucy', 'tiffy', 'hardy', 'xiaobai', 'djallen'];
 const VOICE_SHORT = { auto: '各家聲', xiaobao: '小寶', lucy: 'Lucy', tiffy: 'Tiffy', hardy: 'Hardy', xiaobai: '小白', djallen: 'DJ', off: '語音關' };
 const MELD_SAY = { c: 'chi', p: 'pon', k: 'kong', a: 'ankong', j: 'addkong' };
 let voiceMode = VOICE_PACKS.some(x => x[0] === store('mj-voice')) ? store('mj-voice') : 'auto';
+window.__mjVoice = voiceMode;
 let voiceReady = false, voicePrev = null, voiceBusy = false, vSrc = null, vGain = null, vHtml = null, vWarm = 0, vClip = '';
 const voiceQ = [], vBuf = new Map(), vWait = new Map();
 const phaseVoiceTrack = makePhaseVoiceTracker();
 const tileClip = k => k < 0 || k > 33 ? '' : k < 9 ? 'm' + (k + 1) : k < 18 ? 'p' + (k - 8) : k < 27 ? 's' + (k - 17) : 'z' + (k - 26);
+function localSeat() { return table ? table.G.seats.indexOf(table.me) : -1; }
+function myVoicePack() {
+  if (voiceMode === 'off') return '';
+  if (VOICE_IDS.includes(voiceMode)) return voiceMode;
+  const seat = localSeat();
+  const v = seat >= 0 ? table?.G?.voices?.[seat] : '';
+  if (VOICE_IDS.includes(v)) return v;
+  return VOICE_IDS[0];
+}
 function packForSeat(seat) {
   if (voiceMode === 'off') return '';
-  if (voiceMode !== 'auto') return voiceMode;
+  const v = table?.G?.voices?.[seat];
+  if (VOICE_IDS.includes(v)) return v;
+  if (VOICE_IDS.includes(voiceMode) && seat === localSeat()) return voiceMode;
   const n = parseInt(table?.code, 10) || 0;
   return VOICE_IDS[((n + (seat | 0)) % 6 + 6) % 6];
 }
@@ -1428,8 +1457,10 @@ function bindVoiceUi() {
 function setVoiceMode(id, preview) {
   voiceMode = VOICE_PACKS.some(x => x[0] === id) ? id : 'auto';
   store('mj-voice', voiceMode);
+  window.__mjVoice = voiceMode;
   if ($('voice') && $('voice').value !== voiceMode) $('voice').value = voiceMode;
   if ($('voice2') && $('voice2').value !== voiceMode) $('voice2').value = voiceMode;
+  if (table) say({ k: 'voice', v: voiceMode });
   vWarm = 0; warmVoices();
   if (preview && voiceMode !== 'auto' && voiceMode !== 'off') { voiceQ.length = 0; playVoiceClip(voiceMode, 'hu', true); }
 }
@@ -1489,10 +1520,10 @@ function cueVoice(cues, seat, clip) {
 function meldSig(E) { return (E?.m || [[], [], [], []]).map(ms => ms.map(m => m.t).join('')); }
 function hearPhase() {
   const t = table, G = t?.G; if (!t || !G) return;
-  const clips = phaseVoiceTrack.step(phaseVoiceSnap(G, t.E), voiceMode === 'off' || !sound);
+  const clips = phaseVoiceTrack.step(phaseVoiceSnap(G, t.E, { picker: picker(G), mySeat: localSeat() }), voiceMode === 'off' || !sound);
   if (!clips.length) return;
-  const cues = [], seat = mySeat() >= 0 ? mySeat() : 0;
-  for (const clip of clips) cueVoice(cues, seat, clip);
+  const cues = [], pack = myVoicePack();
+  for (const clip of clips) if (pack && clip) cues.push([pack, clip]);
   if (!cues.length) return;
   if (voiceBusy && isUrgentVoice(vClip)) { voiceQ.push(...cues); if (voiceQ.length > 4) voiceQ.splice(0, voiceQ.length - 4); return; }
   voiceQ.push(...cues); if (voiceQ.length > 4) voiceQ.splice(0, voiceQ.length - 4);
@@ -1618,7 +1649,7 @@ addEventListener('pointerdown', e => { if (!infoOpen || $('info').contains(e.tar
 function hudMix() { const G = table?.G; if (!G) return; const pc = Math.round(mix*100); $('mixbar').style.width = pc + '%'; set($('mixt'), `洗勻度 ${pc}%${land ? '\n' : '　'}碰撞 ${G.st[1]}${land ? '\n' : '　'}翻面 ${G.st[2]}`); }
 function hud() {
   const t = table; if (!t) return; const G = t.G, seated = G.seats.includes(t.me), ids = G.seats.filter(Boolean), ok = ids.filter(id => rdOf(id) === G.k).length, pressed = myReadyOn(), act = BTN.includes(G.ph), named = G.ph !== 0 && !(G.ph >= PH.clear && G.ph <= PH.open) && !(G.ph === PH.dice && G.dp === 'pos');
-  const who = id => { const i = G.seats.indexOf(id); if (isAuto(id) || (i >= 0 && G.ap?.[i])) return '託管中'; if (isBot(id)) return '電腦' + id[3]; if (id === t.me) return t.name; if (i >= 0 && G.names?.[i]) return nick(G.names[i]); return nick(peers.find(p => p.peer === id)?.presence?.n); };
+  const who = id => { const i = G.seats.indexOf(id); if (isAuto(id) || (i >= 0 && G.ap?.[i])) return '託管中'; if (i >= 0 && G.au?.[i]) return '代打中'; if (isBot(id)) return '電腦' + id[3]; if (id === t.me) return t.name; if (i >= 0 && G.names?.[i]) return nick(G.names[i]); return nick(peers.find(p => p.peer === id)?.presence?.n); };
   const hostId = G.host || G.owner, amHost = hostId === t.me, canKick = amHost && !hot(G.ph) && G.ph !== PH.turn;
   for (let i = 0; i < 4; i++) { const id = G.seats[i], el = $('seat'+i), p = peers.find(p => p.peer === id); const kickable = canKick && id && id !== t.me && !(G.ph !== 0 && isBot(id));
     el.className = 'seat' + (id ? '' : ' free') + (id && act && rdOf(id) === G.k ? ' ok' : '') + (id === t.me ? ' me' : '') + (G.ph ? ' on' : '') + (G.m && P5(G.ph) && (t.E ? t.E.dl : G.m.dl) === i ? ' boss' : '') + (G.ph === PH.play && t.E && t.E.t === i && t.E.s !== 'claim' ? ' turn' : '') + ((i-mySeat()+4) % 2 ? ' side' : '') + (kickable ? ' hostkick' : '');
@@ -1634,14 +1665,24 @@ function hud() {
   const home = G.ph === 0 ? $('panel') : $('dockrow'); if (b.parentNode !== home) home.append(b);
   drawRules(); $('panel').hidden = G.ph !== 0 || rulesOpen; $('seats').hidden = G.ph === 0;
   if (G.ph === 0) for (let i = 0; i < 4; i++) { const id = G.seats[i], el = $('ps'+i), p = peers.find(p => p.peer === id), main = el.querySelector('.psmain') || el, kickable = canKick && id && id !== t.me;
-    el.className = 'ps' + (id ? '' : ' free') + (id && rdOf(id) === G.k ? ' ok' : '') + (kickable ? ' hostkick' : ''); set(main.querySelector('b'), id ? [...who(id)][0] : ''); set(main.querySelector('span'), id ? who(id) : '等人'); main.disabled = !isBot(id); main.title = isBot(id) ? '點一下請電腦離開' : '';
+    el.className = 'ps' + (id ? '' : ' free') + (id && rdOf(id) === G.k ? ' ok' : '') + (kickable ? ' hostkick' : ''); set(main.querySelector('b'), id ? [...who(id)][0] : ''); set(main.querySelector('span'), id ? who(id) : '等人'); main.disabled = !amHost || !isBot(id); main.title = amHost && isBot(id) ? '點一下請電腦離開' : '';
     const kb = el.querySelector('.kick'); if (kb) { kb.hidden = !kickable; kb.dataset.seat = String(i); kb.dataset.id = id || ''; } }
-  $('bot').disabled = !seated || ids.length > 3; b.disabled = G.ph === 0 && ids.length < 4 && !pressed;
-  hudPlay(who); hudWash(); if (G.ph === PH.stir || G.ph === PH.pick) { $('mixbar').style.width = G.ph === PH.stir ? G.sr*100 + '%' : '100%'; set($('mixt'), G.ph === PH.stir ? '搓亂四張風牌' : !seated || picker(G) !== mySeat() ? (picker(G) < 0 ? '抽完了' : '輪到 ' + who(G.seats[picker(G)])) : '點一張抽位'); }
+  $('bot').hidden = !amHost; $('bot').disabled = !amHost || !seated || ids.length > 3; b.disabled = G.ph === 0 && ids.length < 4 && !pressed;
+  hudPlay(who); hudWash(); hudAutoPlay(); if (G.ph === PH.stir || G.ph === PH.pick) { $('mixbar').style.width = G.ph === PH.stir ? G.sr*100 + '%' : '100%'; set($('mixt'), G.ph === PH.stir ? '搓亂四張風牌' : !seated || picker(G) !== mySeat() ? (picker(G) < 0 ? '抽完了' : '輪到 ' + who(G.seats[picker(G)])) : '點一張抽位'); }
 }
-const askBot = i => { mine.ab = [mine.ab[0]+1, i]; say({ ab: mine.ab }); sync(); };
+const askBot = i => { if (!table || (table.G.host || table.G.owner) !== table.me) return; mine.ab = [mine.ab[0]+1, i]; say({ k: 'ab', i }); sync(); };
 $('bot').onclick = () => askBot(-1);
-[0,1,2,3].forEach(i => { const el = $('ps'+i), main = el.querySelector('.psmain') || el; main.onclick = () => table && isBot(table.G.seats[i]) && askBot(i); });
+[0,1,2,3].forEach(i => { const el = $('ps'+i), main = el.querySelector('.psmain') || el; main.onclick = () => table && (table.G.host || table.G.owner) === table.me && isBot(table.G.seats[i]) && askBot(i); });
+function hudAutoPlay() {
+  const btn = $('playauto'); if (!btn) return;
+  const t = table, G = t?.G, seated = !!(G && G.seats.includes(t.me));
+  const show = seated && G && (G.ph === PH.play || G.ph === PH.deal || G.ph === PH.dice);
+  btn.hidden = !show;
+  const on = !!(G?.au && G.au[localSeat()]);
+  btn.setAttribute('aria-pressed', on);
+  set(btn, on ? '關閉代打' : '自動代打');
+}
+if ($('playauto')) $('playauto').onclick = () => { audio(); if (!table || localSeat() < 0) return; const on = !(table.G.au && table.G.au[localSeat()]); say({ k: 'autoplay', on: on ? 1 : 0 }); };
 let kickTarget = null;
 const askKick = (on, seat) => {
   const box = $('kickask'); if (!box) return;

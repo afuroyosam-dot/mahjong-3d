@@ -122,7 +122,7 @@ wss.on('connection', ws => {
           send(u, { t: 'kick', why: '你已被房主移出牌桌' });
           send(u, lobbyState());
         } else {
-          if (!tb.join(u, u.name)) {
+          if (!tb.join(u, u.name, u.voice)) {
             u.table = null; lobby.add(u.id);
             send(u, { t: 'kick', why: '你已被房主移出牌桌' });
             send(u, lobbyState());
@@ -140,6 +140,7 @@ wss.on('connection', ws => {
       if (u.table && u.table !== code) { tables.get(u.table)?.leave(u.id, true); }
       const tb = ensureTable(code);
       u.name = nick(m.n || u.name);
+      if (m.v || m.voice) u.voice = m.v || m.voice;
       if (tb.isKicked(u)) {
         u.table = null; lobby.add(u.id);
         send(u, { t: 'kick', why: '你已被房主移出牌桌', code });
@@ -147,7 +148,7 @@ wss.on('connection', ws => {
         return;
       }
       u.table = code;
-      if (!tb.join(u, u.name)) {
+      if (!tb.join(u, u.name, m.v || m.voice || u.voice)) {
         u.table = null; lobby.add(u.id);
         send(u, { t: 'kick', why: '你已被房主移出牌桌', code });
         send(u, lobbyState());

@@ -31,6 +31,8 @@ const ADAMP_NUM = 869, ADAMP_DEN = 1000; // ~ exp(-8.4/60)
 const EDGE_K = 54; // 桌緣回推，避免牌堆黏在木框
 const PALM_K = 410; // 掌推係數 /1000
 const RESTITUTION = 120; // /1000
+const FLIP_TICKS = 22;
+const FLIP_AMP = Math.round(2.35 * ONE);
 
 const SIN = new Int32Array(ANG);
 const COS = new Int32Array(ANG);
@@ -211,6 +213,7 @@ export function makeWashSim() {
   const yaw = new Int32Array(N), vr = new Int32Array(N);
   const face = new Int8Array(N), live = new Uint8Array(N), air = new Uint8Array(N);
   const pinchBy = new Int8Array(N);
+  const flipT = new Uint8Array(N);
   const head = new Int16Array(GW * GH), next = new Int16Array(N);
   const palms = Array.from({ length: 16 }, () => ({ on: 0, x: 0, z: 0, vx: 0, vz: 0, sp: 0, pinch: 0, pid: 0, cd: 0, auto: 0 }));
   let tick = 0, hits = 0, flips = 0, seed = 1, gen = 0, autoMask = 0, flipUpAt = -999;
@@ -243,10 +246,10 @@ export function makeWashSim() {
       vx[i] = 0; vy[i] = 0; vz[i] = 0; vr[i] = 0;
       yaw[i] = yawFloatToIdx(yawFromQuat(P[o + 3], P[o + 4], P[o + 5], P[o + 6]));
       live[i] = P[o + 1] > 0.2 ? 1 : 0;
-      air[i] = 0; pinchBy[i] = -1;
+      air[i] = 0; pinchBy[i] = -1; flipT[i] = 0;
       const up = upFromQuat(P[o + 3], P[o + 5]);
       face[i] = up >= 0 ? 1 : -1;
-      if (Math.abs(up) > 0.82 && y[i] < REST_Y + Math.round(0.42 * ONE)) y[i] = REST_Y;
+      if (live[i]) { y[i] = REST_Y; vy[i] = 0; }
     }
     tick = 0; hits = 0; flips = 0; flipUpAt = -999; holdUp.fill(0);
     for (const p of palms) { p.on = 0; p.cd = 0; p.pinch = 0; }
@@ -255,7 +258,8 @@ export function makeWashSim() {
   function writePose(P) {
     for (let i = 0; i < N; i++) {
       const o = i * 7;
-      P[o] = fromQ(x[i]); P[o + 1] = fromQ(y[i]); P[o + 2] = fromQ(z[i]);
+      const glued = !air[i] && pinchBy[i] < 0 && !flipT[i];
+      P[o] = fromQ(x[i]); P[o + 1] = glued ? WASH_TH / 2 : fromQ(y[i]); P[o + 2] = fromQ(z[i]);
       const half = yawToIdx(Math.trunc(yaw[i] / 2));
       const s = SIN[half] / ONE, c = COS[half] / ONE;
       if (face[i] >= 0) { P[o + 3] = 0; P[o + 4] = s; P[o + 5] = 0; P[o + 6] = c; }
@@ -279,6 +283,7 @@ export function makeWashSim() {
       vx: vx.slice(), vy: vy.slice(), vz: vz.slice(),
       yaw: yaw.slice(), vr: vr.slice(),
       face: face.slice(), live: live.slice(), air: air.slice(), pinchBy: pinchBy.slice(),
+      flipT: flipT.slice(),
       palms: palms.map(p => ({ ...p }))
     };
   }
@@ -289,6 +294,7 @@ export function makeWashSim() {
     vx.set(s.vx); vy.set(s.vy); vz.set(s.vz);
     yaw.set(s.yaw); vr.set(s.vr);
     face.set(s.face); live.set(s.live); air.set(s.air); pinchBy.set(s.pinchBy);
+    if (s.flipT) flipT.set(s.flipT); else flipT.fill(0);
     for (let i = 0; i < palms.length; i++) Object.assign(palms[i], s.palms[i]);
   }
 
@@ -297,7 +303,7 @@ export function makeWashSim() {
     const mix = v => { h ^= (v >>> 0); h = Math.imul(h, 16777619) >>> 0; };
     mix(tick); mix(flipUpAt);
     for (let i = 0; i < N; i++) {
-      mix(x[i]); mix(z[i]); mix(vx[i]); mix(vz[i]); mix(yaw[i]); mix(face[i] + 2); mix(y[i]); mix(holdUp[i]);
+      mix(x[i]); mix(z[i]); mix(vx[i]); mix(vz[i]); mix(yaw[i]); mix(face[i] + 2); mix(y[i]); mix(holdUp[i]); mix(flipT[i]);
     }
     return h >>> 0;
   }
@@ -307,7 +313,7 @@ export function makeWashSim() {
     for (let i = 0; i < N; i++) {
       const o = i * 8;
       tiles[o] = x[i]; tiles[o + 1] = z[i]; tiles[o + 2] = vx[i]; tiles[o + 3] = vz[i];
-      tiles[o + 4] = yaw[i]; tiles[o + 5] = face[i]; tiles[o + 6] = y[i]; tiles[o + 7] = vy[i];
+      tiles[o + 4] = yaw[i]; tiles[o + 5] = face[i]; tiles[o + 6] = y[i]; tiles[o + 7] = (vy[i] & ~255) | flipT[i];
     }
     return { tick, seed, gen, autoMask, tiles, checksum: checksum() };
   }
@@ -317,8 +323,10 @@ export function makeWashSim() {
     for (let i = 0; i < N; i++) {
       const o = i * 8;
       x[i] = t[o] | 0; z[i] = t[o + 1] | 0; vx[i] = t[o + 2] | 0; vz[i] = t[o + 3] | 0;
-      yaw[i] = t[o + 4] | 0; face[i] = t[o + 5] | 0; y[i] = t[o + 6] | 0; vy[i] = t[o + 7] | 0;
-      live[i] = 1; air[i] = y[i] > REST_Y + Math.round(0.35 * ONE) ? 1 : 0; pinchBy[i] = -1;
+      yaw[i] = t[o + 4] | 0; face[i] = t[o + 5] | 0; y[i] = t[o + 6] | 0;
+      flipT[i] = (t[o + 7] | 0) & 255; vy[i] = (t[o + 7] | 0) & ~255;
+      live[i] = 1; air[i] = flipT[i] || y[i] > REST_Y + Math.round(0.35 * ONE) ? 1 : 0; pinchBy[i] = -1;
+      if (!air[i]) { y[i] = REST_Y; vy[i] = 0; }
     }
   }
 
@@ -375,10 +383,8 @@ export function makeWashSim() {
       const l = d || 1;
       vx[i] += Math.trunc(dx * 26 * k / l);
       vz[i] += Math.trunc(dz * 26 * k / l);
-      vy[i] += Math.round((55 + 110 * k / ONE) * ONE / 8);
-      y[i] += Math.round(0.4 * ONE);
-      air[i] = 1;
       vr[i] = clamp(vr[i] + ((i * 13 + tick) & 7) - 3, -VR_MAX, VR_MAX);
+      y[i] = REST_Y; vy[i] = 0; air[i] = 0;
       if (k > Math.round(0.45 * ONE)) { face[i] = -face[i]; flips++; }
     }
     hits += 3;
@@ -387,9 +393,10 @@ export function makeWashSim() {
   function flipTile(id) {
     const i = id | 0;
     if (i < 0 || i >= N || !live[i] || y[i] > Math.round(7 * ONE)) return;
-    vy[i] = Math.round(18 * ONE);
-    y[i] += Math.round(0.8 * ONE);
+    flipT[i] = 1;
     air[i] = 1;
+    vy[i] = 0;
+    y[i] = REST_Y;
     face[i] = -face[i];
     flips++;
   }
@@ -461,12 +468,20 @@ export function makeWashSim() {
       x[i] += Math.trunc(vx[i] / DT_DEN);
       z[i] += Math.trunc(vz[i] / DT_DEN);
       yaw[i] = wrapYaw(yaw[i] + Math.trunc(vr[i] / 8));
-      if (air[i]) {
+      if (flipT[i]) {
+        const k = flipT[i] / FLIP_TICKS;
+        y[i] = REST_Y + Math.round(Math.sin(Math.PI * k) * FLIP_AMP);
+        vy[i] = 0; air[i] = 1;
+        flipT[i]++;
+        if (flipT[i] > FLIP_TICKS) {
+          flipT[i] = 0; y[i] = REST_Y; vy[i] = 0; air[i] = 0;
+          setFaceFromUp(i, face[i] >= 0 ? 1 : -1);
+        }
+      } else if (air[i]) {
         vy[i] -= Math.round(981 * ONE / 60);
         y[i] += Math.trunc(vy[i] / 60);
         if (y[i] <= REST_Y) {
           y[i] = REST_Y; vy[i] = 0; air[i] = 0;
-          // 落地後用遲滯決定朝向：接近平放才改面
           setFaceFromUp(i, face[i] >= 0 ? 1 : -1);
         }
       } else {
@@ -556,12 +571,12 @@ export function makeWashSim() {
 
   function setTile(i, px, pz, extra) {
     x[i] = toQ(px); z[i] = toQ(pz); vx[i] = 0; vz[i] = 0; vr[i] = 0;
-    y[i] = REST_Y; vy[i] = 0; air[i] = 0; live[i] = 1;
+    y[i] = REST_Y; vy[i] = 0; air[i] = 0; live[i] = 1; flipT[i] = 0;
     if (extra && extra.face != null) face[i] = extra.face;
   }
 
   const api = {
-    x, y, z, vx, vz, yaw, vr, face, live, air, palms,
+    x, y, z, vx, vz, yaw, vr, face, live, air, flipT, palms,
     get tick() { return tick; },
     get hits() { return hits; },
     set hits(v) { hits = v | 0; },
@@ -703,7 +718,7 @@ export function makeStirSim() {
     for (let i = 0; i < N; i++) {
       const o = i * 7;
       x[i] = frozenX[i] = toQ(P[o]);
-      y[i] = frozenY[i] = toQ(P[o + 1] > 0.2 ? P[o + 1] : WASH_TH / 2);
+      y[i] = frozenY[i] = REST_Y;
       z[i] = frozenZ[i] = toQ(P[o + 2]);
       yaw[i] = frozenYaw[i] = yawFloatToIdx(yawFromQuat(P[o + 3], P[o + 4], P[o + 5], P[o + 6]));
       face[i] = upFromQuat(P[o + 3], P[o + 5]) >= 0 ? 1 : -1;
@@ -718,7 +733,7 @@ export function makeStirSim() {
         vx[i] = 0; vz[i] = 0;
       }
       const o = i * 7;
-      P[o] = fromQ(x[i]); P[o + 1] = fromQ(y[i]); P[o + 2] = fromQ(z[i]);
+      P[o] = fromQ(x[i]); P[o + 1] = WASH_TH / 2; P[o + 2] = fromQ(z[i]);
       const half = yawToIdx(Math.trunc(yaw[i] / 2));
       const s = SIN[half] / ONE, c = COS[half] / ONE;
       if (face[i] >= 0) { P[o + 3] = 0; P[o + 4] = s; P[o + 5] = 0; P[o + 6] = c; }

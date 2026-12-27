@@ -6,21 +6,34 @@ const VOICE_URGENT = new Set(['chi', 'pon', 'kong', 'ankong', 'addkong', 'hu', '
 function isUrgentVoice(clip) {
   return VOICE_URGENT.has(clip) || String(clip || '').startsWith('bh_');
 }
-function phaseVoiceSnap(G, E) {
+function phaseVoiceSnap(G, E, extra) {
   const ph = G && Number.isFinite(G.ph) ? G.ph | 0 : -1;
   const draw = ph === PHASE_PH.end && E && E.r && E.r.k === 'draw' ? 1 : 0;
-  return { ph, draw };
+  const mySeat = extra && Number.isFinite(extra.mySeat) ? extra.mySeat | 0 : (G && Number.isFinite(G.mySeat) ? G.mySeat | 0 : -1);
+  let picker = extra && Number.isFinite(extra.picker) ? extra.picker | 0 : -1;
+  if (picker < 0 && G && ph === PHASE_PH.pick && Array.isArray(G.pk)) {
+    for (let k = 0; k < 4; k++) {
+      const s = ((G.po || 0) + k) % 4;
+      if (G.pk[s] < 0 && G.seats?.[s]) { picker = s; break; }
+    }
+  }
+  const ds = G && Number.isFinite(G.ds) ? G.ds | 0 : -1;
+  return { ph, draw, picker, mySeat, ds };
 }
 function phaseVoiceCues(prev, next) {
   if (!prev || !next || next.ph < 0) return [];
   const cues = [];
+  const myPick = next.ph === PHASE_PH.pick && next.mySeat >= 0 && next.picker === next.mySeat;
+  const wasMyPick = prev.ph === PHASE_PH.pick && prev.mySeat >= 0 && prev.picker === prev.mySeat;
+  if (myPick && !wasMyPick) cues.push('ph_seat');
   if (next.ph !== prev.ph) {
-    if (next.ph === PHASE_PH.pick) cues.push('ph_seat');
-    else if (next.ph === PHASE_PH.wash) cues.push(prev.ph === PHASE_PH.end ? 'ph_next_round' : 'ph_wash');
+    if (next.ph === PHASE_PH.wash) cues.push(prev.ph === PHASE_PH.end ? 'ph_next_round' : 'ph_wash');
     else if (next.ph === PHASE_PH.build) cues.push('ph_gather');
-    else if (next.ph === PHASE_PH.dice) cues.push('ph_dice');
     else if (next.ph === PHASE_PH.deal) cues.push('ph_deal');
   }
+  const myDice = next.ph === PHASE_PH.dice && next.mySeat >= 0 && next.ds === next.mySeat;
+  const wasMyDice = prev.ph === PHASE_PH.dice && prev.mySeat >= 0 && prev.ds === prev.mySeat;
+  if (myDice && !wasMyDice) cues.push('ph_dice');
   if (next.draw && !prev.draw) cues.push('ph_draw_game');
   return cues;
 }

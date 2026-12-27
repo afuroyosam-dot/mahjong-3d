@@ -83,8 +83,9 @@ for (let n = 0; n < 120; n++) {
   }
 }
 assert.ok(maxWy <= 2.7, `洗牌偏航角速度應受限，最大 ${maxWy}`);
-assert.ok(hops < 8, `平放的牌不該微跳，離桌次數 ${hops} 最高 ${maxY}`);
-assert.ok(yJitter < 8, `平洗高度應穩定，抖動 ${yJitter}`);
+assert.equal(hops, 0, `平放的牌不該微跳，離桌次數 ${hops} 最高 ${maxY}`);
+assert.ok(yJitter < 0.001, `平洗高度應穩定，抖動 ${yJitter}`);
+assert.equal(maxY, 1, `平洗高度應貼桌，最高 ${maxY}`);
 
 const inward = start.map((s, i) => s.r - minR[i]);
 inward.forEach((d, i) => {
