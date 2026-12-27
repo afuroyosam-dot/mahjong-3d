@@ -1,0 +1,35 @@
+/* 本機手牌視覺排序：只改自己看到的排列，不改伺服器牌序、牌號，也不影響別人看到的桌面。 */
+function stdHandOrder(ids, kindOfId) {
+  return (ids || []).slice().sort((a, b) => (kindOfId(a) - kindOfId(b)) || (a - b));
+}
+function syncHandOrder(prev, ids, opt) {
+  const list = Array.isArray(ids) ? ids.slice() : [];
+  if (!list.length) return [];
+  const kindOfId = opt && opt.kindOfId || (() => 0);
+  if (!opt || opt.reset || !prev || !prev.length) return stdHandOrder(list, kindOfId);
+  const live = new Set(list), keep = prev.filter(id => live.has(id)), seen = new Set(keep);
+  const added = list.filter(id => !seen.has(id)), drawn = opt.drawn;
+  if (drawn != null && added.includes(drawn)) return [...keep, ...added.filter(id => id !== drawn), drawn];
+  return [...keep, ...added];
+}
+function moveHandTile(order, id, to) {
+  const next = (order || []).slice(), i = next.indexOf(id);
+  if (i < 0) return next;
+  next.splice(i, 1);
+  next.splice(Math.max(0, Math.min(next.length, to | 0)), 0, id);
+  return next;
+}
+function slotFromU(u, slots) {
+  if (!slots || !slots.length) return 0;
+  let best = 0, bd = 1e9;
+  for (let i = 0; i < slots.length; i++) { const d = Math.abs(slots[i] - u); if (d < bd) { bd = d; best = i; } }
+  return best;
+}
+function handDragKind(dx, dyUp, moved) {
+  if (!moved) return 'tap';
+  const ax = Math.abs(dx), ay = Math.abs(dyUp);
+  if (dyUp > 12 && dyUp > ax * 1.05) return 'up';
+  if (ax >= ay) return 'horiz';
+  return dyUp > 0 ? 'up' : 'other';
+}
+function handAreaHit(b) { return b >= 0; }
