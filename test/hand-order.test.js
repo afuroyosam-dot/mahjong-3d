@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const M = require('./load.cjs')(['sim.js', 'hand.js'], 'kindOf,stdHandOrder,autoSortedHand,syncHandOrder,moveHandTile,slotFromU,handDragKind,handAreaHit');
+const M = require('./load.cjs')(['sim.js', 'hand.js'], 'kindOf,stdHandOrder,autoSortedHand,syncHandOrder,moveHandTile,slotFromU,handDragKind,handAreaHit,handTileHit,handTileDist,handSwipeDiscard');
 const kindOfId = id => M.kindOf(id);
 
 const wan1 = 0, wan2 = 4, tong1 = 36, tiao9 = 104, dong = 108, zhong = 124;
@@ -34,8 +34,21 @@ assert.equal(M.slotFromU(0, [-6, -3, 0, 3, 6]), 2);
 assert.equal(M.handDragKind(20, 4, 1), 'horiz');
 assert.equal(M.handDragKind(4, 22, 1), 'up');
 assert.equal(M.handDragKind(1, 1, 0), 'tap');
+assert.equal(M.handDragKind(18, 16, 1, false), 'up', '斜向上滑應優先當成出牌');
+assert.equal(M.handDragKind(22, 8, 1, false), 'horiz', '手動理牌時明顯橫滑才重排');
+assert.equal(M.handDragKind(18, 16, 1, true), 'up', '自動理牌時不可把斜上滑判成橫移');
+assert.equal(M.handDragKind(30, 6, 1, true), 'up', '自動理牌時橫滑也不可進入 horiz');
 assert.equal(M.handAreaHit(12), true);
 assert.equal(M.handAreaHit(-1), false);
+assert.equal(M.handTileHit(M.handTileDist(40, 40), false), true, '放大手牌邊緣也應抓得到');
+assert.equal(M.handTileHit(90, false), false);
+assert.equal(M.handSwipeDiscard({ moved: 1, mode: 'up', upPx: 34, out: 40, fwd: 0 }), true, '上滑 34px 應可出牌');
+assert.equal(M.handSwipeDiscard({ moved: 1, mode: 'up', upPx: 20, out: 30.5, fwd: 0 }), true, '拖上桌面即可出牌');
+assert.equal(M.handSwipeDiscard({ moved: 1, mode: 'up', upPx: 18, out: 40, fwd: 23 }), true, '向上輕甩即可出牌');
+assert.equal(M.handSwipeDiscard({ moved: 1, mode: 'up', upPx: 20, out: 40, fwd: 10 }), false, '太短的上滑不該出牌');
+assert.equal(M.handSwipeDiscard({ moved: 1, mode: 'horiz', upPx: 40, out: 20, fwd: 30 }), false);
+assert.equal(M.handSwipeDiscard({ moved: 0, mode: '', upPx: 0, out: 99, fwd: 0, was: 1 }), true, '再點一次應出牌');
+assert.equal(M.handSwipeDiscard({ moved: 0, mode: '', upPx: 0, out: 99, fwd: 0, was: 0 }), false);
 
 const drawn2 = 8;
 assert.deepEqual(M.autoSortedHand([...dealt, drawn2], drawn2, kindOfId), [...M.stdHandOrder(dealt, kindOfId), drawn2], '自動理牌應標準排序且新摸的牌在最右邊');
@@ -43,6 +56,9 @@ assert.deepEqual(M.autoSortedHand(dealt, -1, kindOfId), M.stdHandOrder(dealt, ki
 
 const app = fs.readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
 const head = fs.readFileSync(new URL('../src/head.html', import.meta.url), 'utf8');
+assert.match(app, /handTileHit\(bd, isMobile\(\)\)/);
+assert.match(app, /handSwipeDiscard\(/);
+assert.match(app, /handDragKind\(px - drag.px, drag.py - py, 1, autoSort\)/);
 assert.match(app, /if \(handAreaHit\(b\)\) \{ drag = \{ i: b/);
 assert.match(app, /drag = \{ peek: 1, px, py, b \}/);
 assert.doesNotMatch(app, /if \(b < 0 \|\| !myTurn\(\)\) \{ drag = \{ peek: 1/);

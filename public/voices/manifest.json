@@ -8,7 +8,7 @@
   "channels": 1,
   "bitrate_kbps": 64
  },
- "processing": "active-speech RMS normalized to -16.0 dBFS (range -16.33 to -15.91) with max true peak -1.42 dBTP; 45 base + 16 big-hand + 7 phase cues per actor",
+ "processing": "active-speech RMS normalized to -16.0 dBFS (range -16.33 to -15.91) with max true peak -1.42 dBTP; 45 base + 16 big-hand + 11 phase/room cues per actor",
  "packs": [
   {
    "id": "xiaobao",
@@ -16,8 +16,8 @@
    "elevenlabs_voice_id": "H5cwfyNzXJCflQ525hPa",
    "model": "eleven_v3",
    "dir": "xiaobao/",
-   "clip_count": 68,
-   "size_mb": 0.622,
+   "clip_count": 72,
+   "size_mb": 0.662,
    "files": {
     "m1": "xiaobao/m1.mp3",
     "p1": "xiaobao/p1.mp3",
@@ -86,7 +86,11 @@
     "ph_dice": "xiaobao/ph_dice.mp3",
     "ph_deal": "xiaobao/ph_deal.mp3",
     "ph_draw_game": "xiaobao/ph_draw_game.mp3",
-    "ph_next_round": "xiaobao/ph_next_round.mp3"
+    "ph_next_round": "xiaobao/ph_next_round.mp3",
+    "ph_add_bot": "xiaobao/ph_add_bot.mp3",
+    "ph_start_seat": "xiaobao/ph_start_seat.mp3",
+    "ph_stir_winds": "xiaobao/ph_stir_winds.mp3",
+    "ph_tap_wash": "xiaobao/ph_tap_wash.mp3"
    },
    "bigHand": {
     "bh_manguan": "xiaobao/bh_manguan.mp3",
@@ -113,7 +117,11 @@
     "ph_dice": "xiaobao/ph_dice.mp3",
     "ph_deal": "xiaobao/ph_deal.mp3",
     "ph_draw_game": "xiaobao/ph_draw_game.mp3",
-    "ph_next_round": "xiaobao/ph_next_round.mp3"
+    "ph_next_round": "xiaobao/ph_next_round.mp3",
+    "ph_add_bot": "xiaobao/ph_add_bot.mp3",
+    "ph_start_seat": "xiaobao/ph_start_seat.mp3",
+    "ph_stir_winds": "xiaobao/ph_stir_winds.mp3",
+    "ph_tap_wash": "xiaobao/ph_tap_wash.mp3"
    }
   },
   {
@@ -122,8 +130,8 @@
    "elevenlabs_voice_id": "r4thHOi5MAZw256OxDPJ",
    "model": "eleven_v3",
    "dir": "lucy/",
-   "clip_count": 68,
-   "size_mb": 0.784,
+   "clip_count": 72,
+   "size_mb": 0.839,
    "files": {
     "m1": "lucy/m1.mp3",
     "p1": "lucy/p1.mp3",
@@ -192,7 +200,11 @@
     "ph_dice": "lucy/ph_dice.mp3",
     "ph_deal": "lucy/ph_deal.mp3",
     "ph_draw_game": "lucy/ph_draw_game.mp3",
-    "ph_next_round": "lucy/ph_next_round.mp3"
+    "ph_next_round": "lucy/ph_next_round.mp3",
+    "ph_add_bot": "lucy/ph_add_bot.mp3",
+    "ph_start_seat": "lucy/ph_start_seat.mp3",
+    "ph_stir_winds": "lucy/ph_stir_winds.mp3",
+    "ph_tap_wash": "lucy/ph_tap_wash.mp3"
    },
    "bigHand": {
     "bh_manguan": "lucy/bh_manguan.mp3",
@@ -219,7 +231,11 @@
     "ph_dice": "lucy/ph_dice.mp3",
     "ph_deal": "lucy/ph_deal.mp3",
     "ph_draw_game": "lucy/ph_draw_game.mp3",
-    "ph_next_round": "lucy/ph_next_round.mp3"
+    "ph_next_round": "lucy/ph_next_round.mp3",
+    "ph_add_bot": "lucy/ph_add_bot.mp3",
+    "ph_start_seat": "lucy/ph_start_seat.mp3",
+    "ph_stir_winds": "lucy/ph_stir_winds.mp3",
+    "ph_tap_wash": "lucy/ph_tap_wash.mp3"
    }
   },
   {
@@ -228,8 +244,8 @@
    "elevenlabs_voice_id": "1AKkSX7KMPHIWuz76m0n",
    "model": "eleven_v3",
    "dir": "tiffy/",
-   "clip_count": 68,
-   "size_mb": 0.668,
+   "clip_count": 72,
+   "size_mb": 0.716,
    "files": {
     "m1": "tiffy/m1.mp3",
     "p1": "tiffy/p1.mp3",
@@ -298,7 +314,11 @@
     "ph_dice": "tiffy/ph_dice.mp3",
     "ph_deal": "tiffy/ph_deal.mp3",
     "ph_draw_game": "tiffy/ph_draw_game.mp3",
-    "ph_next_round": "tiffy/ph_next_round.mp3"
+    "ph_next_round": "tiffy/ph_next_round.mp3",
+    "ph_add_bot": "tiffy/ph_add_bot.mp3",
+    "ph_start_seat": "tiffy/ph_start_seat.mp3",
+    "ph_stir_winds": "tiffy/ph_stir_winds.mp3",
+    "ph_tap_wash": "tiffy/ph_tap_wash.mp3"
    },
    "bigHand": {
     "bh_manguan": "tiffy/bh_manguan.mp3",
@@ -325,7 +345,11 @@
     "ph_dice": "tiffy/ph_dice.mp3",
     "ph_deal": "tiffy/ph_deal.mp3",
     "ph_draw_game": "tiffy/ph_draw_game.mp3",
-    "ph_next_round": "tiffy/ph_next_round.mp3"
+    "ph_next_round": "tiffy/ph_next_round.mp3",
+    "ph_add_bot": "tiffy/ph_add_bot.mp3",
+    "ph_start_seat": "tiffy/ph_start_seat.mp3",
+    "ph_stir_winds": "tiffy/ph_stir_winds.mp3",
+    "ph_tap_wash": "tiffy/ph_tap_wash.mp3"
    }
   },
   {
@@ -334,8 +358,8 @@
    "elevenlabs_voice_id": "FS8UtxyDrvYcNCxVaziq",
    "model": "eleven_v3",
    "dir": "hardy/",
-   "clip_count": 68,
-   "size_mb": 0.749,
+   "clip_count": 72,
+   "size_mb": 0.794,
    "files": {
     "m1": "hardy/m1.mp3",
     "p1": "hardy/p1.mp3",
@@ -404,7 +428,11 @@
     "ph_dice": "hardy/ph_dice.mp3",
     "ph_deal": "hardy/ph_deal.mp3",
     "ph_draw_game": "hardy/ph_draw_game.mp3",
-    "ph_next_round": "hardy/ph_next_round.mp3"
+    "ph_next_round": "hardy/ph_next_round.mp3",
+    "ph_add_bot": "hardy/ph_add_bot.mp3",
+    "ph_start_seat": "hardy/ph_start_seat.mp3",
+    "ph_stir_winds": "hardy/ph_stir_winds.mp3",
+    "ph_tap_wash": "hardy/ph_tap_wash.mp3"
    },
    "bigHand": {
     "bh_manguan": "hardy/bh_manguan.mp3",
@@ -431,7 +459,11 @@
     "ph_dice": "hardy/ph_dice.mp3",
     "ph_deal": "hardy/ph_deal.mp3",
     "ph_draw_game": "hardy/ph_draw_game.mp3",
-    "ph_next_round": "hardy/ph_next_round.mp3"
+    "ph_next_round": "hardy/ph_next_round.mp3",
+    "ph_add_bot": "hardy/ph_add_bot.mp3",
+    "ph_start_seat": "hardy/ph_start_seat.mp3",
+    "ph_stir_winds": "hardy/ph_stir_winds.mp3",
+    "ph_tap_wash": "hardy/ph_tap_wash.mp3"
    }
   },
   {
@@ -440,8 +472,8 @@
    "elevenlabs_voice_id": "YaHyfWIwVxVEIhSTnKOi",
    "model": "eleven_v3",
    "dir": "xiaobai/",
-   "clip_count": 68,
-   "size_mb": 0.578,
+   "clip_count": 72,
+   "size_mb": 0.623,
    "files": {
     "m1": "xiaobai/m1.mp3",
     "p1": "xiaobai/p1.mp3",
@@ -510,7 +542,11 @@
     "ph_dice": "xiaobai/ph_dice.mp3",
     "ph_deal": "xiaobai/ph_deal.mp3",
     "ph_draw_game": "xiaobai/ph_draw_game.mp3",
-    "ph_next_round": "xiaobai/ph_next_round.mp3"
+    "ph_next_round": "xiaobai/ph_next_round.mp3",
+    "ph_add_bot": "xiaobai/ph_add_bot.mp3",
+    "ph_start_seat": "xiaobai/ph_start_seat.mp3",
+    "ph_stir_winds": "xiaobai/ph_stir_winds.mp3",
+    "ph_tap_wash": "xiaobai/ph_tap_wash.mp3"
    },
    "bigHand": {
     "bh_manguan": "xiaobai/bh_manguan.mp3",
@@ -537,7 +573,11 @@
     "ph_dice": "xiaobai/ph_dice.mp3",
     "ph_deal": "xiaobai/ph_deal.mp3",
     "ph_draw_game": "xiaobai/ph_draw_game.mp3",
-    "ph_next_round": "xiaobai/ph_next_round.mp3"
+    "ph_next_round": "xiaobai/ph_next_round.mp3",
+    "ph_add_bot": "xiaobai/ph_add_bot.mp3",
+    "ph_start_seat": "xiaobai/ph_start_seat.mp3",
+    "ph_stir_winds": "xiaobai/ph_stir_winds.mp3",
+    "ph_tap_wash": "xiaobai/ph_tap_wash.mp3"
    }
   },
   {
@@ -546,8 +586,8 @@
    "elevenlabs_voice_id": "lcRaSg5QsH61bfHjo8qM",
    "model": "eleven_v3",
    "dir": "djallen/",
-   "clip_count": 68,
-   "size_mb": 0.641,
+   "clip_count": 72,
+   "size_mb": 0.693,
    "files": {
     "m1": "djallen/m1.mp3",
     "p1": "djallen/p1.mp3",
@@ -616,7 +656,11 @@
     "ph_dice": "djallen/ph_dice.mp3",
     "ph_deal": "djallen/ph_deal.mp3",
     "ph_draw_game": "djallen/ph_draw_game.mp3",
-    "ph_next_round": "djallen/ph_next_round.mp3"
+    "ph_next_round": "djallen/ph_next_round.mp3",
+    "ph_add_bot": "djallen/ph_add_bot.mp3",
+    "ph_start_seat": "djallen/ph_start_seat.mp3",
+    "ph_stir_winds": "djallen/ph_stir_winds.mp3",
+    "ph_tap_wash": "djallen/ph_tap_wash.mp3"
    },
    "bigHand": {
     "bh_manguan": "djallen/bh_manguan.mp3",
@@ -643,7 +687,11 @@
     "ph_dice": "djallen/ph_dice.mp3",
     "ph_deal": "djallen/ph_deal.mp3",
     "ph_draw_game": "djallen/ph_draw_game.mp3",
-    "ph_next_round": "djallen/ph_next_round.mp3"
+    "ph_next_round": "djallen/ph_next_round.mp3",
+    "ph_add_bot": "djallen/ph_add_bot.mp3",
+    "ph_start_seat": "djallen/ph_start_seat.mp3",
+    "ph_stir_winds": "djallen/ph_stir_winds.mp3",
+    "ph_tap_wash": "djallen/ph_tap_wash.mp3"
    }
   }
  ],
@@ -699,7 +747,11 @@
   "ph_dice",
   "ph_deal",
   "ph_draw_game",
-  "ph_next_round"
+  "ph_next_round",
+  "ph_add_bot",
+  "ph_start_seat",
+  "ph_stir_winds",
+  "ph_tap_wash"
  ],
  "clip_labels": {
   "m1": "一萬",
@@ -753,11 +805,15 @@
   "ph_dice": "擲骰",
   "ph_deal": "發牌",
   "ph_draw_game": "流局",
-  "ph_next_round": "下一把"
+  "ph_next_round": "下一把",
+  "ph_add_bot": "加入電腦",
+  "ph_start_seat": "開始抽位",
+  "ph_stir_winds": "請搓亂風牌",
+  "ph_tap_wash": "點擊開始洗牌"
  },
- "total_files": 408,
- "total_size_mb": 4.042,
- "total_size_bytes": 4042335,
+ "total_files": 432,
+ "total_size_mb": 4.328,
+ "total_size_bytes": 4327985,
  "qc": {
   "files_ok": 408,
   "duration_s": {
@@ -1935,7 +1991,7 @@
   "generated": "2026-12-27"
  },
  "phase": {
-  "clip_count": 7,
+  "clip_count": 11,
   "keys": [
    "ph_seat",
    "ph_wash",
@@ -1943,7 +1999,11 @@
    "ph_dice",
    "ph_deal",
    "ph_draw_game",
-   "ph_next_round"
+   "ph_next_round",
+   "ph_add_bot",
+   "ph_start_seat",
+   "ph_stir_winds",
+   "ph_tap_wash"
   ],
   "labels": {
    "ph_seat": "抽位",
@@ -1952,7 +2012,11 @@
    "ph_dice": "擲骰",
    "ph_deal": "發牌",
    "ph_draw_game": "流局",
-   "ph_next_round": "下一把"
+   "ph_next_round": "下一把",
+   "ph_add_bot": "加入電腦",
+   "ph_start_seat": "開始抽位",
+   "ph_stir_winds": "請搓亂風牌",
+   "ph_tap_wash": "點擊開始洗牌"
   },
   "source": "mahjong-3d game-flow phase voice cues",
   "generated": "2026-12-27"

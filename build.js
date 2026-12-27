@@ -11,7 +11,7 @@ const wash = `const __Wash = (() => {\n${washBody}\nreturn { WASH_N, WASH_HZ, WA
 const pose = strip(r('pose.js'));
 const predict = strip(r('predict.js'));
 const autoshuffle = strip(r('autoshuffle.js'));
-fs.writeFileSync(path.join(D, 'public/index.html'), `${r('head.html')}${r('sim.js')}\n${r('rules.js')}\n${r('hand.js')}\n${r('celebrate.js')}\n${r('phasevoice.js')}\n</script>\n<script>\n${r('net.js')}\n</script>\n<script type="module">\n${wash}\n${pose}\n${predict}\n${autoshuffle}\n${r('app.js')}\n</script>\n</body>\n</html>\n`);
+fs.writeFileSync(path.join(D, 'public/index.html'), `${r('head.html')}${r('sim.js')}\n${r('rules.js')}\n${r('hand.js')}\n${r('celebrate.js')}\n${r('phasevoice.js')}\n${r('washsync.js')}\n</script>\n<script>\n${r('net.js')}\n</script>\n<script type="module">\n${wash}\n${pose}\n${predict}\n${autoshuffle}\n${r('app.js')}\n</script>\n</body>\n</html>\n`);
 const voices = path.join(D, 'public/voices');
 if (!fs.existsSync(path.join(voices, 'manifest.json'))) console.warn('public/voices 還沒放語音包');
 console.log('public/index.html 完成');
