@@ -1,4 +1,4 @@
-// 語音包：408 段 MP3（含大牌語音與流程提示）與 manifest 都在，伺服器以 audio/mpeg 送出並長期快取
+// 語音包：432 段 MP3（含大牌語音、流程提示與房間提示）與 manifest 都在，伺服器以 audio/mpeg 送出並長期快取
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,7 +17,8 @@ const CLIPS = [
   'bh_tianhu', 'bh_dihu', 'bh_dasixi', 'bh_xiaosixi', 'bh_dasanyuan', 'bh_xiaosanyuan',
   'bh_ziyise', 'bh_qingyise', 'bh_hunyise', 'bh_pengpenghu', 'bh_gangshang', 'bh_qianggang',
   'bh_haidi', 'bh_menqing_zimo', 'bh_yipaoduoxiang', 'bh_manguan',
-  'ph_seat', 'ph_wash', 'ph_gather', 'ph_dice', 'ph_deal', 'ph_draw_game', 'ph_next_round'
+  'ph_seat', 'ph_wash', 'ph_gather', 'ph_dice', 'ph_deal', 'ph_draw_game', 'ph_next_round',
+  'ph_add_bot', 'ph_start_seat', 'ph_stir_winds', 'ph_tap_wash'
 ];
 
 assert.equal(fs.existsSync(path.join(VOICES, 'manifest.json')), true, 'manifest.json');
@@ -32,14 +33,14 @@ for (const pack of PACKS) {
     n++;
   }
 }
-assert.equal(n, 408);
-assert.equal(man.packs.every(p => p.clip_count === 68), true);
+assert.equal(n, 432);
+assert.equal(man.packs.every(p => p.clip_count === 72), true);
 assert.equal(Array.isArray(man.bigHand?.keys) && man.bigHand.keys.length === 16, true);
-assert.equal(Array.isArray(man.phase?.keys) && man.phase.keys.length === 7, true);
-assert.equal(man.total_files, 408);
+assert.equal(Array.isArray(man.phase?.keys) && man.phase.keys.length === 11, true);
+assert.equal(man.total_files, 432);
 for (const pack of PACKS) {
   const listed = Object.keys(man.packs.find(p => p.id === pack).files);
-  assert.equal(listed.length, 68, pack + ' manifest files');
+  assert.equal(listed.length, 72, pack + ' manifest files');
   for (const clip of CLIPS) assert.equal(man.packs.find(p => p.id === pack).files[clip], pack + '/' + clip + '.mp3');
 }
 
@@ -65,6 +66,12 @@ try {
   assert.equal(phase.status, 200);
   assert.equal(phase.headers.get('content-type'), 'audio/mpeg');
   assert.ok((await phase.arrayBuffer()).byteLength > 200);
+  for (const clip of ['ph_add_bot', 'ph_start_seat', 'ph_stir_winds', 'ph_tap_wash']) {
+    const r = await fetch(`http://localhost:${PORT}/voices/hardy/${clip}.mp3`);
+    assert.equal(r.status, 200, clip);
+    assert.equal(r.headers.get('content-type'), 'audio/mpeg');
+    assert.ok((await r.arrayBuffer()).byteLength > 200, clip + ' 太小');
+  }
   const home = await fetch(`http://localhost:${PORT}/`);
   assert.equal(home.headers.get('cache-control'), 'no-cache');
   console.log('voices ok');

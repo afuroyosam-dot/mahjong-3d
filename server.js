@@ -42,6 +42,12 @@ function lobbyState() { return { t: 'lb', tables: [...tables.values()].map(tb =>
 function castLobby() { const m = lobbyState(); for (const id of lobby) send(byId.get(id), m); }
 function tableOf(u) { return u?.table ? tables.get(u.table) : null; }
 
+function bumpTable(tb) {
+  if (!tb) return;
+  tb.dirty = true; tb.forcePush = true; tb.forceJson = true;
+  pushTable(tb);
+}
+
 function pushTable(tb) {
   const now = Date.now();
   tb.prepareFog();
@@ -60,7 +66,7 @@ function pushTable(tb) {
         send(byId.get(p.id), wi);
       }
       if (tb.washTick > 0 && tb.washTick % 45 === 0) {
-        const wc = { t: 'wc', tick: tb.washTick, sum: tb.washSum };
+        const wc = { t: 'wc', tick: tb.washTick, sum: tb.washSum, snap: tb.wash ? tb.wash.packSnapshot() : null };
         for (const p of tb.players.values()) {
           if (p.gone || !p.ws) continue;
           send(byId.get(p.id), wc);
@@ -126,7 +132,7 @@ wss.on('connection', ws => {
             u.table = null; lobby.add(u.id);
             send(u, { t: 'kick', why: '你已被房主移出牌桌' });
             send(u, lobbyState());
-          } else send(u, tb.snapshot(u.id));
+          } else { send(u, tb.snapshot(u.id)); bumpTable(tb); }
         }
       }
       return;
@@ -156,11 +162,17 @@ wss.on('connection', ws => {
       }
       lobby.delete(u.id);
       send(u, tb.snapshot(u.id));
+      bumpTable(tb);
       castLobby();
       return;
     }
     if (m.t === 'leave') {
-      if (u.table) { tables.get(u.table)?.leave(u.id, true); u.table = null; castLobby(); }
+      if (u.table) {
+        const tb = tables.get(u.table);
+        tb?.leave(u.id, true);
+        bumpTable(tb);
+        u.table = null; castLobby();
+      }
       lobby.add(u.id); send(u, lobbyState());
       return;
     }
@@ -178,8 +190,7 @@ wss.on('connection', ws => {
             send(victim, lobbyState());
           }
         }
-        tb.dirty = true; tb.forcePush = true; tb.forceJson = true;
-        pushTable(tb); castLobby();
+        bumpTable(tb); castLobby();
         if (u.table) send(u, tb.snapshot(u.id));
       }
       return;
@@ -190,7 +201,7 @@ wss.on('connection', ws => {
       if (!r.ok) send(u, { t: 'no', why: r.why || '不行' });
       else {
         tb.dirty = true;
-        if (m.k !== 'h') { tb.forcePush = true; tb.forceJson = true; send(u, tb.snapshot(u.id)); }
+        if (m.k !== 'h' && m.k !== 'wi') { tb.forcePush = true; tb.forceJson = true; send(u, tb.snapshot(u.id)); bumpTable(tb); }
       }
     }
   });
@@ -198,7 +209,7 @@ wss.on('connection', ws => {
     clearTimeout(early);
     if (!u || u.ws !== ws) return;
     u.ws = null; lobby.delete(u.id);
-    if (u.table) tables.get(u.table)?.leave(u.id, false);
+    if (u.table) { const tb = tables.get(u.table); tb?.leave(u.id, false); bumpTable(tb); }
     u.bye = setTimeout(() => {
       const tb = u.table && tables.get(u.table);
       if (tb) {
