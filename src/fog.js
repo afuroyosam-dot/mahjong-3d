@@ -72,7 +72,7 @@ export function visibleKinds(X, G, E, P, seat) {
   const ph = G.ph;
   if (ph === 0) { for (let i = 0; i < 144; i++) show(i); return vis; } // 等人時的驗牌陣，牌面朝上
   if (ph >= 1 && ph <= 11 && !E && P) {
-    for (let i = 0; i < 144; i++) if (X.upY(P, i) > 0.35) show(i); // 抽位與洗牌時，桌上翻開的牌本來就看得到
+    for (let i = 0; i < 144; i++) if (X.upY(P, i) > -0.25) show(i); // 側立或翻開的牌看得到牌面，平放蓋住的仍藏著
   }
   if (ph === 9 || ph === 10) { // 掀開風牌
     for (const w of G.pk || []) if (w >= 0) show(X.WINDS[w]);

@@ -58,7 +58,7 @@ export class Table {
     this.poseQ = new Int16Array(144 * 7); this.poseHas = new Uint8Array(144); this.poseBuf = makePoseBuf();
     this.poseSlots = Array.from({ length: 144 }, () => ({ id: 0, p: [0, 0, 0, 0, 0, 0, 1], o: 0, g: 0, k: undefined }));
     this.poseDelta = Array.from({ length: 144 }, () => ({ slot: 0, p: [0, 0, 0, 0, 0, 0, 1], o: 0, g: 0, k: undefined }));
-    this.poseKinds = new Map();
+    this.poseKinds = new Map(); this.poseReady = new Set();
     this.awayT = +process.env.AWAY || 4000; this.graceT = +process.env.GRACE || 60000;
     this.botAt = {}; this.note = '';
   }
@@ -97,6 +97,7 @@ export class Table {
     if (!this.host) this.host = user.id;
     else if (this.hostGonePastGrace() || !this.players.has(this.host)) this.transferHost();
     this.seatHuman(p);
+    this.poseReady.delete(p.id);
     this.dirty = true;
     return p;
   }
@@ -134,6 +135,7 @@ export class Table {
     this.ghosts.delete(user.token);
     if (this.host === ghost.id) this.host = user.id;
     else if (!this.host || this.hostGonePastGrace() || !this.players.has(this.host)) this.transferHost();
+    this.poseReady.delete(user.id); this.poseReady.delete(ghost.id);
     this.dirty = true;
     return p;
   }
@@ -645,7 +647,6 @@ export class Table {
     const X = this.X, G = this.G, p = this.players.get(playerId);
     const seat = p ? G.seats.indexOf(playerId) : -1;
     const vis = visibleKinds(X, G, this.E, this.P, seat);
-    this.poseSeq = (this.poseSeq + 1) & 65535;
     const flags = gather ? 1 : 0;
     const kinds = this.poseKinds.get(playerId) || new Int16Array(144).fill(-1);
     if (key) {
@@ -662,7 +663,7 @@ export class Table {
       const moved = !gather && !hideNow && (!this.poseHas[i] || poseMoved(this.P, i, this.poseQ));
       if (!moved && kinds[i] === kind && this.poseHide[i] === hideNow) continue;
       const rec = this.poseDelta[n++];
-      rec.slot = s; rec.o = hideNow; rec.g = gather ? 1 : 0; rec.k = kind >= 0 ? kind : undefined;
+      rec.slot = s; rec.o = hideNow; rec.g = gather ? 1 : 0; rec.k = kind >= 0 ? kind : undefined; rec.c = kind < 0 && kinds[i] >= 0 ? 1 : 0;
       if (!gather && !hideNow) {
         const o = i * 7, q = rec.p || (rec.p = [0, 0, 0, 0, 0, 0, 1]);
         q[0] = this.P[o]; q[1] = this.P[o + 1]; q[2] = this.P[o + 2]; q[3] = this.P[o + 3]; q[4] = this.P[o + 4]; q[5] = this.P[o + 5]; q[6] = this.P[o + 6];
@@ -681,11 +682,14 @@ export class Table {
       for (let s = 0; s < 144; s++) { const i = order[s]; this.poseOrder[s] = i; this.poseIds[s] = this.fog.eph[i]; }
       this.posePh = this.G.ph; this.poseGather = gather ? 1 : 0; this.poseKeyAt = this.t();
     }
+    this.poseSeq = (this.poseSeq + 1) & 65535;
     const out = new Map();
     const copies = [];
     for (const p of this.players.values()) {
       if (p.gone || !p.ws) continue;
-      const raw = this.binaryPose(p.id, hide, gather, key);
+      const need = key || !this.poseReady.has(p.id);
+      const raw = this.binaryPose(p.id, hide, gather, need);
+      if (need) this.poseReady.add(p.id);
       copies.push(raw.slice());
       out.set(p.id, copies[copies.length - 1]);
     }
@@ -703,14 +707,15 @@ export class Table {
       if (X.upY(this.P, i) < -0.4 && vis.has(i) === false && this.fog.wasUp?.[i]) this.fog.remap(i);
     }
     this.fog.wasUp ||= new Uint8Array(144);
-    for (let i = 0; i < 144; i++) this.fog.wasUp[i] = X.upY(this.P, i) > 0.35 ? 1 : 0;
+    for (let i = 0; i < 144; i++) this.fog.wasUp[i] = X.upY(this.P, i) > -0.25 ? 1 : 0;
     const tiles = lite ? undefined : packTiles(this.fog, this.P, vis, hide, this.gathering || G.ph === PH.build);
     const hostSeat = this.G.seats.indexOf(this.host);
     const g = filterGame(X, { ...G, seats: G.seats, names: this.G.seats.map(id => this.seatName(id)), ready: this.G.seats.map(id => this.rdOf(id) === G.k), owner: this.host, host: this.host, hostSeat, ap: this.G.seats.map((_, s) => this.mindlessSeat(s) ? 1 : 0), as: this.G.seats.map(id => this.players.get(id)?.autoStir ? 1 : 0) }, this.E, seat, this.fog);
     const viewE = g.view;
     delete g.view;
+    const view = G.ph === PH.pick ? { windIds: X.WINDS.map(i => this.fog.eph[i]) } : viewE;
     return {
-      t: 'st', code: this.code, me: playerId, seat, g, view: viewE, tiles,
+      t: 'st', code: this.code, me: playerId, seat, g, view, tiles,
       host: this.host, hostId: this.host, hostSeat, isHost: playerId === this.host,
       dice: G.dc || 0, hash: this.hash, proof: G.ph === PH.end || G.ph === PH.look ? this.proof : null,
       bh: hot(G.ph) ? this.bh : null, sim: this.needsSim(), bin: lite ? 1 : 0
@@ -728,7 +733,7 @@ export class Table {
   lobbyInfo() {
     const ids = this.G.seats.filter(Boolean);
     const owner = this.players.get(this.host);
-    return { c: this.code, n: owner?.name || '牌桌', q: ids.length, p: this.G.ph > 0 ? 1 : 0 };
+    return { c: String(this.code).replace(/^table-/, ''), n: owner?.name || '牌桌', q: ids.length, p: this.G.ph > 0 ? 1 : 0 };
   }
   empty() { return this.humanCount() === 0 && [...this.players.values()].every(p => p.gone) && this.ghosts.size === 0; }
   closeIfDeserted() {

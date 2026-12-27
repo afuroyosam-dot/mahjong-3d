@@ -123,7 +123,7 @@ function assertVisible(snap, label) {
     } else {
       assert.equal(tile.o, 1, label + ' 沒座標時應是遮住中的牌');
     }
-    const faceDown = X.upY(table.P, real) < -0.2;
+    const faceDown = X.upY(table.P, real) <= -0.25;
     const faceUp = X.upY(table.P, real) > 0.35;
     const openedWind = (table.G.ph === PH.open || table.G.ph === PH.seated) && X.WINDS.includes(real);
     if (faceDown && table.G.ph !== PH.look && !openedWind) {

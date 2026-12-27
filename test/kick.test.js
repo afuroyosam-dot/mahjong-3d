@@ -255,6 +255,7 @@ try {
   await nap(900);
   const a = await client(), b = await client(), c = await client();
   a.send({ t: 'join', r: 'table-7788', n: 'Host' });
+  await waitFor(a, x => x.last?.g?.seats?.includes(a.id), 5000, 'host seated');
   b.send({ t: 'join', r: 'table-7788', n: 'Bee' });
   c.send({ t: 'join', r: 'table-7788', n: 'See' });
   await waitFor(a, x => x.last?.g?.seats?.filter(Boolean).length === 3, 5000, 'seat 3');

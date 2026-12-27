@@ -50,7 +50,7 @@ const X = await loadEngine();
   for (const s of decoded.slots) {
     const real = table.fog.of(s.id);
     assert.ok(real >= 0, '關鍵幀只能出現臨時代號');
-    if (s.p && X.upY(table.P, real) < -0.2) assert.equal(s.k, undefined, '蓋牌不該帶牌面');
+    if (s.p && X.upY(table.P, real) <= -0.25) assert.equal(s.k, undefined, '蓋牌不該帶牌面');
   }
   for (let i = 0; i < 144; i++) table.P[i * 7] += 0.2;
   table.sim.load(table.P); table.sim.release(); table.sim.setEdgePush(true);

@@ -14,7 +14,7 @@ const nick = v => String(v || '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u2
 let R, THREE, sim, lobby = null, table = null; // table：目前這桌
 let target = freshLayout();            // 伺服器送來或練習用的牌位
 const shown = target.slice();          // 畫面上的牌位（平滑後）
-let posePrev = null, poseNext = null, poseAt = 0, poseSpan = 56;
+let posePrev = null, poseNext = null, poseAt = 0, poseSpan = 56, poseSeq = -1;
 const poseById = new Map();
 const POSE_RING = 10, poseRing = Array.from({ length: POSE_RING }, () => new Float32Array(N * 7)), poseStamp = new Float64Array(POSE_RING);
 let poseHead = 0, poseCount = 0, poseDelay = 64, poseArrAt = 0, poseGapN = 0, poseGapI = 0, poseBin = 0, poseSlotIds = new Uint16Array(N);
@@ -51,12 +51,13 @@ const netReady = (async () => {
   try { const r = window.claude?.use ? await window.claude.use('room') : null; if (r) { lobby = r; r.onPeers(list => { lobby._tables = list; drawLobby(list); }, () => { lobby = null; drawLobby(); }); r.onConnection(drawLobby, () => {}); } } catch { lobby = null; }
   drawLobby(null, true); return lobby;
 })();
+const tableCode = c => String(c || '').replace(/^table-/, '');
 function drawLobby(_, end) {
   if (end) settled = true;
   const list = new Map();
   const src = Array.isArray(_) ? _ : (lobby?._tables || []);
-  for (const t of src) if (t && /^\d{4}$/.test(t.c)) list.set(t.c, t);
-  if (lobby && Array.isArray(lobby._tables)) for (const t of lobby._tables) if (t && /^\d{4}$/.test(t.c)) list.set(t.c, t);
+  for (const t of src) { const c = tableCode(t?.c); if (t && /^\d{4}$/.test(c)) list.set(c, { ...t, c }); }
+  if (lobby && Array.isArray(lobby._tables)) for (const t of lobby._tables) { const c = tableCode(t?.c); if (t && /^\d{4}$/.test(c)) list.set(c, { ...t, c }); }
   $('tables').replaceChildren(...[...list.values()].slice(0, 12).map(t => {
     const li = document.createElement('li'), b = document.createElement('button');
     const a = document.createElement('b'), s = document.createElement('span'), n = document.createElement('span');
@@ -69,26 +70,33 @@ function drawLobby(_, end) {
 
 async function enter(code, create) {
   if (table || enter.busy) return; enter.busy = true;
+  code = tableCode(code);
   const name = nick($('name').value); store('mj-name', name);
+  window.__mjName = name;
   $('open').disabled = $('join').disabled = true;
   await Promise.race([netReady, new Promise(r => setTimeout(r, 6000))]);
+  const net0 = window.claude?.table;
+  net0?.onState(st => { if (table) applyState(st); else enter.pending = st; });
+  net0?.onPose(buf => { if (table) applyPose(buf); });
+  net0?.onReject(m => { if (table) { table.note = m.why || '這個動作不行'; table.noteT = performance.now(); hud(); } });
+  net0?.onKick(m => kickedOut(m?.why || '你已被房主移出牌桌'));
   let room = null, note = '';
   if (lobby) try { note = ''; room = await lobby.join('table-' + code); } catch (e) { note = e?.code === 'not_permitted' ? '你沒有連線權限，先開單人桌。' : '連不上那一桌，先開單人桌。'; }
   else note = '沒有多人連線，這是單人桌。';
   $('open').disabled = $('join').disabled = false; enter.busy = false;
   if (!room && !create && !enter.kept) { // 連不上就明說，不要假裝進了房
     $('net').textContent = lobby ? '連不上這一桌，請稍後再試。' : window.MJ_SELF_HOSTED ? '連不上伺服器，請檢查網路後再試一次。' : '這支手機連不上多人連線，進不了別人的桌。用公開連結開啟的人無法連線，要登入 Claude，並由桌主用帳號邀請。'; $('net').scrollIntoView({ block: 'nearest' }); return; }
-  window.__mjName = name;
   table = { code, room: room || solo(), name, G: newGame(), host: false, epoch: 0, seen: 0, t0: performance.now(), lost: performance.now(), rd: 0, note, noteT: performance.now(), me: window.claude?.me?.() || '' };
   if (!room) create = true;
   const kept = enter.kept; enter.kept = null;
-  target = freshLayout(); nb = null; mix = 0; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); poseCount = 0; poseHead = 0; poseArrAt = 0; poseBin = 0; poseGapN = 0;
+  target = freshLayout(); nb = null; mix = 0; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); poseCount = 0; poseHead = 0; poseArrAt = 0; poseBin = 0; poseGapN = 0; poseSeq = -1;
   table.unsub = () => {};
   const net = window.claude?.table;
   net?.onState(applyState);
   net?.onPose(applyPose);
   net?.onReject(m => { if (table) { table.note = m.why || '這個動作不行'; table.noteT = performance.now(); hud(); } });
   net?.onKick(m => kickedOut(m?.why || '你已被房主移出牌桌'));
+  if (enter.pending) { const st = enter.pending; enter.pending = null; applyState(st); }
   say({ k: 'n', n: name });
   try { history.replaceState(null, '', '#table-' + code); } catch {}
   $('lobby').hidden = $('top').hidden = true; $('room').hidden = false; $('rc').textContent = room ? code : '單人桌'; $('copy').disabled = !room; $('copy').firstChild.textContent = room ? '桌號 ' : '未連線 ';
@@ -109,7 +117,7 @@ function pushPoseSample() {
     poseGaps[poseGapI] = now - poseArrAt; poseGapI = (poseGapI + 1) % 16; poseGapN = Math.min(16, poseGapN + 1);
     let sum = 0, mx = 0; for (let i = 0; i < poseGapN; i++) { const g = poseGaps[i]; sum += g; if (g > mx) mx = g; }
     const avg = sum / poseGapN;
-    poseDelay = Math.max(55, Math.min(75, avg * 1.35 + Math.max(0, mx - avg) * 0.35));
+    poseDelay = Math.max(55, Math.min(92, avg * 1.35 + Math.max(0, mx - avg) * 0.45));
   }
   poseArrAt = now;
   poseRing[poseHead].set(target); poseStamp[poseHead] = now;
@@ -150,16 +158,19 @@ function applyPose(buf) {
   const f = decodePose(data instanceof ArrayBuffer ? new Uint8Array(data) : data); if (!f) return;
   poseBin++;
   if (f.key) {
+    poseSeq = f.seq;
     for (let s = 0; s < f.slots.length; s++) poseSlotIds[s] = f.slots[s].id;
     applyTiles(f.slots, f.ph);
     return;
   }
+  if (poseSeq < 0 || ((f.seq - poseSeq) & 65535) !== 1) return; // 掉幀就等下一張關鍵幀，避免牌位錯亂
+  poseSeq = f.seq;
   const gathering = f.ph === PH.build || (f.flags & 1);
   if (gathering) { if (!gatherAnim) startGatherAnim(); return; }
   for (const ch of f.changes) {
     const id = poseSlotIds[ch.slot]; if (!id) continue;
     let inst = instOf.get(id); if (inst === undefined) continue;
-    if (ch.k !== undefined) kindAt[inst] = ch.k;
+    if (ch.k !== undefined) kindAt[inst] = ch.k; else if (ch.c) kindAt[inst] = -1; // 差分沒帶牌面時保留已知牌面，伺服器明確收回才蓋回空白
     idAt[inst] = id;
     if (ch.p) { target.set(ch.p, inst * 7); poseById.set(id, ch.p); }
     else if (poseById.has(id)) target.set(poseById.get(id), inst * 7);
@@ -168,7 +179,7 @@ function applyPose(buf) {
   pushPoseSample();
 }
 function inflateView(v, rule) {
-  if (!v) return null;
+  if (!v || !v.h) return null;
   const E = { ...v, rule, w: Array(v.wlen || 0).fill(0), h: v.h, f: v.f, m: v.m, d: v.d, ms: Array.isArray(v.ms) ? v.ms : [0, 0, 0, 0] };
   if (v.head >= 0) E.w[0] = v.head;
   E.dr = v.dr; E.l = v.l; E.lf = v.lf;
@@ -555,8 +566,8 @@ function grab(e) {
   const t = table, G = t.G, me = mySeat();
   if (G.ph === PH.dice && G.ds === me && !G.dv) { const [x, z] = at(e, 3); drag = { dice: 1, x, z, tr: [[x, z, e.timeStamp]] }; return true; }
   if (G.ph !== PH.play) return false; const E = t.E; if (!E) return false;
-  const [px, py] = local(e); let b = -1, bd = 1e9; for (const id of (t.view?.hid?.[me] || [])) { const i = instOf.get(id); if (i === undefined) continue; const v = new THREE.Vector3(shown[i*7], shown[i*7+1], shown[i*7+2]).project(cam), dx = (v.x+1)/2*W-px, dy = (1-v.y)/2*H-py, d = Math.abs(dx) + Math.max(0, Math.abs(dy)-26)*3; if (d < bd) { bd = d; b = id; } }
-  if (bd > 30) b = -1; if (b < 0 || !myTurn()) { drag = { peek: 1, px, py, b }; return true; }
+  const [px, py] = local(e); let b = -1, bd = 1e9; for (const id of (t.view?.hid?.[me] || [])) { const i = instOf.get(id); if (i === undefined) continue; const v = new THREE.Vector3(visPos[i*3], visPos[i*3+1], visPos[i*3+2]).project(cam), dx = (v.x+1)/2*W-px, dy = (1-v.y)/2*H-py, d = Math.abs(dx) + Math.max(0, Math.abs(dy)-30)*3; if (d < bd) { bd = d; b = id; } }
+  if (bd > 36) b = -1; if (b < 0 || !myTurn()) { drag = { peek: 1, px, py, b }; return true; }
   drag = { i: b, was: sel === b, px, py, moved: 0, tr: [] }; sel = b; return true;
 }
 function haul(e) {
@@ -568,7 +579,7 @@ function haul(e) {
 }
 function release(e) {
   const d = drag, was = peek; drag = null; peek = null; if (!d || e.type !== 'pointerup') return;
-  if (d.peek) { if (was) return; if (d.tap) return pickWind(d.tap); sel = d.b >= 0 && sel !== d.b ? d.b : -1; return; } const a = d.tr[0], b = d.tr[d.tr.length-1], dt = a && b ? Math.max(.016, (b[2]-a[2])/1000) : 1, vx = a ? Math.round((b[0]-a[0])/dt) : 0, vz = a ? Math.round((b[1]-a[1])/dt) : 0;
+  if (d.peek) { if (was) return; if (d.tap) return pickWind(d.tap, d.px, d.py); sel = d.b >= 0 && sel !== d.b ? d.b : -1; return; } const a = d.tr[0], b = d.tr[d.tr.length-1], dt = a && b ? Math.max(.016, (b[2]-a[2])/1000) : 1, vx = a ? Math.round((b[0]-a[0])/dt) : 0, vz = a ? Math.round((b[1]-a[1])/dt) : 0;
   if (d.dice) { const s = mySeat(), still = Math.hypot(vx, vz) < 8; send1('dice', [d.x, d.z, still ? -Math.sin(s*Math.PI/2)*70 : vx, still ? -Math.cos(s*Math.PI/2)*70 : vz, Math.round(e.timeStamp)]); return; }
   if (!myTurn()) return; const s = mySeat(), out = d.moved ? d.x*Math.sin(s*Math.PI/2) + d.z*Math.cos(s*Math.PI/2) : 99, fwd = -(vx*Math.sin(s*Math.PI/2) + vz*Math.cos(s*Math.PI/2));
   const dk = kindAt[instOf.get(d.i)] ?? kOf(d.i);
@@ -579,24 +590,96 @@ function release(e) {
 /* ---------- 打牌的介面 ---------- */
 const ico = k => `<i style="background-position:${(k % 8)/7*100}% ${Math.floor(k/8)/5*100}%"></i>`;
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-let actKey = '', resKey = '', resHide = false, fxSeen = null, fxT = 0;
+let actKey = '', resKey = '', resHide = false, fxSeen = null, fxT = 0, daKey = '', daT = 0, discSeen = '', lastClaimK = -1, meldSeen = null, winSeen = '', sayT = 0, nudgeKey = '', nudgeT = 0;
+const seatXY = [];
+const ACT = { c: '吃！', p: '碰！', k: '槓！', a: '暗槓！', j: '加槓！' };
 const cine = now => { const t = table, E = t?.E; return t && t.G.ph === PH.end && E?.r && now - t.endT < (E.r.k === 'hu' ? 4300 : 1900); };
 function hudPlay(who) {
-  const t = table, G = t.G, on = P5(G.ph), me = mySeat(), seated = G.seats[me] === t.me, E = t.E, now = performance.now(); $('info').hidden = !(G.m && on); $('dtip').hidden = G.ph !== PH.dice;
-  const fx = Array.isArray(G.fx) ? G.fx : null, fk = fx ? fx.join() : ''; if (fxSeen === null || !on) fxSeen = fk; else if (fk !== fxSeen) { fxSeen = fk; fxT = now; if (fx) { $('hua').children[0].textContent = who(G.seats[fx[1]]); $('hua').children[2].innerHTML = fx.slice(2, 10).map(k => ico(num(k, 34, 41))).join(''); $('hua').hidden = true; } }
-  const bl = cam && on && fk && now - fxT < 1500 && (G.ph === PH.deal || G.ph === PH.play); $('hua').hidden = !bl; if (bl) { const a = fx[1]*Math.PI/2, v = new THREE.Vector3(Math.sin(a)*13, 2, Math.cos(a)*13).project(cam); $('hua').style.transform = `translate(-50%,-50%) translate(${num((v.x+1)/2*W, 130, W-130)}px,${num((1-v.y)/2*H, 70, H-70)}px)`; }
-  if (G.m) set($('info'), `${WIND[(E?.wind ?? G.m.q) % 4]}風圈 ${G.m.dl >= 0 ? WIND[E ? E.dl : G.m.dl] + '家莊' : ''}${(E ? E.lian : G.m.n) ? ' 連' + (E ? E.lian : G.m.n) : ''}${E && G.ph === PH.play ? `\n還能摸 ${Math.max(0, (E.wlen ?? E.w.length) - limit(E))} 張` : ''}${table.hash ? `\n牌牆指紋 ${table.hash.slice(0, 12)}` : ''}`);
-  if (G.ph === PH.dice) set($('dtip'), G.dv ? `${G.dv.join('、')}，共 ${G.dv[0]+G.dv[1]+G.dv[2]} 點` : `${DP[G.dp] || ''}\n${seated && G.ds === me ? '往桌心甩出骰子' : '等 ' + who(G.seats[G.ds]) + ' 擲骰'}`);
+  const t = table, G = t.G, on = P5(G.ph), me = mySeat(), seated = G.seats[me] === t.me, E = t.E, now = performance.now(); $('info').hidden = !(G.m && on); $('dtip').hidden = true;
+  const fx = Array.isArray(G.fx) ? G.fx : null, fk = fx ? fx.join() : ''; if (fxSeen === null || !on) fxSeen = fk; else if (fk !== fxSeen) { fxSeen = fk; fxT = now; if (fx) popAct(fx[1], '補花！'); }
+  $('hua').hidden = true;
+  const meldKey = E ? E.m.map(ms => ms.map(m => m.t + ':' + m.i.map(kOf).join('.')).join(',')).join('|') : '';
+  if (!on) { meldSeen = null; winSeen = ''; discSeen = ''; clearCall(); }
+  else if (meldSeen === null) meldSeen = meldKey;
+  else if (meldKey !== meldSeen) {
+    const prev = meldSeen.split('|'), next = meldKey.split('|'); meldSeen = meldKey;
+    for (let s = 0; s < 4; s++) {
+      const a = prev[s] ? prev[s].split(',') : [], b = next[s] ? next[s].split(',') : [];
+      if (b.length > a.length) { const m = b[b.length - 1], typ = m[0], ks = m.slice(2).split('.').map(Number).filter(k => k >= 0); popAct(s, ACT[typ] || '槓！'); const one = lastClaimK >= 0 ? lastClaimK : ks[0]; if ((typ === 'c' || typ === 'p' || typ === 'k' || typ === 'a' || typ === 'j') && one >= 0) showCall('claim', s, [one]); }
+      else if (b.some((m, i) => a[i] && m[0] !== a[i][0])) { const m = b.find((x, i) => a[i] && x[0] !== a[i][0]); popAct(s, ACT[m[0]] || '加槓！'); const one = lastClaimK >= 0 ? lastClaimK : m.slice(2).split('.').map(Number).find(k => k >= 0); if (one >= 0) showCall('claim', s, [one]); }
+    }
+  }
+  const winKey = E?.r ? E.q + ':' + E.r.w.map(x => x.s + (x.f < 0 ? 'z' : 'h')).join() : '';
+  if (winKey && winKey !== winSeen) { winSeen = winKey; for (const x of E.r.w) popAct(x.s, x.f < 0 ? '自摸！' : '胡！'); }
+  const dk = E && G.ph === PH.play && E.l >= 0 && E.lf >= 0 ? 'd:' + E.q + ':' + E.l + ':' + E.lf : '';
+  if (dk && dk !== discSeen) { discSeen = dk; lastClaimK = kOf(E.l); showCall('discard', E.lf, [lastClaimK]); }
+  if (daT && (now - daT >= 1650 || cine(now))) clearCall();
+  $('sayb').hidden = !(sayT && now - sayT < 1400 && (!cine(now) || /[胡自摸]/.test($('sayb').textContent)));
+  if (G.m) { const head = `${WIND[(E?.wind ?? G.m.q) % 4]}風圈 ${G.m.dl >= 0 ? WIND[E ? E.dl : G.m.dl] + '家莊' : ''}${(E ? E.lian : G.m.n) ? ' 連' + (E ? E.lian : G.m.n) : ''}`; const extra = `${E && G.ph === PH.play ? `還能摸 ${Math.max(0, (E.wlen ?? E.w.length) - limit(E))} 張` : ''}${table.hash ? `${E && G.ph === PH.play ? '\n' : ''}牌牆指紋 ${table.hash.slice(0, 12)}` : ''}`; set($('infob'), head + (infoOpen && extra ? ' ▴' : ' ▾')); set($('infod'), extra); $('infob').setAttribute('aria-expanded', infoOpen && extra ? 'true' : 'false'); $('infod').hidden = !(infoOpen && extra); }
   let o = null; try { o = seated && G.ph === PH.play && E && !E.r ? options(E, me) : null; } catch { o = null; } const key = o ? E.q + JSON.stringify(o) : '';
   if (key !== actKey) { actKey = key; t.optT = now; const b = []; const add = (h, ...c) => b.push([h, c]);
     if (o) { if (o.hu) add(E.s === 'act' ? '自摸' : '胡', 'hu'); if (o.kan) add('槓', 'kan'); for (const k of o.kong || []) add('槓' + ico(k), 'kong', k); if (o.pon) add('碰', 'pon'); (o.chi || []).forEach((c, i) => add('吃' + ico(c[0]) + ico(c[1]), 'chi', i)); if (E.s === 'claim' || E.s === 'rob') add('過', 'pass'); }
-    const card = document.createElement('div'); if (o && (E.s === 'claim' || E.s === 'rob')) { card.id = 'big'; card.innerHTML = ico(kOf(E.l)); const c = document.createElement('span'); c.textContent = who(G.seats[E.lf]) + (E.s === 'rob' ? ' 加槓' : ' 打出'); card.append(c); }
-    $('acts').replaceChildren(...(card.id ? [card] : []), ...b.map(([h, c]) => { const x = document.createElement('button'); x.className = 'tile' + (c[0] === 'hu' ? ' big' : c[0] === 'pass' ? ' pass' : ''); x.innerHTML = h; x.onclick = () => { audio(); send1(...c); $('acts').replaceChildren(); }; return x; })); }
+    const card = document.createElement('div'); if (o && (E.s === 'claim' || E.s === 'rob')) { card.id = 'big'; card.innerHTML = ico(kOf(E.l)); const c = document.createElement('span'); c.textContent = who(G.seats[E.lf]); card.append(c); }
+    $('acts').replaceChildren(...(card.id ? [card] : []), ...b.map(([h, c]) => { const x = document.createElement('button'); x.className = 'tile' + (c[0] === 'hu' ? ' big' : c[0] === 'pass' ? ' pass' : ''); x.innerHTML = h; x.onclick = () => { audio(); nudgeKey = ''; send1(...c); $('acts').replaceChildren(); }; return x; })); }
   const lim = !o || E.s === 'draw' ? 0 : E.s === 'act' ? G.rule.s : quick(G); $('clock').hidden = !lim; if (lim) $('clock').firstChild.style.width = Math.max(0, 100 - (now-t.optT)/lim/10) + '%';
   const end = G.ph === PH.end && G.m && E?.r, film = cine(now), show = end && !film && !resHide, w0 = end && E.r.w[0], cry = $('cry');
   cry.hidden = !film || (w0 && now - t.endT < 1900); if (!cry.hidden) { const ck = w0 ? kOf(w0.id) : -1; if (cry.dataset.k !== String(ck)) { cry.dataset.k = ck; cry.firstChild.innerHTML = ck < 0 ? '' : ico(ck); } set(cry.children[1], !w0 ? '流局' : w0.f < 0 ? '自摸' : E.r.w.length > 1 ? '一炮多響' : '胡'); set(cry.lastChild, w0 ? E.r.w.map(x => who(G.seats[x.s])).join('、') : ''); }
   $('back').hidden = !(end && !film && resHide); document.body.classList.toggle('cine', !!film);
   $('res').hidden = !show; const rk = end ? E.q + ok4() + (G.sh || '') : ''; if (show && resKey !== rk) { resKey = rk; drawResult(E, G, who, seated); } if (!show) resKey = '';
+  armNudge();
+}
+function armNudge() {
+  const ready = $('ready'), acts = [...$('acts').querySelectorAll('button')];
+  const readyOn = ready && !ready.hidden && !ready.disabled;
+  const key = readyOn ? 'r:' + ready.textContent : acts.length ? 'a:' + actKey : '';
+  if (key !== nudgeKey) { nudgeKey = key; nudgeT = performance.now(); ready?.classList.remove('nudge'); for (const b of acts) b.classList.remove('nudge'); }
+  const pulse = !!key && performance.now() - nudgeT >= 2700;
+  if (ready) ready.classList.toggle('nudge', pulse && readyOn);
+  const primary = acts.find(b => !b.classList.contains('pass')) || acts[0];
+  for (const b of acts) b.classList.toggle('nudge', pulse && b === primary);
+}
+let callTimer = 0;
+function clearCall() {
+  if (callTimer) { clearTimeout(callTimer); callTimer = 0; }
+  const box = $('da'); if (box) { box.hidden = true; box.classList.remove('claim', 'flower'); box.querySelector('.tiles').replaceChildren(); }
+  if ($('hua')) $('hua').hidden = true;
+  daT = 0;
+}
+function showCall(kind, seat, kinds) {
+  clearCall();
+  const box = $('da'), name = seatName(seat);
+  box.classList.toggle('claim', kind === 'claim');
+  box.classList.toggle('flower', kind === 'flower');
+  box.style.setProperty('--c', COL[seat] || COL[0]);
+  box.querySelector('.who b').textContent = [...name][0] || '';
+  box.querySelector('.who em').textContent = name;
+  box.querySelector('.tiles').innerHTML = ico(kinds[0]);
+  box.hidden = false; daT = performance.now();
+  if (kind !== 'discard') daKey = kind[0] + ':' + seat + ':' + kinds.join('.') + ':' + (table.E?.q || 0);
+  callTimer = setTimeout(clearCall, 1650);
+}
+function seatName(seat) {
+  const t = table, G = t.G, id = G.seats[seat];
+  if (isAuto(id) || G.ap?.[seat]) return '託管中';
+  if (isBot(id)) return '電腦' + id[3];
+  if (id === t.me) return t.name;
+  if (G.names?.[seat]) return nick(G.names[seat]);
+  return nick(peers.find(p => p.peer === id)?.presence?.n);
+}
+function popAct(seat, text) {
+  const el = $('sayb'); el.textContent = text; el.dataset.seat = String(seat); el.hidden = false; sayT = performance.now(); placeBadge();
+}
+function placeBadge() {
+  const el = $('sayb'); if (el.hidden) return;
+  const seat = +el.dataset.seat, p = seatXY[seat]; if (!p) return;
+  const rel = (seat - mySeat() + 4) % 4;
+  let x = p[0], y = p[1];
+  if (rel === 0) y -= 46;
+  else if (rel === 2) y += 36;
+  else if (rel === 1) x -= 62;
+  else x += 62;
+  const half = Math.max(52, (el.offsetWidth || 96) / 2 + 8);
+  el.style.transform = `translate(-50%,-50%) translate(${num(x, half, W - half)}px,${num(y, 28, H - 28)}px)`;
 }
 $('back').onclick = () => { resHide = false; resKey = ''; hud(); };
 const ok4 = () => { const G = table.G, ids = G.seats.filter(Boolean); return [ids.filter(id => rdOf(id) === G.k).length, ids.length, table.rd === G.k].join(); };
@@ -615,11 +698,31 @@ const TXT = [...'一二三四五六七八九'].map(c => c + '萬'), FL = '春夏
 function atlas() {
   const W = 144, H = 192, c = document.createElement('canvas'); c.width = W*8; c.height = H*6;
   const g = c.getContext('2d'), K = '#17263f', RD = '#b51f2a', GR = '#13754a', BL = '#1d4c9c';
-  g.fillStyle = '#fbf3df'; g.fillRect(0, 0, c.width, c.height); g.textAlign = 'center'; g.textBaseline = 'middle';
-  const tx = (s, x, y, z, col) => { g.font = `900 ${z}px "Noto Serif TC","Songti TC","PMingLiU","Noto Serif CJK TC",serif`; g.fillStyle = col; g.fillText(s, x, y); };
-  const dot = (x, y, r, col) => { for (const [k, f] of [[1, col], [.72, '#fbf3df'], [.5, col], [.2, '#fbf3df']]) { g.fillStyle = f; g.beginPath(); g.arc(x, y, r*k, 0, 7); g.fill(); } };
-  const bam = (x, y, h, col, a = 0) => { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = col; for (const s of [-1, 1]) { g.beginPath(); g.roundRect(-9, s > 0 ? 1.5 : -h/2, 18, h/2-1.5, 6); g.fill(); }
-    g.fillRect(-11.5, -4, 23, 8); g.fillStyle = '#fbf3df99'; g.fillRect(-1.5, -h/2+7, 3, h/2-13); g.fillRect(-1.5, 7, 3, h/2-13); g.restore(); };
+  g.fillStyle = '#fbf3df'; g.fillRect(0, 0, c.width, c.height); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  let ink = null;
+  const paint = col => ink || col;
+  const tx = (s, x, y, z, col, bold) => {
+    g.font = `900 ${z}px "Noto Serif TC","Songti TC","PMingLiU","Noto Serif CJK TC",serif`;
+    g.fillStyle = '#2c1c14'; g.globalAlpha = .55; g.fillText(s, x-1.85, y-1.95);
+    g.fillStyle = '#fff8ea'; g.globalAlpha = .95; g.fillText(s, x+1.55, y+1.7);
+    g.globalAlpha = 1;
+    if (bold) { g.strokeStyle = col; g.lineWidth = Math.max(3.1, z*.062); g.strokeText(s, x, y); g.lineWidth = Math.max(1.6, z*.028); g.strokeText(s, x, y); }
+    g.fillStyle = col; g.fillText(s, x, y);
+  };
+  const relief = draw => {
+    g.save(); g.translate(-1.55, -1.65); g.globalAlpha = .5; ink = '#3a2418'; draw(); ink = null; g.restore();
+    g.save(); g.translate(1.35, 1.45); g.globalAlpha = .88; ink = '#fff8ea'; draw(); ink = null; g.restore();
+    draw();
+  };
+  const dot = (x, y, r, col) => relief(() => { for (const [k, f] of [[1, paint(col)], [.72, paint('#fbf3df')], [.5, paint(col)], [.2, paint('#fbf3df')]]) { g.fillStyle = f; g.beginPath(); g.arc(x, y, r*k, 0, 7); g.fill(); } });
+  const bam = (x, y, h, col, a = 0) => relief(() => { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = paint(col); for (const s of [-1, 1]) { g.beginPath(); g.roundRect(-9, s > 0 ? 1.5 : -h/2, 18, h/2-1.5, 6); g.fill(); }
+    g.fillRect(-11.5, -4, 23, 8); g.fillStyle = paint('#fbf3df99'); g.fillRect(-1.5, -h/2+7, 3, h/2-13); g.fillRect(-1.5, 7, 3, h/2-13); g.restore(); });
+  const bird = () => relief(() => {
+    for (let i = -2; i < 3; i++) { g.save(); g.translate(66, 118); g.rotate(i*.3 + .15); g.fillStyle = paint(i % 2 ? BL : GR); g.beginPath(); g.ellipse(0, 34, 8, 34, 0, 0, 7); g.fill(); g.fillStyle = paint(RD); g.beginPath(); g.arc(0, 56, 5, 0, 7); g.fill(); g.restore(); }
+    g.fillStyle = paint(GR); g.beginPath(); g.ellipse(74, 96, 25, 33, .35, 0, 7); g.fill(); g.fillStyle = paint(BL); g.beginPath(); g.ellipse(66, 98, 11, 23, .5, 0, 7); g.fill();
+    g.fillStyle = paint(RD); g.beginPath(); g.arc(88, 50, 18, 0, 7); g.fill(); g.beginPath(); g.moveTo(103, 44); g.lineTo(124, 53); g.lineTo(102, 58); g.fill(); g.fillStyle = paint('#fbf3df'); g.beginPath(); g.arc(92, 47, 4.5, 0, 7); g.fill();
+  });
+  const bloom = (col) => relief(() => { for (let i = 0; i < 5; i++) { g.fillStyle = paint(col); g.beginPath(); g.ellipse(96+15*Math.cos(i*1.257-1.57), 42+15*Math.sin(i*1.257-1.57), 10, 10, 0, 0, 7); g.fill(); } g.fillStyle = paint('#f2c14e'); g.beginPath(); g.arc(96, 42, 7, 0, 7); g.fill(); });
   const X = [40, 72, 104], Y = [44, 96, 148];
   const pins = [[[72,96,46,RD]], [[72,52,27,GR],[72,140,27,BL]], [[36,42,24,BL],[72,96,24,RD],[108,150,24,GR]], [[42,52,25,BL],[102,52,25,GR],[42,140,25,GR],[102,140,25,BL]],
     [[38,46,23,BL],[106,46,23,GR],[72,96,23,RD],[38,146,23,GR],[106,146,23,BL]], [[42,40,22,GR],[102,40,22,GR],[42,100,22,RD],[102,100,22,RD],[42,150,22,RD],[102,150,22,RD]],
@@ -632,19 +735,14 @@ function atlas() {
     Y.flatMap(y => X.map((x, i) => [x, y, 48, [GR,RD,BL][i]]))];
   for (let k = 0; k < 42; k++) {
     g.save(); g.translate((k % 8)*W, Math.floor(k/8)*H); g.beginPath(); g.rect(0, 0, W, H); g.clip();
-    if (k < 9) { tx(TXT[k][0], 72, 54, 82, K); tx('萬', 72, 138, 84, RD); }
-    else if (k < 18) { pins[k-9].forEach(a => dot(...a)); if (k === 9) for (let i = 0; i < 8; i++) { g.fillStyle = GR; g.beginPath(); g.arc(72+30*Math.cos(i*.785), 96+30*Math.sin(i*.785), 5, 0, 7); g.fill(); } }
-    else if (k === 18) { // 一條：自己畫的小雀
-      for (let i = -2; i < 3; i++) { g.save(); g.translate(66, 118); g.rotate(i*.3 + .15); g.fillStyle = i % 2 ? BL : GR; g.beginPath(); g.ellipse(0, 34, 8, 34, 0, 0, 7); g.fill(); g.fillStyle = RD; g.beginPath(); g.arc(0, 56, 5, 0, 7); g.fill(); g.restore(); }
-      g.fillStyle = GR; g.beginPath(); g.ellipse(74, 96, 25, 33, .35, 0, 7); g.fill(); g.fillStyle = BL; g.beginPath(); g.ellipse(66, 98, 11, 23, .5, 0, 7); g.fill();
-      g.fillStyle = RD; g.beginPath(); g.arc(88, 50, 18, 0, 7); g.fill(); g.beginPath(); g.moveTo(103, 44); g.lineTo(124, 53); g.lineTo(102, 58); g.fill(); g.fillStyle = '#fbf3df'; g.beginPath(); g.arc(92, 47, 4.5, 0, 7); g.fill();
-    }
+    if (k < 9) { tx(TXT[k][0], 72, 54, 82, K, k < 3); tx('萬', 72, 138, 84, RD); }
+    else if (k < 18) { pins[k-9].forEach(a => dot(...a)); if (k === 9) relief(() => { for (let i = 0; i < 8; i++) { g.fillStyle = paint(GR); g.beginPath(); g.arc(72+30*Math.cos(i*.785), 96+30*Math.sin(i*.785), 5, 0, 7); g.fill(); } }); }
+    else if (k === 18) bird();
     else if (k < 27) sou[k-18].forEach(a => bam(...a));
     else if (k < 31) tx('東南西北'[k-27], 72, 98, 118, K);
     else if (k === 31) tx('中', 72, 98, 124, RD); else if (k === 32) tx('發', 72, 98, 118, GR);
-    else if (k === 33) { g.strokeStyle = BL; g.lineWidth = 9; g.strokeRect(24, 26, 96, 140); g.lineWidth = 3; g.strokeRect(36, 38, 72, 116); }
-    else { const f = k-34, col = f < 4 ? RD : GR, o = f < 4 ? GR : RD; tx(FL[f], 82, 122, 88, col); tx(String(f % 4 + 1), 28, 36, 44, o);
-      for (let i = 0; i < 5; i++) { g.fillStyle = o; g.beginPath(); g.ellipse(96+15*Math.cos(i*1.257-1.57), 42+15*Math.sin(i*1.257-1.57), 10, 10, 0, 0, 7); g.fill(); } g.fillStyle = '#f2c14e'; g.beginPath(); g.arc(96, 42, 7, 0, 7); g.fill(); }
+    else if (k === 33) relief(() => { g.strokeStyle = paint(BL); g.lineWidth = 9; g.strokeRect(24, 26, 96, 140); g.lineWidth = 3; g.strokeRect(36, 38, 72, 116); });
+    else { const f = k-34, col = f < 4 ? RD : GR, o = f < 4 ? GR : RD; tx(FL[f], 82, 122, 88, col); tx(String(f % 4 + 1), 28, 36, 44, o); bloom(o); }
     g.restore();
   }
   return c;
@@ -702,7 +800,7 @@ function stage() {
   fit();
   Promise.race([Promise.all(['一二三四五六七八九萬東南西北中發春夏秋冬梅蘭竹菊1234'].map(t => document.fonts.load('900 80px "Noto Serif TC"', t))), new Promise(r => setTimeout(r, 15000))]).then(() => { tex.image = atlas(); tex.needsUpdate = true; skin(); }).catch(() => {});
 }
-const skin = () => document.documentElement.style.setProperty('--atlas', `url(${tex.image.toDataURL('image/jpeg', .85)})`);
+const skin = () => document.documentElement.style.setProperty('--atlas', `url(${tex.image.toDataURL('image/jpeg', .93)})`);
 function block(w, h, d, r) { // 圓角方塊
   const g = new THREE.BoxGeometry(2, 2, 2, 5, 5, 5), p = g.attributes.position, n = g.attributes.normal, m = [w/2, h/2, d/2];
   const map = (v, H) => { const a = Math.abs(v), s = Math.sign(v); return s*(a > .9 ? H : a > .5 ? H-r*.35 : H-r); };
@@ -746,7 +844,7 @@ function fit() { layout(); if (!ren) return; const mobile = isMobile(); ren.setP
 let shadowOn = null;
 function syncShadow() {
   if (!ren) return;
-  const on = !isMobile() && !(table && hot(table.G.ph));
+  const on = !isMobile(); // 洗牌時也保持陰影，避免桌布留著上一幀的格子殘影
   if (shadowOn === on) return; shadowOn = on; ren.shadowMap.enabled = on;
 }
 const mySeat = () => { const i = table ? table.G.seats.indexOf(table.me) : -1; return i < 0 ? 0 : i; };
@@ -758,9 +856,25 @@ function sideKeys(now) {
   for (const id of prac ? ['pslots', 'pacts'] : ['tools', 'ready', 'auto']) { const e = $(id), w = e.offsetWidth; if (!w) continue; const l = e.offsetLeft, r = l + w; sides.push([(l + r < W ? W/2 - r : l - W/2) - 22, e.offsetTop + e.offsetHeight + 16]); }
   return sides;
 }
+function shuffleFrame(dist, el, th, fov, oy) { // 洗牌時整張桌子留在畫面內，且不碰到兩側按鈕
+  cam.fov = fov; cam.aspect = W/H; cam.position.set(Math.sin(th)*Math.cos(el)*dist, Math.sin(el)*dist, Math.cos(th)*Math.cos(el)*dist);
+  cam.up.set(-Math.sin(th)*.001, 1, -Math.cos(th)*.001); cam.lookAt(0, 0, 0); cam.setViewOffset(W, H, 0, oy, W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  const rim = 38.6, quad = [[-rim, -rim], [rim, -rim], [rim, rim], [-rim, rim]].map(([x, z]) => { const v = new THREE.Vector3(x, .35, z).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; });
+  const m = 18; if (quad.some(([x, y]) => x < m || x > W-m || y < 12 || y > H-10)) return false;
+  const inside = (p, b) => p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3];
+  const inQuad = p => { let sign = 0; for (let i = 0; i < 4; i++) { const a = quad[i], b = quad[(i+1)%4], c = (b[0]-a[0])*(p[1]-a[1]) - (b[1]-a[1])*(p[0]-a[0]); if (Math.abs(c) < 1e-4) continue; const s = c > 0 ? 1 : -1; if (!sign) sign = s; else if (s !== sign) return false; } return true; };
+  for (const id of prac ? ['pslots', 'pacts'] : ['tools', 'ready', 'auto']) {
+    const e = $(id), w = e.offsetWidth; if (!w) continue;
+    const b = [e.offsetLeft - 12, e.offsetTop - 12, e.offsetLeft + w + 12, e.offsetTop + e.offsetHeight + 12];
+    if (quad.some(p => inside(p, b)) || inQuad([(b[0]+b[2])/2, (b[1]+b[3])/2])) return false;
+    for (let i = 0; i < 4; i++) { const a = quad[i], c = quad[(i+1)%4]; for (let k = 0; k <= 16; k++) { const t = k/16; if (inside([a[0]+(c[0]-a[0])*t, a[1]+(c[1]-a[1])*t], b)) return false; } }
+  }
+  return true;
+}
 function aim(now, dt) {
   const inRoom = !!table; let el, th, dist, ly = 0, ox = 0, oy = 0, fov = 32;
-  if (inRoom) { el = topView ? (P5(table.G.ph) ? 1.3 : 1.5) : W < H ? .62 : .58; fov = topView ? 32 : W < H ? 62 : 50; th = mySeat()*Math.PI/2; }
+  const shuffleCam = inRoom && !topView && (prac || hot(table.G.ph));
+  if (inRoom) { el = topView ? (P5(table.G.ph) ? 1.3 : 1.5) : W < H ? .62 : .58; if (shuffleCam) el = Math.min(1.02, el + .22); fov = topView ? 32 : W < H ? 62 : 50; th = mySeat()*Math.PI/2; }
   else { el = .62; th = .5 + (calm ? 0 : Math.sin(now/9000)*.16); if (lobbySide.matches) ox = -Math.min(420, W*.46)/2; else oy = H*.3; }
   if (inRoom) { // 整張桌子剛好放進 HUD 之間
     const t = Math.tan(fov*Math.PI/360), top = land ? (topView ? 3 : 62) : 118, bot = land ? (topView ? 3 : 8) : W < 760 ? 235 : 165, kx = t*cam.aspect*(land ? .9 : .985), s = H/2/t, sn = Math.sin(el), cs = Math.cos(el);
@@ -769,6 +883,7 @@ function aim(now, dt) {
     const shift = d => (near(d) + bot - H/2 + (H/2 - top - far(d)))/2, keys = land && (prac || hot(table.G.ph) || table.G.ph === PH.turn) ? sideKeys(now) : [];
     const hits = d => keys.some(([x, y]) => { const v = y - H/2 + shift(d), z = Math.min(37, v*d/(s*sn + v*cs)); return z > -37 && s*37/(d - z*cs) > x; }); // 按鈕底部那一列，桌緣有沒有碰到按鈕
     for (dist = 50; dist < 420 && (near(dist) + far(dist) > H-top-bot || hits(dist) || u/(dist - 35*cs) > kx || 36.5/(dist + 37*cs) > kx); dist += .5);
+    if (shuffleCam) { dist *= 1.10; while (dist < 420 && (hits(dist) || !shuffleFrame(dist, el, th, fov, shift(dist)))) dist += .5; }
     oy = shift(dist);
   } else dist = W < 760 ? 62 : 84;
   let tx = 0, tz = 0; if (peek && inRoom) { el = 1.36; fov = 32; dist = 58; ox = oy = 0; const a = Math.cos(th), b = Math.sin(th); tx = peek.u*a + peek.o*b; tz = -peek.u*b + peek.o*a; }
@@ -782,6 +897,37 @@ function aim(now, dt) {
 
 /* ---------- 每一格 ---------- */
 let last = performance.now(), sentT = 0, lastS = '', mixT = 0, hitSeen = 0, syncT = 0;
+const visPos = new Float32Array(N*3), HAND_BOOST = 1.29;
+const seatUO = (s, x, z) => { const c = Math.cos(s*Math.PI/2), n = Math.sin(s*Math.PI/2); return [x*c - z*n, x*n + z*c]; };
+const seatXZ = (s, u, o) => { const c = Math.cos(s*Math.PI/2), n = Math.sin(s*Math.PI/2); return [u*c + o*n, -u*n + o*c]; };
+function scaleInst(M, i, s) { const o = i*16; M[o] *= s; M[o+1] *= s; M[o+2] *= s; M[o+4] *= s; M[o+5] *= s; M[o+6] *= s; M[o+8] *= s; M[o+9] *= s; M[o+10] *= s; }
+function boostOwnHand(M) { // 只放大自己看到的手牌，桌上真實位置不變
+  for (let i = 0; i < N; i++) { visPos[i*3] = M[i*16+12]; visPos[i*3+1] = M[i*16+13]; visPos[i*3+2] = M[i*16+14]; }
+  const t = table, E = t?.E, me = mySeat();
+  if (!t || !E || t.G.ph < PH.deal || t.G.seats[me] !== t.me || E.r) return;
+  const hid = t.view?.hid?.[me] || [], dragI = drag?.moved ? instOf.get(drag.i) : undefined, items = [];
+  for (const id of hid) { const i = instOf.get(id); if (i === undefined || i === dragI) continue; if (shown[i*7+1] < 1.45 || shown[i*7+1] > 4.4) continue;
+    const [u, o] = seatUO(me, M[i*16+12], M[i*16+14]); if (o < 28) continue; items.push({ i, u, o }); }
+  if (dragI !== undefined) { scaleInst(M, dragI, HAND_BOOST); visPos[dragI*3] = M[dragI*16+12]; visPos[dragI*3+1] = M[dragI*16+13]; visPos[dragI*3+2] = M[dragI*16+14]; }
+  if (items.length < 1) return;
+  items.sort((a, b) => a.u - b.u);
+  const mid = (items[0].u + items[items.length-1].u)/2, held = new Set(items.map(it => it.i)); if (dragI !== undefined) held.add(dragI);
+  const side = []; for (let i = 0; i < N; i++) { if (held.has(i) || shown[i*7+1] > 1.55 || shown[i*7+1] < .4) continue; const [u, o] = seatUO(me, shown[i*7], shown[i*7+2]); if (o < 28 || o > 36.5) continue; side.push({ i, u, o }); }
+  const plan = s => {
+    const half = 1.35*s, uL = mid + (items[0].u - mid)*s - half, uR = mid + (items[items.length-1].u - mid)*s + half;
+    let dL = 0, dR = 0; for (const e of side) { if (e.u < items[0].u) dL = Math.max(dL, e.u + 1.45 - (uL - .28)); if (e.u > items[items.length-1].u) dR = Math.max(dR, uR + .28 - (e.u - 1.45)); }
+    const leftMost = side.filter(e => e.u < items[0].u).reduce((a, e) => Math.min(a, e.u - dL), uL);
+    const rightMost = side.filter(e => e.u > items[items.length-1].u).reduce((a, e) => Math.max(a, e.u + dR), uR);
+    let fit = leftMost >= -34.2 && rightMost <= 34.2;
+    if (fit && cam) for (const u of [uL, uR]) { const [x, z] = seatXZ(me, u, items[0].o - .4*(s-1)); const v = new THREE.Vector3(x, .15, z).project(cam); const sx = (v.x+1)/2*W, sy = (1-v.y)/2*H; if (sx < 18 || sx > W-18 || sy > H-4) fit = false; }
+    return { s, dL, dR, fit };
+  };
+  const p = [HAND_BOOST, 1.28, 1.26, 1.24, 1.20, 1.16, 1.10, 1.04].map(plan).find(x => x.fit) || plan(1.04), lift = .7*(p.s-1);
+  for (const it of items) { const u2 = mid + (it.u - mid)*p.s, o2 = it.o - .4*(p.s-1), [x, z] = seatXZ(me, u2, o2); scaleInst(M, it.i, p.s); M[it.i*16+12] = x; M[it.i*16+14] = z; M[it.i*16+13] += lift;
+    visPos[it.i*3] = x; visPos[it.i*3+1] = M[it.i*16+13]; visPos[it.i*3+2] = z; }
+  if (p.dL > 0) for (const e of side) if (e.u < items[0].u) { const [x, z] = seatXZ(me, e.u - p.dL, e.o); M[e.i*16+12] = x; M[e.i*16+14] = z; visPos[e.i*3] = x; visPos[e.i*3+2] = z; }
+  if (p.dR > 0) for (const e of side) if (e.u > items[items.length-1].u) { const [x, z] = seatXZ(me, e.u + p.dR, e.o); M[e.i*16+12] = x; M[e.i*16+14] = z; visPos[e.i*3] = x; visPos[e.i*3+2] = z; }
+}
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.05, (now-last)/1000); last = now; const t = table;
@@ -811,6 +957,7 @@ function frame(now) {
   if (topView && E && t.G.ph >= PH.play && t.G.seats[mySeat()] === t.me && !E.r) { // 俯視時自己的手牌放平給自己看，位置不變
     const th = mySeat()*Math.PI/2, [x, y, z, w] = qmul(qy(th), [Math.sin(.11), 0, 0, Math.cos(.11)]); for (const id of (t.view?.hid?.[mySeat()] || [])) { const i = instOf.get(id); if (i === undefined || shown[i*7+1] >= 2.6) continue; M.set([1-2*(y*y+z*z), 2*(x*y+z*w), 2*(x*z-y*w), 0, 2*(x*y-z*w), 1-2*(x*x+z*z), 2*(y*z+x*w), 0, 2*(x*z+y*w), 2*(y*z-x*w), 1-2*(x*x+y*y), 0, shown[i*7], 1.6, shown[i*7+2], 1], i*16); } }
   if (t && E && t.G.ph === PH.play) { if (sel >= 0 && !(t.view?.hid?.[mySeat()] || []).includes(sel)) sel = -1; const inst = instOf.get(sel); if (drag?.moved) { const di = instOf.get(drag.i); if (di !== undefined) mv(di, drag.x, 4, drag.z); } else if (inst !== undefined) M[inst*16+13] += 1.3; }
+  boostOwnHand(M);
   let mk = -1; if (t && t.G.ph === PH.play && E) { if (E.s === 'draw') mk = instOf.get(E.w[0]) ?? -1; else if (E.l >= 0 && (E.s === 'claim' || E.s === 'rob')) { for (let i = 0; i < N; i++) if (kindAt[i] === kOf(E.l) && shown[i*7+1] < 1.6) { mk = i; break; } } }
   glow.visible = mk >= 0;
   if (mk >= 0) { glow.position.set(shown[mk*7], E.s === 'draw' ? shown[mk*7+1] + 1.06 : .06, shown[mk*7+2]); glow.scale.setScalar(E.s === 'draw' ? .85 : 1); glow.rotation.y = Math.atan2(2*(shown[mk*7+6]*shown[mk*7+4]+shown[mk*7+3]*shown[mk*7+5]), 1-2*(shown[mk*7+3]**2+shown[mk*7+4]**2)); glow.material.opacity = .75 + .25*Math.sin(now/160); }
@@ -858,7 +1005,16 @@ const hold = e => { try { cv.setPointerCapture(e.pointerId); } catch {} };
 /* 每個畫面都能往上滑看特寫；搓牌時桌面是用來搓的，所以從桌邊的木框開始滑 */
 function look(e, tap) { if (drag) return; const [px, py] = local(e); hold(e); drag = { peek: 1, px, py, b: -1, tap, id: e.pointerId }; }
 function offFelt(e) { const [px, py] = local(e); ray.setFromCamera(new THREE.Vector2(px/W*2-1, 1-py/H*2), cam); const o = ray.ray.origin, d = ray.ray.direction; if (d.y > -.02) return true; const k = -o.y/d.y, lim = washReach() ? HALF + 1.6 : HALF; return Math.abs(o.x + d.x*k) > lim || Math.abs(o.z + d.z*k) > lim; }
-function pickWind([x, z]) { const G = table.G; if (G.ph !== PH.pick || picker(G) !== mySeat()) return; let best = -1, d = 5; WINDS.forEach((i, w) => { const k = Math.hypot(shown[i*7]-x, shown[i*7+2]-z); if (k < d && !G.pk.includes(w)) { d = k; best = w; } }); if (best >= 0) { mine.pt = [mine.pt[0]+1, best]; say({ pt: mine.pt }); } }
+function pickWind([x, z], px, py) { // 風牌用伺服器給的臨時代號對到畫面上的牌，牌面仍然蓋著
+  const G = table.G; if (G.ph !== PH.pick || picker(G) !== mySeat()) return; let best = -1, d = 7;
+  for (let w = 0; w < 4; w++) {
+    if (G.pk.includes(w)) continue;
+    const id = table.view?.windIds?.[w], inst = id !== undefined ? instOf.get(id) : undefined; if (inst === undefined) continue;
+    const k = Math.hypot(shown[inst*7]-x, shown[inst*7+2]-z); if (k < d) { d = k; best = w; }
+  }
+  if (best < 0 && Number.isFinite(px) && cam) { let bd = 34; for (let w = 0; w < 4; w++) { if (G.pk.includes(w)) continue; const id = table.view?.windIds?.[w], inst = id !== undefined ? instOf.get(id) : undefined; if (inst === undefined) continue; const v = new THREE.Vector3(shown[inst*7], shown[inst*7+1], shown[inst*7+2]).project(cam), dx = (v.x+1)/2*W-px, dy = (1-v.y)/2*H-py, k = Math.hypot(dx, dy); if (k < bd) { bd = k; best = w; } } }
+  if (best >= 0) { mine.pt = [mine.pt[0]+1, best]; say({ pt: mine.pt }); }
+}
 for (const id of ['panel', 'res']) $(id).addEventListener('pointerdown', e => { if (table && ren && !e.target.closest('button')) look(e); }); // 面板的空白處也可以滑
 cv.addEventListener('pointerdown', e => {
   audio(); if (!table || !ren || drag?.peek) return; const G = table.G, seated = table.G.seats.indexOf(table.me) >= 0, edge = offFelt(e);
@@ -891,16 +1047,41 @@ function placeSeats() {
   const rim = [[-38, -38], [38, -38], [38, 38], [-38, 38]].map(([x, z]) => { const v = new THREE.Vector3(x, 1, z).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; });
   const minX = Math.min(...rim.map(p => p[0])), maxX = Math.max(...rim.map(p => p[0])), minY = Math.min(...rim.map(p => p[1])), maxY = Math.max(...rim.map(p => p[1]));
   const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  const stageBox = $('stage').getBoundingClientRect();
+  const btnBox = id => { const r = $(id).getBoundingClientRect(); return { l: r.left - stageBox.left, r: r.right - stageBox.left, t: r.top - stageBox.top, b: r.bottom - stageBox.top }; };
   for (let i = 0; i < 4; i++) { const a = i*Math.PI/2, rel = (i-mySeat()+4) % 4, el = $('seat'+i), w = el.offsetWidth/2 + 4, h = el.offsetHeight/2 + 3; let u = 0, o = 46;
     if (rel === 2) o = -48; else if (rel) { u = rel === 1 ? 48 : -48; o = -16; } // 名牌放在桌沿外側，讓開兩側按鈕
     const th = mySeat()*Math.PI/2, v = new THREE.Vector3(u*Math.cos(th) + o*Math.sin(th), 1, -u*Math.sin(th) + o*Math.cos(th)).project(cam); let x = (v.x+1)/2*W, y = (1-v.y)/2*H;
-    if (x > minX - 2 && x < maxX + 2 && y > minY - 2 && y < maxY + 2) { const dx = x - cx, dy = y - cy, L = Math.hypot(dx, dy) || 1; x = cx + dx / L * ((maxX - minX) / 2 + w + 10); y = cy + dy / L * ((maxY - minY) / 2 + h + 10); }
-    if (rel === 0 && topView && land) { x = w + 8; y = H - h - 6; }
-    const topMin = land ? (P5(table.G.ph) ? 62 : 54) + h : 58;
-    const botMax = H - (land ? h + 6 : W < 760 ? 196 : 130);
-    el.style.transform = `translate(-50%,-50%) translate(${num(x, w, W - w - (rel === 1 && land && !P5(table.G.ph) ? 124 : 0))}px,${num(y, topMin, botMax)}px)`; }
+    if (rel === 2) { // 對家名牌放到頂欄正中，離開牌牆
+      const leave = btnBox('leave'), copy = btnBox('copy'), look = btnBox('cam'), snd = btnBox('snd');
+      x = W / 2; y = (Math.min(leave.t, look.t) + Math.max(leave.b, look.b)) / 2;
+      const minX = Math.max(leave.r, copy.r) + w + 8, maxX = Math.min(look.l, snd.l) - w - 8;
+      if (minX <= maxX) x = num(x, minX, maxX);
+    } else {
+      if (x > minX - 2 && x < maxX + 2 && y > minY - 2 && y < maxY + 2) { const dx = x - cx, dy = y - cy, L = Math.hypot(dx, dy) || 1; x = cx + dx / L * ((maxX - minX) / 2 + w + 10); y = cy + dy / L * ((maxY - minY) / 2 + h + 10); }
+      if (rel === 0 && topView && land) { x = w + 8; y = H - h - 6; }
+      const topMin = land ? (P5(table.G.ph) ? 62 : 54) + h : 58;
+      const botMax = H - (land ? h + 6 : W < 760 ? 196 : 130);
+      x = num(x, w, W - w - (rel === 1 && land && !P5(table.G.ph) ? 124 : 0)); y = num(y, topMin, botMax);
+      if (land && (rel === 1 || rel === 3) && (prac || hot(table.G.ph))) { // 洗牌時名牌讓開兩側按鈕
+        const pads = (prac ? [rel === 3 ? 'pslots' : 'pacts'] : rel === 3 ? ['tools'] : ['ready', 'auto', 'meter']).filter(id => $(id) && !$(id).hidden && $(id).offsetWidth).map(btnBox);
+        const hit = () => pads.some(b => x + w > b.l - 6 && x - w < b.r + 6 && y + h > b.t - 6 && y - h < b.b + 6);
+        if (pads.length && hit()) {
+          const span = y => { const xs = []; for (let k = 0; k < 4; k++) { const a = rim[k], b = rim[(k+1)%4]; if ((a[1]-y)*(b[1]-y) > 0) continue; const t = (y-a[1])/((b[1]-a[1]) || 1); xs.push(a[0] + (b[0]-a[0])*t); } return xs.length ? [Math.min(...xs), Math.max(...xs)] : [minX, maxX]; };
+          x = rel === 3 ? Math.max(...pads.map(b => b.r)) + 8 + w : Math.min(...pads.map(b => b.l)) - 8 - w;
+          const [tl, tr] = span(y);
+          if (x + w > tl - 6 && x - w < tr + 6) { y = Math.max(...pads.map(b => b.b)) + 8 + h; x = rel === 3 ? w + 8 : W - w - 8; }
+          x = num(x, w, W - w); y = num(y, topMin, botMax);
+        }
+      }
+    }
+    el.style.transform = `translate(-50%,-50%) translate(${x}px,${y}px)`; seatXY[i] = [x, y]; }
+  placeBadge();
 }
 const set = (el, s) => { if (el.textContent !== s) el.textContent = s; };
+let infoOpen = false;
+$('infob').onclick = e => { e.stopPropagation(); infoOpen = !infoOpen; hud(); };
+addEventListener('pointerdown', e => { if (!infoOpen || $('info').contains(e.target)) return; infoOpen = false; if (table) hud(); });
 function hudMix() { const G = table?.G; if (!G) return; const pc = Math.round(mix*100); $('mixbar').style.width = pc + '%'; set($('mixt'), `洗勻度 ${pc}%${land ? '\n' : '　'}碰撞 ${G.st[1]}${land ? '\n' : '　'}翻面 ${G.st[2]}`); }
 function hud() {
   const t = table; if (!t) return; const G = t.G, seated = G.seats.includes(t.me), ids = G.seats.filter(Boolean), ok = ids.filter(id => rdOf(id) === G.k).length, pressed = t.rd === G.k, act = BTN.includes(G.ph), named = G.ph !== 0 && !(G.ph >= PH.clear && G.ph <= PH.open) && !(G.ph === PH.dice && G.dp === 'pos');
@@ -966,7 +1147,7 @@ function drawRules() {
   set($('rnote'), hostId === t.me ? '' : '由桌主設定');
   for (const c of $('rules').querySelectorAll('.chip')) { c.disabled = hostId !== t.me; c.setAttribute('aria-pressed', c.dataset.k ? g[c.dataset.k] === +c.dataset.v : !!(g.f >> c.dataset.f & 1)); }
 }
-$('ready').onclick = () => { audio(); if (!table) return; table.rd = table.rd === table.G.k ? 0 : table.G.k; say({ k: 'rd' }); };
+$('ready').onclick = () => { audio(); $('ready').classList.remove('nudge'); nudgeKey = ''; if (!table) return; table.rd = table.rd === table.G.k ? 0 : table.G.k; say({ k: 'rd' }); };
 $('tools').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; tool = +b.dataset.m; for (const x of $('tools').children) x.setAttribute('aria-pressed', x === b); hud(); };
 const askLeave = on => { $('bye').hidden = !on; if (on) $('stay').focus({ preventScroll: true }); };
 $('leave').onclick = () => { const G = table?.G; if (!G) return; const playing = G.ph !== 0 && G.seats.includes(table.me);
