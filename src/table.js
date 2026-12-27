@@ -1,5 +1,6 @@
 /* 伺服器權威牌桌：物理、規則、計時、電腦都在這裡跑。瀏覽器只送意圖。 */
-import { Fog, commitWall, visibleKinds, occluded, wallSlots, filterGame, packTiles, synthId } from './fog.js';
+import { Fog, commitWall, visibleKinds, occluded, wallSlots, filterGame, packTiles, synthId, shuffleOrder } from './fog.js';
+import { poseStreaming, poseMoved, encodeKeyframe, encodeDelta, makePoseBuf, qPos, qQuat } from './pose.js';
 
 export const PH = { look: 0, turn: 1, wash: 2, build: 3, done: 4, clear: 5, stir: 6, line: 7, pick: 8, open: 9, seated: 10, dice: 11, deal: 12, play: 13, end: 14 };
 const STIR = 5, BTN = [PH.look, PH.seated, PH.wash, PH.end];
@@ -34,7 +35,9 @@ function autoDice(seed, seat, k) {
   const n = Math.abs(Math.floor(Number(seed) || 1)) % 1000003 || 1;
   return [1 + (n + seat * 3 + k) % 6, 1 + (Math.floor(n / 8) + seat + k * 2) % 6, 1 + (Math.floor(n / 64) + k + 1) % 6];
 }
-const world = (s, [u, o]) => { const c = Math.cos(s * Math.PI / 2), n = Math.sin(s * Math.PI / 2); return [num(u * c + o * n, -33.5, 33.5), num(-u * n + o * c, -33.5, 33.5)]; };
+const HAND_WASH = 34.6, HAND_PLAY = 33.5;
+const handLim = ph => (ph === PH.wash || ph === PH.stir) ? HAND_WASH : HAND_PLAY;
+const world = (s, [u, o], lim = HAND_PLAY) => { const c = Math.cos(s * Math.PI / 2), n = Math.sin(s * Math.PI / 2); return [num(u * c + o * n, -lim, lim), num(-u * n + o * c, -lim, lim)]; };
 
 export class Table {
   constructor(X, code, opts = {}) {
@@ -49,7 +52,13 @@ export class Table {
     this.washT = 0; this.idle = {}; this.seenActs = {};
     this.rollT = 0; this.askT = 0; this.gotT = 0; this.dealT = 0; this.stepT = 0; this.pickT = 0; this.openT = 0;
     this.hash = null; this.salt = null; this.wallOrder = null; this.proof = null;
-    this.gathering = false; this.dirty = true; this.forcePush = true; this.lastPush = 0; this.nb = null;
+    this.gathering = false; this.dirty = true; this.forcePush = true; this.lastPush = 0; this.lastJson = 0; this.nb = null;
+    this._hide = null; this.poseSeq = 0; this.poseKeyAt = 0; this.posePh = -1; this.poseGather = -1;
+    this.poseOrder = new Uint8Array(144); this.poseIds = new Uint16Array(144); this.poseHide = new Uint8Array(144);
+    this.poseQ = new Int16Array(144 * 7); this.poseHas = new Uint8Array(144); this.poseBuf = makePoseBuf();
+    this.poseSlots = Array.from({ length: 144 }, () => ({ id: 0, p: [0, 0, 0, 0, 0, 0, 1], o: 0, g: 0, k: undefined }));
+    this.poseDelta = Array.from({ length: 144 }, () => ({ slot: 0, p: [0, 0, 0, 0, 0, 0, 1], o: 0, g: 0, k: undefined }));
+    this.poseKinds = new Map();
     this.awayT = +process.env.AWAY || 4000; this.graceT = +process.env.GRACE || 60000;
     this.botAt = {}; this.note = '';
   }
@@ -254,7 +263,7 @@ export class Table {
     if (k === 'sl') {
       if (G.ph !== PH.wash) return { ok: false, why: '現在不能拍桌' };
       if (now - (p.slT || 0) < 500) return { ok: false, why: '拍太快' };
-      p.slT = now; this.sim.slap(num(m.x, -33.5, 33.5), num(m.z, -33.5, 33.5)); this.dirty = true; return { ok: true };
+      p.slT = now; const lim = handLim(G.ph); this.sim.slap(num(m.x, -lim, lim), num(m.z, -lim, lim)); this.dirty = true; return { ok: true };
     }
     if (k === 'pt') {
       const seat = p.seat, w = num(m.w, 0, 3) | 0;
@@ -297,7 +306,8 @@ export class Table {
     const out = [0, 0];
     (Array.isArray(h) ? h : []).slice(0, 2).forEach((x, i) => {
       if (!Array.isArray(x)) { p.lastH[i] = null; return; }
-      let tx = num(x[0], -33.5, 33.5), tz = num(x[1], -33.5, 33.5);
+      const lim = handLim(this.G.ph);
+      let tx = num(x[0], -lim, lim), tz = num(x[1], -lim, lim);
       const prev = p.lastH[i];
       if (prev) { const dx = tx - prev[0], dz = tz - prev[1], d = Math.hypot(dx, dz); if (d > cap) { tx = prev[0] + dx * cap / d; tz = prev[1] + dz * cap / d; } }
       p.lastH[i] = [tx, tz];
@@ -481,7 +491,7 @@ export class Table {
       const seed = (p.autoT0 || this.washT || now) + G.k * 17 + s * 31;
       const el = Math.max(0, (now - (p.autoT0 || now)) / 1000);
       const a = autoAt(s, autoDice(seed, s, G.k), el);
-      const [x, z] = world(s, winds ? a[0].map(v => v * .5) : a[0]), key = 'auto' + s;
+      const [x, z] = world(s, winds ? a[0].map(v => v * .5) : a[0], handLim(G.ph)), key = 'auto' + s;
       alive.add(key); let o = this.sim.hands.get(key); if (!o) this.sim.hands.set(key, o = { m: 0, id: 0 });
       o.tx = x; o.tz = z; bh[s] = [x, z];
     }
@@ -550,6 +560,7 @@ export class Table {
     }
     const simNeed = this.needsSim();
     const live = G.ph !== PH.look && G.ph !== PH.done;
+    this.sim.setEdgePush(hot(G.ph));
     if (live) {
       if (hot(G.ph) || G.ph === PH.pick || P5(G.ph)) this.readHands(new Set());
       if (P5(G.ph)) this.hostPlay(now);
@@ -567,6 +578,7 @@ export class Table {
       if (G.ph !== PH.look && G.ph !== PH.done) {
         const steps = this.fast ? 3 : 1;
         let done = false;
+        this.sim.setTimestep(this.fast ? 1 / 40 : dt);
         if (simNeed || this.sim.busy()) for (let s = 0; s < steps; s++) done = this.sim.step(this.fast ? 1 / 20 : dt) || done;
         if (done) {
           if (G.ph === PH.turn) { this.sim.read(this.P); this.nb = X.neighbours(this.P); G.ph = PH.wash; G.k++; this.sim.release(); this.fog.remapAll(); this.phase(PH.turn); }
@@ -607,17 +619,92 @@ export class Table {
     }
     return hide;
   }
-  snapshot(playerId, hide) {
+  poseStreaming() { return poseStreaming(this.G.ph) && this.needsSim(); }
+  prepareFog() { this._hide = this.sharedFog(); return this._hide; }
+  fogHide() { return this._hide || this.prepareFog(); }
+  rememberPose(i, P) {
+    const o = i * 7, b = i * 7;
+    this.poseQ[b] = qPos(P[o]); this.poseQ[b + 1] = qPos(P[o + 1]); this.poseQ[b + 2] = qPos(P[o + 2]);
+    this.poseQ[b + 3] = qQuat(P[o + 3]); this.poseQ[b + 4] = qQuat(P[o + 4]); this.poseQ[b + 5] = qQuat(P[o + 5]); this.poseQ[b + 6] = qQuat(P[o + 6]);
+    this.poseHas[i] = 1;
+  }
+  fillSlot(rec, i, vis, hide, gather) {
+    rec.id = this.fog.eph[i]; rec.o = hide[i] ? 1 : 0; rec.g = gather ? 1 : 0;
+    rec.k = vis.has(i) ? vis.get(i) : undefined;
+    if (gather || hide[i]) rec.p = null;
+    else { const o = i * 7, p = rec.p && rec.p.length === 7 ? rec.p : (rec.p = [0, 0, 0, 0, 0, 0, 1]); p[0] = this.P[o]; p[1] = this.P[o + 1]; p[2] = this.P[o + 2]; p[3] = this.P[o + 3]; p[4] = this.P[o + 4]; p[5] = this.P[o + 5]; p[6] = this.P[o + 6]; }
+    return rec;
+  }
+  needKeyframe(hide, gather) {
+    if (this.posePh !== this.G.ph || this.poseGather !== (gather ? 1 : 0)) return true;
+    if (this.t() - this.poseKeyAt > 900) return true;
+    for (let s = 0; s < 144; s++) if (this.poseIds[s] !== this.fog.eph[this.poseOrder[s]]) return true;
+    return false;
+  }
+  binaryPose(playerId, hide, gather, key) {
     const X = this.X, G = this.G, p = this.players.get(playerId);
     const seat = p ? G.seats.indexOf(playerId) : -1;
     const vis = visibleKinds(X, G, this.E, this.P, seat);
-    hide = hide || this.sharedFog();
+    this.poseSeq = (this.poseSeq + 1) & 65535;
+    const flags = gather ? 1 : 0;
+    const kinds = this.poseKinds.get(playerId) || new Int16Array(144).fill(-1);
+    if (key) {
+      for (let s = 0; s < 144; s++) this.fillSlot(this.poseSlots[s], this.poseOrder[s], vis, hide, gather);
+      for (let i = 0; i < 144; i++) kinds[i] = vis.has(i) ? vis.get(i) : -1;
+      this.poseKinds.set(playerId, kinds);
+      return encodeKeyframe(this.poseSlots, this.poseSeq, G.ph, flags, this.poseBuf.key);
+    }
+    let n = 0;
+    for (let s = 0; s < 144; s++) {
+      const i = this.poseOrder[s];
+      const kind = vis.has(i) ? vis.get(i) : -1;
+      const hideNow = hide[i] ? 1 : 0;
+      const moved = !gather && !hideNow && (!this.poseHas[i] || poseMoved(this.P, i, this.poseQ));
+      if (!moved && kinds[i] === kind && this.poseHide[i] === hideNow) continue;
+      const rec = this.poseDelta[n++];
+      rec.slot = s; rec.o = hideNow; rec.g = gather ? 1 : 0; rec.k = kind >= 0 ? kind : undefined;
+      if (!gather && !hideNow) {
+        const o = i * 7, q = rec.p || (rec.p = [0, 0, 0, 0, 0, 0, 1]);
+        q[0] = this.P[o]; q[1] = this.P[o + 1]; q[2] = this.P[o + 2]; q[3] = this.P[o + 3]; q[4] = this.P[o + 4]; q[5] = this.P[o + 5]; q[6] = this.P[o + 6];
+      } else rec.p = null;
+      kinds[i] = kind;
+    }
+    this.poseKinds.set(playerId, kinds);
+    return encodeDelta(this.poseDelta, this.poseSeq, G.ph, flags, this.poseBuf.delta, n);
+  }
+  binaryPoses() {
+    const hide = this.fogHide();
+    const gather = this.gathering || this.G.ph === PH.build;
+    const key = this.needKeyframe(hide, gather);
+    if (key) {
+      const order = shuffleOrder();
+      for (let s = 0; s < 144; s++) { const i = order[s]; this.poseOrder[s] = i; this.poseIds[s] = this.fog.eph[i]; }
+      this.posePh = this.G.ph; this.poseGather = gather ? 1 : 0; this.poseKeyAt = this.t();
+    }
+    const out = new Map();
+    const copies = [];
+    for (const p of this.players.values()) {
+      if (p.gone || !p.ws) continue;
+      const raw = this.binaryPose(p.id, hide, gather, key);
+      copies.push(raw.slice());
+      out.set(p.id, copies[copies.length - 1]);
+    }
+    if (!gather) for (let i = 0; i < 144; i++) { if (hide[i]) this.poseHas[i] = 0; else this.rememberPose(i, this.P); }
+    else this.poseHas.fill(0);
+    this.poseHide.set(hide);
+    return out;
+  }
+  snapshot(playerId, hide, lite) {
+    const X = this.X, G = this.G, p = this.players.get(playerId);
+    const seat = p ? G.seats.indexOf(playerId) : -1;
+    const vis = visibleKinds(X, G, this.E, this.P, seat);
+    hide = hide || this._hide || this.sharedFog();
     for (let i = 0; i < 144; i++) {
       if (X.upY(this.P, i) < -0.4 && vis.has(i) === false && this.fog.wasUp?.[i]) this.fog.remap(i);
     }
     this.fog.wasUp ||= new Uint8Array(144);
     for (let i = 0; i < 144; i++) this.fog.wasUp[i] = X.upY(this.P, i) > 0.35 ? 1 : 0;
-    const tiles = packTiles(this.fog, this.P, vis, hide, this.gathering || G.ph === PH.build);
+    const tiles = lite ? undefined : packTiles(this.fog, this.P, vis, hide, this.gathering || G.ph === PH.build);
     const hostSeat = this.G.seats.indexOf(this.host);
     const g = filterGame(X, { ...G, seats: G.seats, names: this.G.seats.map(id => this.seatName(id)), ready: this.G.seats.map(id => this.rdOf(id) === G.k), owner: this.host, host: this.host, hostSeat, ap: this.G.seats.map((_, s) => this.mindlessSeat(s) ? 1 : 0), as: this.G.seats.map(id => this.players.get(id)?.autoStir ? 1 : 0) }, this.E, seat, this.fog);
     const viewE = g.view;
@@ -626,15 +713,15 @@ export class Table {
       t: 'st', code: this.code, me: playerId, seat, g, view: viewE, tiles,
       host: this.host, hostId: this.host, hostSeat, isHost: playerId === this.host,
       dice: G.dc || 0, hash: this.hash, proof: G.ph === PH.end || G.ph === PH.look ? this.proof : null,
-      bh: hot(G.ph) ? this.bh : null, sim: this.needsSim()
+      bh: hot(G.ph) ? this.bh : null, sim: this.needsSim(), bin: lite ? 1 : 0
     };
   }
-  snapshots() {
-    const hide = this.sharedFog();
+  snapshots(lite) {
+    const hide = this._hide || this.prepareFog();
     const out = new Map();
     for (const p of this.players.values()) {
       if (p.gone || !p.ws) continue;
-      out.set(p.id, this.snapshot(p.id, hide));
+      out.set(p.id, this.snapshot(p.id, hide, lite));
     }
     return out;
   }
