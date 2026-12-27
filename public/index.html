@@ -38,6 +38,10 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 #room>*{pointer-events:auto}
 #bar{position:absolute;top:10px;left:12px;right:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;z-index:4}
 #bar .flat{min-width:44px;padding:8px 12px}
+#bar select.flat,#lobby select{appearance:none;-webkit-appearance:none;background:#3a0f1acc;color:var(--ink);border-radius:10px;min-height:40px;padding:6px 10px;max-width:9.6em;font-size:14px}
+#bar select.flat{min-width:5.4em;flex:0 0 auto}
+#lobby select{width:100%;height:48px;max-width:none;font-size:16px;padding:10px 12px;background:#3a0f1a}
+.land #bar select.flat{min-width:5.1em;max-width:7.4em;min-height:40px;padding:6px 8px;font-size:13px}
 #bar i{flex:1}
 #copy b{font:900 19px/1 var(--serif);letter-spacing:.05em}
 #meter{position:absolute;top:64px;left:50%;transform:translateX(-50%);width:min(340px,calc(100% - 32px));pointer-events:none;text-align:center;font-size:14px}
@@ -163,6 +167,7 @@ i{font-style:normal}#acts i,#res i{display:inline-block;width:27px;height:36px;b
     <button class="tile key" id="leave">離桌</button>
     <button class="tile key" id="copy" aria-label="複製桌號">桌號 <b id="rc"></b></button><i></i>
     <button class="flat" id="cam">俯視</button>
+    <select class="flat" id="voice2" aria-label="語音"></select>
     <button class="flat" id="snd" aria-pressed="true">聲音開</button>
   </div>
   <button class="tile" id="preset" hidden>洗牌預設<small></small></button>
@@ -218,6 +223,7 @@ input::placeholder{color:#c99a93}
 <main id="lobby">
   <div><h1>手洗麻將</h1><p>四個人、144 張牌，親手洗出來的牌局。</p></div>
   <label for="name">你的名字<input id="name" maxlength="10" autocomplete="nickname" placeholder="牌友"></label>
+  <label for="voice">語音<select id="voice"></select></label>
   <div class="go">
     <button class="tile" id="open">開一桌</button>
     <form id="joinf"><label for="code">桌號<input id="code" inputmode="numeric" maxlength="4" placeholder="1234" autocomplete="off"></label><button class="flat" id="join">入座</button></form>
@@ -1044,7 +1050,7 @@ async function enter(code, create) {
   table = { code, room: room || solo(), name, G: newGame(), host: false, epoch: 0, seen: 0, t0: performance.now(), lost: performance.now(), rd: 0, note, noteT: performance.now(), me: window.claude?.me?.() || '' };
   if (!room) create = true;
   const kept = enter.kept; enter.kept = null;
-  target = freshLayout(); nb = null; mix = 0; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); poseCount = 0; poseHead = 0; poseArrAt = 0; poseBin = 0; poseGapN = 0;
+  target = freshLayout(); nb = null; mix = 0; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); poseCount = 0; poseHead = 0; poseArrAt = 0; poseBin = 0; poseGapN = 0; voiceReady = false; voicePrev = null; voiceQ.length = 0;
   table.unsub = () => {};
   const net = window.claude?.table;
   net?.onState(applyState);
@@ -1063,7 +1069,7 @@ function applyState(st) {
   if (was !== t.G.ph) phase(was);
   if (st.tiles) applyTiles(st.tiles, st.g?.ph);
   if (st.dice) t.G.dc = st.dice;
-  hud();
+  hud(); hearTable();
 }
 function pushPoseSample() {
   const now = performance.now();
@@ -1220,7 +1226,7 @@ function exit() {
   if (!table) return; $('bye').hidden = true; if ($('kickask')) $('kickask').hidden = true; const t = table; table = null; ptr.clear(); t.unsub(); t.room.leave().catch(() => {});
   lobby?.presence({ t: null }).catch(() => {});
   try { history.replaceState(null, '', location.pathname + location.search); } catch {}
-  target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; $('res').hidden = true; mine.hands = [0, 0];
+  target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; stopVoice(true);
   $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; fit(); drawLobby();
 }
 function kickedOut(why) {
@@ -1230,7 +1236,7 @@ function kickedOut(why) {
   const t = table; table = null; ptr.clear(); t.unsub?.();
   lobby?.presence({ t: null }).catch(() => {});
   try { history.replaceState(null, '', location.pathname + location.search); } catch {}
-  target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; $('res').hidden = true; mine.hands = [0, 0];
+  target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; stopVoice(true);
   $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; if ($('code')) $('code').value = ''; fit(); drawLobby();
 }
 const say = p => { const net = window.claude?.table; if (!table || !net) return; if (p.k) net.send(p); else if (p.h !== undefined) net.send({ k: 'h', h: p.h }); else if (p.n) net.send({ k: 'n', n: p.n }); else if (p.rd !== undefined) net.send({ k: 'rd' }); else if (p.fl) net.send({ k: 'fl', id: p.fl[1] }); else if (p.sl) net.send({ k: 'sl', x: p.sl[1], z: p.sl[2] }); else if (p.pt) net.send({ k: 'pt', w: p.pt[1] }); else if (p.ab) net.send({ k: 'ab', i: p.ab[1] }); else if (p.au !== undefined) net.send({ k: 'au', on: p.au }); else if (p.a) { const a = p.a; net.send({ k: 'a', q: a[1], a: a[2], v: a[3], x: a[4] }); } };
@@ -1803,7 +1809,7 @@ const stats0 = G => { if (G.ph === PH.wash) { G.st = [0, 0, 0]; hitSeen = 0; } }
 
 /* ---------- 聲音：牌撞牌 ---------- */
 let ac, nz;
-function audio() { if (ac) { ac.resume?.(); return; } try { ac = new AudioContext(); nz = ac.createBuffer(1, 2400, ac.sampleRate); const d = nz.getChannelData(0); let s = 11; for (let i = 0; i < d.length; i++) { s = s*16807 % 2147483647; d[i] = (s/1073741823-1)*Math.exp(-i/260); } } catch {} }
+function audio() { if (ac) { ac.resume?.(); warmVoices(); return; } try { ac = new AudioContext(); nz = ac.createBuffer(1, 2400, ac.sampleRate); const d = nz.getChannelData(0); let s = 11; for (let i = 0; i < d.length; i++) { s = s*16807 % 2147483647; d[i] = (s/1073741823-1)*Math.exp(-i/260); } ac.resume?.(); warmVoices(); } catch {} }
 let clackAt = 0;
 function clack(n, loud) {
   if (!sound || !ac) return;
@@ -1811,6 +1817,119 @@ function clack(n, loud) {
   n = Math.min(isMobile() ? 3 : 4, n);
   for (let i = 0; i < n; i++) { const a = t + i*.011, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), v = (hitSeen*31 + i*57) % 100/100;
     s.buffer = nz; s.playbackRate.value = .8 + v*.7; f.type = 'bandpass'; f.frequency.value = 1700 + v*2300; f.Q.value = 3.2; g.gain.value = (.12 + num(loud, 0, 1)*.8)/Math.sqrt(n); s.connect(f).connect(g).connect(ac.destination); s.start(a); s.onended = () => { try { s.disconnect(); f.disconnect(); g.disconnect(); } catch {} }; }
+}
+
+/* ---------- 語音：打牌、吃碰槓、補花、胡牌 ---------- */
+const VOICE_PACKS = [['auto', '四家各配不同聲'], ['xiaobao', '小寶（熱血實況）'], ['lucy', 'Lucy（元氣女聲）'], ['tiffy', 'Tiffy（自信女聲）'], ['hardy', 'Hardy（豪邁阿伯）'], ['xiaobai', '小白（俏皮戲精）'], ['djallen', 'DJ Allen（燃系DJ）'], ['off', '關閉語音']];
+const VOICE_IDS = ['xiaobao', 'lucy', 'tiffy', 'hardy', 'xiaobai', 'djallen'];
+const VOICE_SHORT = { auto: '各家聲', xiaobao: '小寶', lucy: 'Lucy', tiffy: 'Tiffy', hardy: 'Hardy', xiaobai: '小白', djallen: 'DJ', off: '語音關' };
+const MELD_SAY = { c: 'chi', p: 'pon', k: 'kong', a: 'ankong', j: 'addkong' };
+let voiceMode = VOICE_PACKS.some(x => x[0] === store('mj-voice')) ? store('mj-voice') : 'auto';
+let voiceReady = false, voicePrev = null, voiceBusy = false, vSrc = null, vGain = null, vHtml = null, vWarm = 0;
+const voiceQ = [], vBuf = new Map(), vWait = new Map();
+const tileClip = k => k < 0 || k > 33 ? '' : k < 9 ? 'm' + (k + 1) : k < 18 ? 'p' + (k - 8) : k < 27 ? 's' + (k - 17) : 'z' + (k - 26);
+function packForSeat(seat) {
+  if (voiceMode === 'off') return '';
+  if (voiceMode !== 'auto') return voiceMode;
+  const n = parseInt(table?.code, 10) || 0;
+  return VOICE_IDS[((n + (seat | 0)) % 6 + 6) % 6];
+}
+function fillVoiceSelect(el, short) {
+  if (!el) return;
+  el.replaceChildren(...VOICE_PACKS.map(([id, lab]) => { const o = document.createElement('option'); o.value = id; o.textContent = short ? VOICE_SHORT[id] : lab; return o; }));
+  el.value = voiceMode;
+}
+function bindVoiceUi() {
+  fillVoiceSelect($('voice'), false); fillVoiceSelect($('voice2'), true);
+  const on = e => { audio(); setVoiceMode(e.target.value, true); };
+  if ($('voice')) $('voice').onchange = on;
+  if ($('voice2')) $('voice2').onchange = on;
+}
+function setVoiceMode(id, preview) {
+  voiceMode = VOICE_PACKS.some(x => x[0] === id) ? id : 'auto';
+  store('mj-voice', voiceMode);
+  if ($('voice') && $('voice').value !== voiceMode) $('voice').value = voiceMode;
+  if ($('voice2') && $('voice2').value !== voiceMode) $('voice2').value = voiceMode;
+  vWarm = 0; warmVoices();
+  if (preview && voiceMode !== 'auto' && voiceMode !== 'off') { voiceQ.length = 0; playVoiceClip(voiceMode, 'hu', true); }
+}
+function warmVoices() {
+  if (vWarm || voiceMode === 'off') return; vWarm = 1;
+  const packs = voiceMode === 'auto' ? VOICE_IDS : [voiceMode];
+  for (const p of packs) for (const c of ['m1', 'pon', 'hu', 'zimo', 'chi', 'kong']) loadVoice(p, c);
+}
+function loadVoice(pack, clip) {
+  const key = pack + '/' + clip;
+  if (vBuf.has(key)) return Promise.resolve(vBuf.get(key));
+  if (vWait.has(key)) return vWait.get(key);
+  const job = fetch('/voices/' + pack + '/' + clip + '.mp3').then(r => { if (!r.ok) throw new Error('voice'); return r.arrayBuffer(); }).then(async raw => {
+    if (ac) try { const buf = await new Promise((ok, bad) => { const p = ac.decodeAudioData(raw.slice(0), ok, bad); if (p && p.then) p.then(ok, bad); }); vBuf.set(key, buf); return buf; } catch {}
+    const url = URL.createObjectURL(new Blob([raw], { type: 'audio/mpeg' })); vBuf.set(key, url); return url;
+  }).catch(() => null).finally(() => vWait.delete(key));
+  vWait.set(key, job); return job;
+}
+function stopVoice(hard) {
+  const now = ac?.currentTime || 0;
+  if (vGain && ac && !hard) { try { vGain.gain.cancelScheduledValues(now); vGain.gain.setValueAtTime(Math.max(.001, vGain.gain.value), now); vGain.gain.linearRampToValueAtTime(.001, now + .07); vSrc?.stop(now + .08); } catch {} }
+  else { try { vSrc?.stop(); } catch {} }
+  try { vSrc?.disconnect(); vGain?.disconnect(); } catch {}
+  vSrc = vGain = null;
+  if (vHtml) { try { vHtml.pause(); } catch {} vHtml = null; }
+  voiceBusy = false;
+}
+async function playVoiceClip(pack, clip, preview) {
+  if (!pack || !clip) return;
+  if (!preview && (!sound || voiceMode === 'off')) return;
+  if (preview && !sound) return;
+  audio();
+  stopVoice(false);
+  voiceBusy = true;
+  const data = await loadVoice(pack, clip);
+  if (!data || (!preview && (!sound || voiceMode === 'off'))) { voiceBusy = false; drainVoice(); return; }
+  if (data.duration && ac) {
+    try {
+      const src = ac.createBufferSource(), g = ac.createGain();
+      src.buffer = data; g.gain.value = 1; src.connect(g).connect(ac.destination); src.start();
+      vSrc = src; vGain = g;
+      src.onended = () => { if (vSrc === src) { vSrc = vGain = null; voiceBusy = false; drainVoice(); } };
+      return;
+    } catch {}
+  }
+  const url = typeof data === 'string' ? data : '/voices/' + pack + '/' + clip + '.mp3';
+  try { const a = new Audio(url); vHtml = a; a.onended = () => { if (vHtml === a) { vHtml = null; voiceBusy = false; drainVoice(); } }; await a.play(); }
+  catch { voiceBusy = false; drainVoice(); }
+}
+function drainVoice() {
+  if (voiceBusy || !voiceQ.length) return;
+  const [pack, clip] = voiceQ.shift(); playVoiceClip(pack, clip, false);
+}
+function cueVoice(cues, seat, clip) {
+  const pack = packForSeat(seat); if (pack && clip) cues.push([pack, clip]);
+}
+function meldSig(E) { return (E?.m || [[], [], [], []]).map(ms => ms.map(m => m.t).join('')); }
+function hearTable() {
+  const t = table, E = t?.E, G = t?.G; if (!t) return;
+  if (!E) { voiceReady = false; voicePrev = null; return; }
+  const snap = { dlen: E.d?.length || 0, lk: E.l >= 0 ? kOf(E.l) : -1, lf: E.lf ?? -1, melds: meldSig(E), fx: Array.isArray(G?.fx) ? G.fx[0] : 0, fxSeat: Array.isArray(G?.fx) ? G.fx[1] : 0, win: E.r ? E.q + E.r.k + E.r.w.map(x => x.s + ':' + x.f).join() : '' };
+  if (!voiceReady) { voicePrev = snap; voiceReady = true; return; }
+  const prev = voicePrev || snap; voicePrev = snap;
+  if (voiceMode === 'off' || !sound) return;
+  const cues = [];
+  if (snap.win && snap.win !== prev.win && E.r?.k === 'hu') { for (const w of E.r.w) cueVoice(cues, w.s, w.f < 0 ? 'zimo' : 'hu'); }
+  else {
+    if (snap.dlen > prev.dlen && snap.lk >= 0 && snap.lk < 34) cueVoice(cues, snap.lf, tileClip(snap.lk));
+    for (let s = 0; s < 4; s++) {
+      const a = prev.melds[s] || '', b = snap.melds[s] || '';
+      if (a === b) continue;
+      if (b.length > a.length) cueVoice(cues, s, MELD_SAY[b[b.length - 1]]);
+      else for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] === 'p' && b[i] === 'j') cueVoice(cues, s, 'addkong');
+    }
+    if (snap.fx > prev.fx) cueVoice(cues, snap.fxSeat, 'flower');
+  }
+  if (!cues.length) return;
+  if (voiceBusy) { stopVoice(false); voiceQ.length = 0; }
+  voiceQ.push(...cues); if (voiceQ.length > 3) voiceQ.splice(0, voiceQ.length - 3);
+  drainVoice();
 }
 
 /* ---------- 手勢 ---------- */
@@ -1937,12 +2056,13 @@ $('stay').onclick = () => askLeave(false); $('go').onclick = () => { askLeave(fa
 $('bye').onclick = e => { if (e.target === $('bye')) askLeave(false); };
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('bye').hidden) askLeave(false); if (e.key === 'Escape' && $('kickask') && !$('kickask').hidden) askKick(false); });
 $('cam').onclick = () => { topView = !topView; $('cam').textContent = topView ? '入座' : '俯視'; };
-$('snd').onclick = () => { sound = !sound; $('snd').textContent = sound ? '聲音開' : '聲音關'; $('snd').setAttribute('aria-pressed', sound); audio(); };
+$('snd').onclick = () => { sound = !sound; $('snd').textContent = sound ? '聲音開' : '聲音關'; $('snd').setAttribute('aria-pressed', sound); audio(); if (!sound) { voiceQ.length = 0; stopVoice(true); } };
 $('copy').onclick = async () => { const t = table; try { await navigator.clipboard.writeText(t.code); t.note = '桌號複製好了，朋友在大廳輸入就能入座。'; } catch { t.note = `桌號是 ${t.code}，請朋友在大廳輸入。`; } t.noteT = performance.now(); hud(); };
 $('open').onclick = () => { audio(); kickNotice = ''; const u = crypto.getRandomValues(new Uint16Array(1))[0]; enter(String(1000 + u % 9000), true); };
 $('joinf').onsubmit = e => { e.preventDefault(); audio(); kickNotice = ''; const c = $('code').value.replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0)-65248)).replace(/\D/g, ''); if (c.length === 4) enter(c, false); else { $('net').textContent = '桌號是四個數字。'; $('code').focus(); } };
 $('name').value = store('mj-name') || '';
 $('name').onchange = () => store('mj-name', nick($('name').value));
+bindVoiceUi();
 document.addEventListener('visibilitychange', () => { // 主機切走畫面時，交棒給還在看的人
   const t = table; if (!t || t.room.solo) return; const others = peers.some(p => !p.sameTab && !p.presence.away);
   if (document.hidden) { mine.hands = [0, 0]; if (t.host && others) stepDown({ away: true, h: 0 }); else say({ away: true, h: 0 }); } else { t.lost = performance.now(); say({ away: false }); sync(); }

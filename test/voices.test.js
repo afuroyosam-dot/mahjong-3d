@@ -1,0 +1,54 @@
+// 語音包：270 段 MP3 與 manifest 都在，伺服器以 audio/mpeg 送出並長期快取
+import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const VOICES = path.join(ROOT, 'public/voices');
+const PACKS = ['xiaobao', 'lucy', 'tiffy', 'hardy', 'xiaobai', 'djallen'];
+const CLIPS = [
+  'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9',
+  'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9',
+  's1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9',
+  'z1', 'z2', 'z3', 'z4', 'z5', 'z6', 'z7',
+  'chi', 'pon', 'kong', 'ankong', 'addkong', 'flower', 'ting', 'hu', 'zimo', 'pass', 'draw'
+];
+
+assert.equal(fs.existsSync(path.join(VOICES, 'manifest.json')), true, 'manifest.json');
+const man = JSON.parse(fs.readFileSync(path.join(VOICES, 'manifest.json'), 'utf8'));
+assert.equal(Array.isArray(man.packs) && man.packs.length, 6);
+let n = 0;
+for (const pack of PACKS) {
+  for (const clip of CLIPS) {
+    const f = path.join(VOICES, pack, clip + '.mp3');
+    assert.equal(fs.existsSync(f), true, pack + '/' + clip + '.mp3');
+    assert.ok(fs.statSync(f).size > 200, pack + '/' + clip + ' 太小');
+    n++;
+  }
+}
+assert.equal(n, 270);
+
+const PORT = 3917;
+const sv = spawn(process.execPath, [path.join(ROOT, 'server.js')], { env: { ...process.env, PORT, MJ_FAST: '1' } });
+const nap = ms => new Promise(r => setTimeout(r, ms));
+sv.stderr.on('data', d => process.stderr.write(d));
+sv.stdout.on('data', d => process.stdout.write(d));
+
+try {
+  await nap(900);
+  const manRes = await fetch(`http://localhost:${PORT}/voices/manifest.json`);
+  assert.equal(manRes.status, 200);
+  assert.match(manRes.headers.get('content-type') || '', /json/);
+  assert.match(manRes.headers.get('cache-control') || '', /immutable/);
+  const mp3 = await fetch(`http://localhost:${PORT}/voices/xiaobao/m1.mp3`);
+  assert.equal(mp3.status, 200);
+  assert.equal(mp3.headers.get('content-type'), 'audio/mpeg');
+  assert.equal(mp3.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+  const buf = Buffer.from(await mp3.arrayBuffer());
+  assert.ok(buf.length > 200);
+  const home = await fetch(`http://localhost:${PORT}/`);
+  assert.equal(home.headers.get('cache-control'), 'no-cache');
+  console.log('voices ok');
+} finally { sv.kill(); }

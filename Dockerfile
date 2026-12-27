@@ -4,6 +4,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY server.js build.js ./
 COPY src ./src
+COPY public/voices ./public/voices
 RUN npm run build
 ENV NODE_ENV=production
 EXPOSE 3000
