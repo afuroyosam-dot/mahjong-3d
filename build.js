@@ -1,7 +1,23 @@
 // 把 src/ 合成一個 public/index.html。改完原始碼就執行：npm run build
-import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+import fs from 'node:fs'; import path from 'node:path'; import { createHash } from 'node:crypto'; import { fileURLToPath } from 'node:url';
 const D = path.dirname(fileURLToPath(import.meta.url)), r = f => fs.readFileSync(path.join(D, 'src', f), 'utf8');
 fs.mkdirSync(path.join(D, 'public'), { recursive: true });
+function listVoiceFiles(dir, rel, out) {
+  if (!fs.existsSync(dir)) return out;
+  for (const name of fs.readdirSync(dir).sort()) {
+    const full = path.join(dir, name), rpath = rel ? rel + '/' + name : name, st = fs.statSync(full);
+    if (st.isDirectory()) listVoiceFiles(full, rpath, out);
+    else out.push({ rel: rpath, size: st.size, full });
+  }
+  return out;
+}
+function voiceContentHash(voicesDir) {
+  const files = listVoiceFiles(voicesDir, '', []).sort((a, b) => a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0);
+  const h = createHash('sha256');
+  for (const f of files) { h.update(f.rel); h.update('\0'); h.update(String(f.size)); h.update('\0'); h.update(fs.readFileSync(f.full)); }
+  return files.length ? h.digest('hex').slice(0, 8) : '';
+}
+const VOICE_VER = voiceContentHash(path.join(D, 'public/voices'));
 const strip = s => s
   .replace(/^export /gm, '')
   .replace(/^import\s+.*$/gm, '')
@@ -12,7 +28,7 @@ const pose = strip(r('pose.js'));
 const predict = strip(r('predict.js'));
 const autoshuffle = strip(r('autoshuffle.js'));
 const callout = strip(r('callout.js'));
-fs.writeFileSync(path.join(D, 'public/index.html'), `${r('head.html')}${r('sim.js')}\n${r('rules.js')}\n${r('hand.js')}\n${r('celebrate.js')}\n${r('phasevoice.js')}\n${r('washsync.js')}\n</script>\n<script>\n${r('net.js')}\n</script>\n<script type="module">\n${wash}\n${pose}\n${predict}\n${autoshuffle}\n${callout}\n${r('app.js')}\n</script>\n</body>\n</html>\n`);
+fs.writeFileSync(path.join(D, 'public/index.html'), `${r('head.html')}${r('sim.js')}\n${r('rules.js')}\n${r('hand.js')}\n${r('celebrate.js')}\n${r('phasevoice.js')}\n${r('washsync.js')}\n</script>\n<script>\n${r('net.js')}\n</script>\n<script>window.__VOICE_VER__=${JSON.stringify(VOICE_VER)};</script>\n<script type="module">\n${wash}\n${pose}\n${predict}\n${autoshuffle}\n${callout}\n${r('app.js')}\n</script>\n</body>\n</html>\n`);
 const voices = path.join(D, 'public/voices');
 if (!fs.existsSync(path.join(voices, 'manifest.json'))) console.warn('public/voices 還沒放語音包');
-console.log('public/index.html 完成');
+console.log('public/index.html 完成' + (VOICE_VER ? '  voices ' + VOICE_VER : ''));

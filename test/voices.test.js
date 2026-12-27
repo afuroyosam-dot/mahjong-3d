@@ -1,4 +1,4 @@
-// 語音包：432 段 MP3（含大牌語音、流程提示與房間提示）與 manifest 都在，伺服器以 audio/mpeg 送出並長期快取
+// 語音包：432 段 MP3（含大牌語音、流程提示與房間提示）與 manifest 都在，伺服器以 audio/mpeg 送出；帶 ?v= 才長期快取
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -55,11 +55,22 @@ try {
   const manRes = await fetch(`http://localhost:${PORT}/voices/manifest.json`);
   assert.equal(manRes.status, 200);
   assert.match(manRes.headers.get('content-type') || '', /json/);
-  assert.match(manRes.headers.get('cache-control') || '', /immutable/);
+  assert.match(manRes.headers.get('cache-control') || '', /must-revalidate|no-cache/);
+  assert.doesNotMatch(manRes.headers.get('cache-control') || '', /immutable/);
   const mp3 = await fetch(`http://localhost:${PORT}/voices/xiaobao/m1.mp3`);
   assert.equal(mp3.status, 200);
   assert.equal(mp3.headers.get('content-type'), 'audio/mpeg');
-  assert.equal(mp3.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+  assert.match(mp3.headers.get('cache-control') || '', /must-revalidate|no-cache/);
+  assert.doesNotMatch(mp3.headers.get('cache-control') || '', /immutable/);
+  const busted = await fetch(`http://localhost:${PORT}/voices/xiaobao/ph_dice.mp3?v=test`);
+  assert.equal(busted.status, 200);
+  assert.equal(busted.headers.get('content-type'), 'audio/mpeg');
+  assert.equal(busted.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+  assert.ok((await busted.arrayBuffer()).byteLength > 200);
+  const bareDice = await fetch(`http://localhost:${PORT}/voices/xiaobao/ph_dice.mp3`);
+  assert.equal(bareDice.status, 200);
+  assert.match(bareDice.headers.get('cache-control') || '', /must-revalidate|no-cache/);
+  assert.doesNotMatch(bareDice.headers.get('cache-control') || '', /immutable/);
   const buf = Buffer.from(await mp3.arrayBuffer());
   assert.ok(buf.length > 200);
   const phase = await fetch(`http://localhost:${PORT}/voices/lucy/ph_next_round.mp3`);
@@ -74,5 +85,14 @@ try {
   }
   const home = await fetch(`http://localhost:${PORT}/`);
   assert.equal(home.headers.get('cache-control'), 'no-cache');
+  const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
+  const ver = html.match(/window\.__VOICE_VER__\s*=\s*"([0-9a-f]{8})"/);
+  assert.ok(ver && ver[1], 'build.js 應寫入語音內容雜湊');
+  const app = fs.readFileSync(path.join(ROOT, 'src/app.js'), 'utf8');
+  assert.match(app, /function voiceUrl\(pack, clip\)/);
+  assert.match(app, /\?v=/);
+  assert.match(html, /function voiceUrl\(pack, clip\)/);
+  assert.match(html, /fetch\(voiceUrl\(pack, clip\)\)/);
+  assert.match(html, /voiceUrl\(pack, clip\)/);
   console.log('voices ok');
 } finally { sv.kill(); }
