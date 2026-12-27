@@ -346,7 +346,7 @@ function makeSim(R) {
   for (const s of [-1, 1]) { wall(s*(HALF+5), 20, 0, 5, 25, 60); wall(0, 20, s*(HALF+5), 60, 25, 5); }
   const B = [], Col = [], C = new Map();
   for (let i = 0; i < N; i++) {
-    const b = world.createRigidBody(R.RigidBodyDesc.dynamic().setLinearDamping(.9).setAngularDamping(1.1));
+    const b = world.createRigidBody(R.RigidBodyDesc.dynamic().setLinearDamping(.9).setAngularDamping(3.6));
     const c = world.createCollider(R.ColliderDesc.cuboid(TW/2, TH/2, TL/2).setMass(1).setFriction(.22).setRestitution(.18)
       .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS), b);
     B.push(b); Col.push(c); C.set(c.handle, i);
@@ -482,10 +482,9 @@ function makeSim(R) {
   };
 
   const T = Array.from({ length: N }, () => ({ x: 0, y: 0, z: 0 }));
-  const lifted = new Uint8Array(N), twIds = [];
+  const twIds = [];
   function tick(h) {
     for (let i = 0; i < N; i++) { const t = B[i].translation(); T[i].x = t.x; T[i].y = t.y; T[i].z = t.z; }
-    lifted.fill(0); // 幾隻手疊在一起，也只掀一次
     const RP = bowl ? 11 : 7.2; let stir = 0; for (const o of hands.values()) stir = Math.max(stir, o.sp || 0);
     if (bowl && stir > 8) for (const i of WINDS) { const r = Math.hypot(T[i].x, T[i].z), k = Math.max(0, r - 5); if (k && r) { const v = B[i].linvel(), f = Math.min(420, k*55)*h; B[i].applyImpulse({ x: -T[i].x/r*f - v.x*1.2*h, y: 0, z: -T[i].z/r*f - v.z*1.2*h }, true); } }
     for (const o of hands.values()) {
@@ -506,22 +505,19 @@ function makeSim(R) {
           let ax; if (n[1] > .9) { const s = (2*(q[0]*q[2] + q[3]*q[1]))*vz - (1 - 2*(q[0]**2 + q[1]**2))*vx > 0 ? 1 : -1; ax = [2*(q[0]*q[2] + q[3]*q[1])*s, 0, (1 - 2*(q[0]**2 + q[1]**2))*s]; } else ax = [n[2], 0, -n[0]]; // 正面朝上：順著手的方向繞長邊翻；其他：往牌面那一側放倒
           const l = Math.hypot(ax[0], ax[2]) || 1, g = Math.acos(Math.max(-1, -n[1])), turn = a => qmul([ax[0]/l*Math.sin(a/2), 0, ax[2]/l*Math.sin(a/2), Math.cos(a/2)], q), y = t.y - tall + TH/2 + .08, up = n[1] > .9 ? 2.1 : .9;
           api.go(b, [t.x, y, t.z], turn(g), { d: .15, half: [t.x + vx*.02, Math.max(t.y, y) + up, t.z + vz*.02, turn(g/2)], then: () => { B[b].setBodyType(R.RigidBodyType.Dynamic, true); B[b].setLinvel({ x: 0, y: -10, z: 0 }, true); } }); } }
-      // 手掌：壓在掌下的牌被摩擦力帶著走；推得快時掌緣會把牌掀起來
+      // 手掌：壓在掌下的牌被摩擦力帶著走，平洗時不離桌
       for (let i = 0; i < N; i++) {
         if (part && !WINDS.includes(i)) continue; // 洗風牌時手只能推動四張風牌
         if (!Col[i].isEnabled() || B[i].isFixed()) continue;
         const dx = T[i].x-o.x, dz = T[i].z-o.z, d2 = (dx*dx + dz*dz)/(RP*RP);
         if (d2 > 1 || T[i].y > 7 || sp < 1.5) continue;
         const w = 1 - d2, v = B[i].linvel(), k = Math.min(1, 19.5*h*(.35 + w)); // 掌推比舊值軟約 35%，牌比較像被手掌帶著滑
-        const lead = Math.max(0, (dx*vx + dz*vz)/(sp*RP)); // 1＝手前緣
-        const lift = !part && sp > 45 && !lifted[i] ? lead*lead*(Math.min(sp, K.top)-45)*K.lift*h : 0; if (lift) lifted[i] = 1;
         const capH = (ix, iz) => { const nx = v.x + ix, nz = v.z + iz, hs = Math.hypot(nx, nz), vmax = 68; if (hs > vmax) { const s = vmax / hs; return [nx*s - v.x, nz*s - v.z]; } return [ix, iz]; };
         if (bowl) { // 抽位：掌心轉動，四張牌在掌下互相繞開，不會整團平移
-          const l = Math.hypot(dx, dz) || 1, g = K.pull*(.35 + .65*w), c = K.spin*sp*Math.min(1, l/3), [ix, iz] = capH((vx*g - dz/l*c - v.x)*k, (vz*g + dx/l*c - v.z)*k); B[i].applyImpulse({ x: ix, y: -w*4*h, z: iz }, true); continue; }
+          const l = Math.hypot(dx, dz) || 1, g = K.pull*(.35 + .65*w), c = K.spin*sp*Math.min(1, l/3), [ix, iz] = capH((vx*g - dz/l*c - v.x)*k, (vz*g + dx/l*c - v.z)*k); B[i].applyImpulse({ x: ix, y: 0, z: iz }, true); continue; }
         const [ix, iz] = capH((vx-v.x)*k, (vz-v.z)*k);
-        B[i].applyImpulse({ x: ix, y: lift - w*4*h, z: iz }, true);
-        if (lift) B[i].applyTorqueImpulse({ x: vz/sp*lift*K.tq, y: 0, z: -vx/sp*lift*K.tq }, true);
-        else B[i].applyTorqueImpulse({ x: 0, y: (dx*vz - dz*vx)*.0009, z: 0 }, true);
+        B[i].applyImpulse({ x: ix, y: 0, z: iz }, true);
+        B[i].applyTorqueImpulse({ x: 0, y: (dx*vz - dz*vx)*.00022, z: 0 }, true);
       }
     }
     if (edgePush && live && !part) { // 洗牌時桌緣輕推回中間；牌仍碰得到真的木框，沒有隱形牆
@@ -539,6 +535,20 @@ function makeSim(R) {
       for (let i = 0; i < N; i++) {
         if (B[i].isKinematic() || B[i].isFixed() || !Col[i].isEnabled()) continue;
         const v = B[i].linvel(), hs = Math.hypot(v.x, v.z); if (hs > 78) { const s = 78 / hs; B[i].setLinvel({ x: v.x * s, y: v.y, z: v.z * s }, true); }
+      }
+    }
+    if (live && edgePush) { // 平放洗牌：貼桌滑行，不微跳、不狂轉
+      const rest = TH / 2, wyMax = 2.6;
+      for (let i = 0; i < N; i++) {
+        if (B[i].isKinematic() || B[i].isFixed() || !Col[i].isEnabled() || tw.has(i)) continue;
+        const t = B[i].translation(), r = B[i].rotation(), v = B[i].linvel(), w = B[i].angvel();
+        const up = 1 - 2*(r.x*r.x + r.z*r.z);
+        let wy = w.y; if (wy > wyMax) wy = wyMax; else if (wy < -wyMax) wy = -wyMax;
+        if (Math.abs(up) >= 0.82 && t.y < rest + 0.42 && t.y > 0.2) {
+          B[i].setTranslation({ x: t.x, y: rest, z: t.z }, true);
+          B[i].setLinvel({ x: v.x, y: 0, z: v.z }, true);
+          B[i].setAngvel({ x: w.x * 0.12, y: wy, z: w.z * 0.12 }, true);
+        } else if (wy !== w.y) B[i].setAngvel({ x: w.x, y: wy, z: w.z }, true);
       }
     }
     ev.drainCollisionEvents((a, b, on) => {
@@ -1115,7 +1125,8 @@ const PRED_PUSH_MS = 250;
 const PRED_RATE_PALM = 1.55, PRED_RATE_REMOTE = 9.2, PRED_RATE_UP = 16, PRED_RATE_END = 22;
 
 const CELL = 4.4, GW = 20, GH = 20, G0 = -44;
-const RAD = 1.62, REST = 0.18, DAMP = 3.55, ADAMP = 4.1;
+const RAD = 1.62, REST = 0.12, DAMP = 3.55, ADAMP = 8.4;
+const VR_MAX = 2.4, REST_Y = PRED_TH / 2;
 const DOWNX = 0, DOWNY = 0, DOWNZ = 1, DOWNW = 0;
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -1123,6 +1134,9 @@ const hypot2 = (x, z) => Math.hypot(x, z);
 
 function yawFromQuat(qx, qy, qz, qw) {
   return Math.atan2(2 * (qw * qy + qx * qz), 1 - 2 * (qx * qx + qy * qy));
+}
+function wrapPi(a) {
+  return Math.atan2(Math.sin(a), Math.cos(a));
 }
 function upFromQuat(qx, qz) {
   return 1 - 2 * (qx * qx + qz * qz);
@@ -1150,7 +1164,7 @@ function makePredict() {
   const pushedAt = new Float64Array(N);
   const qtmp = [0, 0, 0, 1];
   const head = new Int16Array(GW * GH), next = new Int16Array(N);
-  const palms = Array.from({ length: 10 }, () => ({ on: 0, x: 0, z: 0, tx: 0, tz: 0, sp: 0, placed: 0 }));
+  const palms = Array.from({ length: 18 }, () => ({ on: 0, x: 0, z: 0, tx: 0, tz: 0, sp: 0, placed: 0 }));
   let acc = 0, finger = 0, stir = 0, converge = 0, seeded = 0, nowMs = 0, hits = 0;
 
   const cellOf = (px, pz) => {
@@ -1176,7 +1190,7 @@ function makePredict() {
   };
   const writePose = (P, i) => {
     const o = i * 7;
-    P[o] = x[i]; P[o + 1] = y[i]; P[o + 2] = z[i];
+    P[o] = x[i]; P[o + 1] = (hasAuth[i] && Math.abs(ay[i] - REST_Y) < 0.42 && Math.abs(aup[i]) >= 0.5) || Math.abs(y[i] - REST_Y) < 0.28 ? REST_Y : y[i]; P[o + 2] = z[i];
     quatFromYaw(ry[i], up[i], qtmp);
     P[o + 3] = qtmp[0]; P[o + 4] = qtmp[1]; P[o + 5] = qtmp[2]; P[o + 6] = qtmp[3];
   };
@@ -1215,7 +1229,8 @@ function makePredict() {
         const nx = vx[i] + ix, nz = vz[i] + iz, hs = hypot2(nx, nz), vmax = 68;
         if (hs > vmax) { const s = vmax / hs; ix = nx * s - vx[i]; iz = nz * s - vz[i]; }
         vx[i] += ix; vz[i] += iz;
-        vr[i] += (ddx * pvz - ddz * pvx) * 0.0009 * 18;
+        vr[i] += (ddx * pvz - ddz * pvx) * 0.00018;
+        if (vr[i] > VR_MAX) vr[i] = VR_MAX; else if (vr[i] < -VR_MAX) vr[i] = -VR_MAX;
         pushedAt[i] = nowMs;
       }
     }
@@ -1250,7 +1265,9 @@ function makePredict() {
               const tx = -nz, tz = nx, vt = rvx * tx + rvz * tz, fr = clamp(vt * 0.18, -2.4, 2.4);
               vx[i] += fr * tx * wi; vz[i] += fr * tz * wi;
               vx[j] -= fr * tx * wj; vz[j] -= fr * tz * wj;
-              vr[i] -= vt * 0.08; vr[j] += vt * 0.08;
+              vr[i] -= vt * 0.012; vr[j] += vt * 0.012;
+              if (vr[i] > VR_MAX) vr[i] = VR_MAX; else if (vr[i] < -VR_MAX) vr[i] = -VR_MAX;
+              if (vr[j] > VR_MAX) vr[j] = VR_MAX; else if (vr[j] < -VR_MAX) vr[j] = -VR_MAX;
               if (-vn > 9) hits++;
             }
           }
@@ -1270,9 +1287,11 @@ function makePredict() {
       if (z[i] > lim) vz[i] -= (z[i] - lim) * ek;
       else if (z[i] < -lim) vz[i] += (-lim - z[i]) * ek;
       vx[i] *= damp; vz[i] *= damp; vr[i] *= adamp;
+      if (vr[i] > VR_MAX) vr[i] = VR_MAX; else if (vr[i] < -VR_MAX) vr[i] = -VR_MAX;
+      if (Math.abs(vr[i]) < 0.04 && !underPalm(i)) vr[i] = 0;
       const hs = hypot2(vx[i], vz[i]);
       if (hs > 78) { const s = 78 / hs; vx[i] *= s; vz[i] *= s; }
-      x[i] += vx[i] * h; z[i] += vz[i] * h; ry[i] += vr[i] * h;
+      x[i] += vx[i] * h; z[i] += vz[i] * h; ry[i] = wrapPi(ry[i] + vr[i] * h);
       if (x[i] > PRED_HALF + 1 || x[i] < -PRED_HALF - 1 || z[i] > PRED_HALF + 1 || z[i] < -PRED_HALF - 1) {
         x[i] = clamp(x[i], -32, 32); z[i] = clamp(z[i], -32, 32); vx[i] = 0; vz[i] = 0;
       }
@@ -1300,18 +1319,20 @@ function makePredict() {
       if (!converge && err > 14 && !(finger && (underPalm(i) || recentlyPushed(i)))) rate = Math.max(rate, 14);
       const a = 1 - Math.exp(-rate * h);
       x[i] += dx * a; z[i] += dz * a;
-      y[i] += (ay[i] - y[i]) * Math.min(1, a * 1.15);
-      let dyaw = ary[i] - ry[i];
-      if (dyaw > Math.PI) dyaw -= Math.PI * 2; else if (dyaw < -Math.PI) dyaw += Math.PI * 2;
-      ry[i] += dyaw * a;
+      const grounded = Math.abs(ay[i] - REST_Y) < 0.42 && Math.abs(aup[i]) >= 0.5;
+      if (grounded) y[i] = REST_Y;
+      else y[i] += (ay[i] - y[i]) * Math.min(1, a * 1.15);
+      const dyaw = wrapPi(ary[i] - ry[i]);
+      ry[i] = wrapPi(ry[i] + dyaw * a);
       up[i] += (aup[i] - up[i]) * a;
       if (!converge) {
         vx[i] += dx * a * 0.35; vz[i] += dz * a * 0.35;
       } else {
         vx[i] *= 1 - a * 0.65; vz[i] *= 1 - a * 0.65; vr[i] *= 1 - a * 0.65;
       }
+      if (grounded) y[i] = REST_Y;
       if (converge && err < 0.04 && Math.abs(dyaw) < 0.02) {
-        x[i] = ax[i]; y[i] = ay[i]; z[i] = az[i]; ry[i] = ary[i]; up[i] = aup[i];
+        x[i] = ax[i]; y[i] = grounded ? REST_Y : ay[i]; z[i] = az[i]; ry[i] = ary[i]; up[i] = aup[i];
         vx[i] = 0; vz[i] = 0; vr[i] = 0;
       }
     }
@@ -1424,45 +1445,32 @@ function benchPredict(steps = 180) {
 }
 
 /* 洗牌代搓軌跡：只決定手怎麼走。牌序仍只由物理碰撞決定，相位由局況推得。 */
-const LIM = 32.4;
-const CORNERS = [[-26.5, -26.5], [26.5, -26.5], [26.5, 26.5], [-26.5, 26.5]];
+const LIM = 33.2;
+const CX = 30.4;
+const CORNERS = [[CX, CX], [CX, -CX], [-CX, -CX], [-CX, CX]];
 
 const u01 = n => {
   n = Math.imul((n >>> 0) ^ 0x9e3779b9, 0x85ebca6b) >>> 0;
   n ^= n >>> 13;
   return (n >>> 0) / 4294967296;
 };
-const clampHand = (x, z) => {
-  const m = Math.hypot(x, z);
-  if (m > LIM) { x *= LIM / m; z *= LIM / m; }
-  return [Math.round(x * 50) / 50, Math.round(z * 50) / 50];
-};
+const clampHandAxis = (v, a, b) => v < a ? a : v > b ? b : v;
+const clampHand = (x, z) => [Math.round(clampHandAxis(x, -LIM, LIM) * 50) / 50, Math.round(clampHandAxis(z, -LIM, LIM) * 50) / 50];
+const smooth = t => t * t * (3 - 2 * t);
 
 function washSeed(t0, k, seat) {
   return ((Math.floor(Number(t0) || 1) + (k | 0) * 17 + (seat | 0) * 31) >>> 0) || 1;
 }
 
-function track(kind, t, ph, spin) {
-  const a = t * (2.35 + (kind % 3) * 0.42) * spin + ph;
-  if (kind === 0) {
-    const r = 12 + 14 * (0.5 + 0.5 * Math.sin(t * 0.81 + ph));
-    return [Math.cos(a) * r, Math.sin(a) * r * 0.88];
-  }
-  if (kind === 1) return [Math.sin(a) * 24.5, Math.sin(a * 2 + ph * 0.7) * 17.5];
-  if (kind === 2) {
-    const u = (t * 0.62 + ph) % 4, i = u | 0, f = u - i;
-    const c0 = CORNERS[i], c1 = CORNERS[(i + 1) & 3];
-    const inward = 0.42 + 0.5 * (0.5 + 0.5 * Math.sin(t * 3.05 + ph));
-    const x = c0[0] + (c1[0] - c0[0]) * f, z = c0[1] + (c1[1] - c0[1]) * f;
-    return [x * (1 - inward * 0.78), z * (1 - inward * 0.78)];
-  }
-  const side = ((t * 0.48 + ph) | 0) & 3;
-  const along = Math.sin(t * 2.55 + ph) * 25;
-  const depth = 16 + 12 * Math.sin(t * 1.65 + ph * 1.27);
-  if (side === 0) return [along, depth];
-  if (side === 1) return [depth, -along];
-  if (side === 2) return [-along, -depth];
-  return [-depth, along];
+function cornerRake(t, ph, spin) {
+  const cycle = 3.8;
+  const u = ((t * spin) / cycle + ph) % 1;
+  const p = u < 0 ? u + 1 : u;
+  const seg = p * 8, i = Math.floor(seg), f = smooth(seg - i);
+  const order = spin >= 0 ? i >> 1 : (4 - (i >> 1)) & 3;
+  const c = CORNERS[order & 3];
+  if ((i & 1) === 0) return [c[0] * f, c[1] * f];
+  return [c[0] * (1 - f), c[1] * (1 - f)];
 }
 
 function washAutoHands(seat, seed, el) {
@@ -1470,11 +1478,8 @@ function washAutoHands(seat, seed, el) {
   const ph0 = u01(seed + seat * 13) * Math.PI * 2;
   const ph1 = u01(seed + seat * 29 + 7) * Math.PI * 2;
   const spin0 = u01(seed + 3) > 0.5 ? 1 : -1;
-  const cycle = 3.4;
-  const k0 = Math.floor((el + u01(seed + 11) * cycle) / cycle) & 3;
-  const k1 = (k0 + 2) & 3;
-  const h0 = track(k0, el, ph0, spin0);
-  const h1 = track(k1, el + 1.18, ph1, -spin0);
+  const h0 = cornerRake(el, ph0 / (Math.PI * 2), spin0);
+  const h1 = cornerRake(el + 1.9, ph1 / (Math.PI * 2), -spin0);
   return [clampHand(h0[0], h0[1]), clampHand(h1[0], h1[1])];
 }
 
@@ -1493,6 +1498,19 @@ function bhHands(h) {
   if (!Array.isArray(h) || !h.length) return [];
   if (Array.isArray(h[0])) return h.filter(p => Array.isArray(p) && p.length >= 2);
   return h.length >= 2 && Number.isFinite(h[0]) ? [h] : [];
+}
+
+function visibleWashHands(localHands, remoteHuman) {
+  const out = [];
+  for (const h of Array.isArray(localHands) ? localHands : []) {
+    if (Array.isArray(h) && h.length >= 2 && Number.isFinite(h[0]) && Number.isFinite(h[1])) out.push(h);
+  }
+  if (remoteHuman && typeof remoteHuman === 'object') {
+    for (const q of Object.keys(remoteHuman)) {
+      for (const h of bhHands(remoteHuman[q])) out.push(h);
+    }
+  }
+  return out;
 }
 
 {
@@ -1602,7 +1620,7 @@ async function enter(code, create) {
 }
 function applyState(st) {
   const t = table; if (!t || !st) return;
-  const was = t.G.ph; t.me = st.me || t.me; t.G = st.g || t.G; t.view = st.view; t.hash = st.hash; t.proof = st.proof; t.bh = st.bh;
+  const was = t.G.ph; t.me = st.me || t.me; t.G = st.g || t.G; t.view = st.view; t.hash = st.hash; t.proof = st.proof; t.bh = st.bh; t.hh = st.hh;
   t.E = inflateView(st.view, t.G.rule);
   if (was !== t.G.ph) phase(was);
   if (autoActive()) { if (!t.autoT0) t.autoT0 = performance.now(); }
@@ -1844,6 +1862,14 @@ function tickPredict(now, dt) {
       else pred.setPalm(remote, 0, 0, 0);
     }
   }
+  for (let s = 0; s < 4; s++) {
+    if (s === mySeat()) continue;
+    const hs = bhHands(table.hh?.[s]);
+    for (let i = 0; i < 2; i++, remote++) {
+      if (hs[i] && hs[i][2] !== 1) pred.setPalm(remote, hs[i][0], hs[i][1], 1);
+      else pred.setPalm(remote, 0, 0, 0);
+    }
+  }
   pred.step(dt);
   pred.write(shown);
   return true;
@@ -1896,7 +1922,7 @@ function syncOld() {
     t.lost = performance.now(); t.seen = Math.max(t.seen, top.e);
     if (top.id !== t.me) {
       if (t.host) stepDown();
-      const g = top.p.presence.g, s = top.p.presence.s; t.bh = top.p.presence.bh;
+      const g = top.p.presence.g, s = top.p.presence.s; t.bh = top.p.presence.bh; t.hh = top.p.presence.hh;
       if (g && Array.isArray(g.seats) && Array.isArray(g.st)) { const was = t.G.ph; t.G = JSON.parse(JSON.stringify(g)); if (was !== g.ph) phase(was); const ek = g.e ? g.e.q + g.e.s + g.e.z : ''; if (ek !== eKey) { eKey = ek; t.E = g.e ? decE(g.e, cleanRule(g.rule)) : null; } }
       if (typeof s === 'string' && s !== t.lastS) { const P = unpack(s); if (P) { t.lastS = s; target = P; if (t.G.ph === PH.wash && !nb) nb = neighbours(P); } }
     }
@@ -1986,7 +2012,7 @@ function washTick() { // 代搓改由伺服器驅動；離開洗牌／搓風就�
   const t = table; if (!t || !hot(t.G.ph) || t.G.seats[mySeat()] !== t.me) autoLive = false;
 }
 function hostAuto(now, alive) { // 電腦不再自動搓牌；代搓只在玩家按下「自動代搓」後由伺服器驅動
-  const t = table; if (!t || !hot(t.G.ph)) { if (t) t.bh = null; return; }
+  const t = table; if (!t || !hot(t.G.ph)) { if (t) { t.bh = null; t.hh = null; } return; }
   void now; void alive;
 }
 const canAuto = () => table && hot(table.G.ph) && table.G.seats[mySeat()] === table.me;
@@ -2665,10 +2691,8 @@ function frame(now) {
   handM.forEach(h => h.visible = false); if (prac) pracTick(now, dt);
   if (t && hot(t.G.ph)) {
     { const s = mySeat(), lim = handLim(); for (let i = 0; i < 2; i++) { const h = mine.hands[i]; if (!Array.isArray(h)) continue; const m = handM[s*2+i], x = num(h[0], -lim, lim), z = num(h[1], -lim, lim), y = h[2] === 1 ? 10 : 3.4;
-        m.visible = true; m.rotation.y = s*Math.PI/2; m.position.set(x, y, z); }
-      const autos = localAutoHands(now); let slot = 0;
-      for (const h of autos) { while (slot < 2 && handM[s*2+slot].visible) slot++; if (slot >= 2) break; const m = handM[s*2+slot++], x = num(h[0], -lim, lim), z = num(h[1], -lim, lim); m.visible = true; m.rotation.y = s*Math.PI/2; m.position.set(x, 3.4, z); } }
-    if (t.bh) for (const q in t.bh) { const s = q & 3; if (s === mySeat()) continue; const hs = bhHands(t.bh[q]); hs.forEach((h, i) => { const m = handM[s*2+i]; if (!m || m.visible) return; const k = m.userData.on ? 1-Math.exp(-dt*18) : 1, lim = handLim(); m.visible = true; m.rotation.y = s*Math.PI/2; m.position.set(m.position.x+(num(h[0], -lim, lim)-m.position.x)*k, 3.4, m.position.z+(num(h[1], -lim, lim)-m.position.z)*k); }); }
+        m.visible = true; m.rotation.y = s*Math.PI/2; m.position.set(x, y, z); } }
+    if (t.hh) for (const q in t.hh) { const s = q & 3; if (s === mySeat()) continue; const hs = bhHands(t.hh[q]); hs.forEach((h, i) => { const m = handM[s*2+i]; if (!m || m.visible) return; const k = m.userData.on ? 1-Math.exp(-dt*18) : 1, lim = handLim(); m.visible = true; m.rotation.y = s*Math.PI/2; m.position.set(m.position.x+(num(h[0], -lim, lim)-m.position.x)*k, h[2] === 1 ? 10 : 3.4, m.position.z+(num(h[1], -lim, lim)-m.position.z)*k); }); }
     if (t.G.ph === PH.wash && nb && now - mixT > 500) { mixT = now; mix = mixed(predOn ? shown : target, nb); hudMix(); }
   }
   if (t && (hot(t.G.ph) || P5(t.G.ph))) {

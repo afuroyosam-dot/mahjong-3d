@@ -6,7 +6,8 @@ export const PRED_PUSH_MS = 250;
 export const PRED_RATE_PALM = 1.55, PRED_RATE_REMOTE = 9.2, PRED_RATE_UP = 16, PRED_RATE_END = 22;
 
 const CELL = 4.4, GW = 20, GH = 20, G0 = -44;
-const RAD = 1.62, REST = 0.18, DAMP = 3.55, ADAMP = 4.1;
+const RAD = 1.62, REST = 0.12, DAMP = 3.55, ADAMP = 8.4;
+const VR_MAX = 2.4, REST_Y = PRED_TH / 2;
 const DOWNX = 0, DOWNY = 0, DOWNZ = 1, DOWNW = 0;
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -14,6 +15,9 @@ const hypot2 = (x, z) => Math.hypot(x, z);
 
 export function yawFromQuat(qx, qy, qz, qw) {
   return Math.atan2(2 * (qw * qy + qx * qz), 1 - 2 * (qx * qx + qy * qy));
+}
+export function wrapPi(a) {
+  return Math.atan2(Math.sin(a), Math.cos(a));
 }
 export function upFromQuat(qx, qz) {
   return 1 - 2 * (qx * qx + qz * qz);
@@ -41,7 +45,7 @@ export function makePredict() {
   const pushedAt = new Float64Array(N);
   const qtmp = [0, 0, 0, 1];
   const head = new Int16Array(GW * GH), next = new Int16Array(N);
-  const palms = Array.from({ length: 10 }, () => ({ on: 0, x: 0, z: 0, tx: 0, tz: 0, sp: 0, placed: 0 }));
+  const palms = Array.from({ length: 18 }, () => ({ on: 0, x: 0, z: 0, tx: 0, tz: 0, sp: 0, placed: 0 }));
   let acc = 0, finger = 0, stir = 0, converge = 0, seeded = 0, nowMs = 0, hits = 0;
 
   const cellOf = (px, pz) => {
@@ -67,7 +71,7 @@ export function makePredict() {
   };
   const writePose = (P, i) => {
     const o = i * 7;
-    P[o] = x[i]; P[o + 1] = y[i]; P[o + 2] = z[i];
+    P[o] = x[i]; P[o + 1] = (hasAuth[i] && Math.abs(ay[i] - REST_Y) < 0.42 && Math.abs(aup[i]) >= 0.5) || Math.abs(y[i] - REST_Y) < 0.28 ? REST_Y : y[i]; P[o + 2] = z[i];
     quatFromYaw(ry[i], up[i], qtmp);
     P[o + 3] = qtmp[0]; P[o + 4] = qtmp[1]; P[o + 5] = qtmp[2]; P[o + 6] = qtmp[3];
   };
@@ -106,7 +110,8 @@ export function makePredict() {
         const nx = vx[i] + ix, nz = vz[i] + iz, hs = hypot2(nx, nz), vmax = 68;
         if (hs > vmax) { const s = vmax / hs; ix = nx * s - vx[i]; iz = nz * s - vz[i]; }
         vx[i] += ix; vz[i] += iz;
-        vr[i] += (ddx * pvz - ddz * pvx) * 0.0009 * 18;
+        vr[i] += (ddx * pvz - ddz * pvx) * 0.00018;
+        if (vr[i] > VR_MAX) vr[i] = VR_MAX; else if (vr[i] < -VR_MAX) vr[i] = -VR_MAX;
         pushedAt[i] = nowMs;
       }
     }
@@ -141,7 +146,9 @@ export function makePredict() {
               const tx = -nz, tz = nx, vt = rvx * tx + rvz * tz, fr = clamp(vt * 0.18, -2.4, 2.4);
               vx[i] += fr * tx * wi; vz[i] += fr * tz * wi;
               vx[j] -= fr * tx * wj; vz[j] -= fr * tz * wj;
-              vr[i] -= vt * 0.08; vr[j] += vt * 0.08;
+              vr[i] -= vt * 0.012; vr[j] += vt * 0.012;
+              if (vr[i] > VR_MAX) vr[i] = VR_MAX; else if (vr[i] < -VR_MAX) vr[i] = -VR_MAX;
+              if (vr[j] > VR_MAX) vr[j] = VR_MAX; else if (vr[j] < -VR_MAX) vr[j] = -VR_MAX;
               if (-vn > 9) hits++;
             }
           }
@@ -161,9 +168,11 @@ export function makePredict() {
       if (z[i] > lim) vz[i] -= (z[i] - lim) * ek;
       else if (z[i] < -lim) vz[i] += (-lim - z[i]) * ek;
       vx[i] *= damp; vz[i] *= damp; vr[i] *= adamp;
+      if (vr[i] > VR_MAX) vr[i] = VR_MAX; else if (vr[i] < -VR_MAX) vr[i] = -VR_MAX;
+      if (Math.abs(vr[i]) < 0.04 && !underPalm(i)) vr[i] = 0;
       const hs = hypot2(vx[i], vz[i]);
       if (hs > 78) { const s = 78 / hs; vx[i] *= s; vz[i] *= s; }
-      x[i] += vx[i] * h; z[i] += vz[i] * h; ry[i] += vr[i] * h;
+      x[i] += vx[i] * h; z[i] += vz[i] * h; ry[i] = wrapPi(ry[i] + vr[i] * h);
       if (x[i] > PRED_HALF + 1 || x[i] < -PRED_HALF - 1 || z[i] > PRED_HALF + 1 || z[i] < -PRED_HALF - 1) {
         x[i] = clamp(x[i], -32, 32); z[i] = clamp(z[i], -32, 32); vx[i] = 0; vz[i] = 0;
       }
@@ -191,18 +200,20 @@ export function makePredict() {
       if (!converge && err > 14 && !(finger && (underPalm(i) || recentlyPushed(i)))) rate = Math.max(rate, 14);
       const a = 1 - Math.exp(-rate * h);
       x[i] += dx * a; z[i] += dz * a;
-      y[i] += (ay[i] - y[i]) * Math.min(1, a * 1.15);
-      let dyaw = ary[i] - ry[i];
-      if (dyaw > Math.PI) dyaw -= Math.PI * 2; else if (dyaw < -Math.PI) dyaw += Math.PI * 2;
-      ry[i] += dyaw * a;
+      const grounded = Math.abs(ay[i] - REST_Y) < 0.42 && Math.abs(aup[i]) >= 0.5;
+      if (grounded) y[i] = REST_Y;
+      else y[i] += (ay[i] - y[i]) * Math.min(1, a * 1.15);
+      const dyaw = wrapPi(ary[i] - ry[i]);
+      ry[i] = wrapPi(ry[i] + dyaw * a);
       up[i] += (aup[i] - up[i]) * a;
       if (!converge) {
         vx[i] += dx * a * 0.35; vz[i] += dz * a * 0.35;
       } else {
         vx[i] *= 1 - a * 0.65; vz[i] *= 1 - a * 0.65; vr[i] *= 1 - a * 0.65;
       }
+      if (grounded) y[i] = REST_Y;
       if (converge && err < 0.04 && Math.abs(dyaw) < 0.02) {
-        x[i] = ax[i]; y[i] = ay[i]; z[i] = az[i]; ry[i] = ary[i]; up[i] = aup[i];
+        x[i] = ax[i]; y[i] = grounded ? REST_Y : ay[i]; z[i] = az[i]; ry[i] = ary[i]; up[i] = aup[i];
         vx[i] = 0; vz[i] = 0; vr[i] = 0;
       }
     }

@@ -2,7 +2,7 @@
 import assert from 'node:assert';
 import { loadEngine } from '../src/engine.js';
 import { Table } from '../src/table.js';
-import { washAutoHands, washSeed, stirAutoHand, bhHands } from '../src/autoshuffle.js';
+import { washAutoHands, washSeed, stirAutoHand, bhHands, visibleWashHands } from '../src/autoshuffle.js';
 
 const X = await loadEngine();
 const PH = { look: 0, turn: 1, wash: 2, clear: 5, stir: 6, seated: 10 };
@@ -13,18 +13,22 @@ const PH = { look: 0, turn: 1, wash: 2, clear: 5, stir: 6, seated: 10 };
   assert.deepEqual(a, b, '同一局同一時刻的代搓軌跡應可重現');
   const c = washAutoHands(1, washSeed(123456, 4, 1), 1.25);
   assert.ok(Math.hypot(a[0][0] - c[0][0], a[0][1] - c[0][1]) > 0.4, '不同局相位應錯開');
-  let minC = [99, 99, 99, 99], maxR = 0, minR = 99;
-  const corners = [[-26, -26], [26, -26], [26, 26], [-26, 26]];
+  let minC = [99, 99, 99, 99], maxR = 0, minR = 99, maxX = 0, maxZ = 0;
+  const corners = [[-30.4, -30.4], [30.4, -30.4], [30.4, 30.4], [-30.4, 30.4]];
   for (let t = 0; t < 16; t += 0.05) {
     for (const h of washAutoHands(0, seed, t)) {
       maxR = Math.max(maxR, Math.hypot(h[0], h[1]));
       minR = Math.min(minR, Math.hypot(h[0], h[1]));
+      maxX = Math.max(maxX, Math.abs(h[0])); maxZ = Math.max(maxZ, Math.abs(h[1]));
       corners.forEach((c0, i) => { minC[i] = Math.min(minC[i], Math.hypot(h[0] - c0[0], h[1] - c0[1])); });
     }
   }
   assert.ok(maxR > 24, '代搓應掃到桌緣，最遠 ' + maxR);
   assert.ok(minR < 8, '代搓應回到桌心，最近 ' + minR);
-  assert.ok(minC.every(d => d < 11), '代搓應耙過四角，最近距離 ' + minC.map(d => d.toFixed(1)).join(','));
+  assert.ok(maxX > 29 && maxZ > 29, `代搓應進入方桌四角，|x|=${maxX} |z|=${maxZ}`);
+  assert.ok(minC.every(d => d < 4.2), '代搓應耙過四角，最近距離 ' + minC.map(d => d.toFixed(1)).join(','));
+  assert.deepEqual(visibleWashHands([0, 0], {}), [], '只有代搓時不該顯示手');
+  assert.equal(visibleWashHands([[3, 4, 0], 0], {}).length, 1, '真人按在桌上才顯示手');
   const stir = stirAutoHand(0, seed, 0.8);
   assert.ok(Math.hypot(stir[0], stir[1]) < 12, '搓風代搓應留在桌心');
 }

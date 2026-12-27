@@ -105,7 +105,7 @@ async function enter(code, create) {
 }
 function applyState(st) {
   const t = table; if (!t || !st) return;
-  const was = t.G.ph; t.me = st.me || t.me; t.G = st.g || t.G; t.view = st.view; t.hash = st.hash; t.proof = st.proof; t.bh = st.bh;
+  const was = t.G.ph; t.me = st.me || t.me; t.G = st.g || t.G; t.view = st.view; t.hash = st.hash; t.proof = st.proof; t.bh = st.bh; t.hh = st.hh;
   t.E = inflateView(st.view, t.G.rule);
   if (was !== t.G.ph) phase(was);
   if (autoActive()) { if (!t.autoT0) t.autoT0 = performance.now(); }
@@ -347,6 +347,14 @@ function tickPredict(now, dt) {
       else pred.setPalm(remote, 0, 0, 0);
     }
   }
+  for (let s = 0; s < 4; s++) {
+    if (s === mySeat()) continue;
+    const hs = bhHands(table.hh?.[s]);
+    for (let i = 0; i < 2; i++, remote++) {
+      if (hs[i] && hs[i][2] !== 1) pred.setPalm(remote, hs[i][0], hs[i][1], 1);
+      else pred.setPalm(remote, 0, 0, 0);
+    }
+  }
   pred.step(dt);
   pred.write(shown);
   return true;
@@ -399,7 +407,7 @@ function syncOld() {
     t.lost = performance.now(); t.seen = Math.max(t.seen, top.e);
     if (top.id !== t.me) {
       if (t.host) stepDown();
-      const g = top.p.presence.g, s = top.p.presence.s; t.bh = top.p.presence.bh;
+      const g = top.p.presence.g, s = top.p.presence.s; t.bh = top.p.presence.bh; t.hh = top.p.presence.hh;
       if (g && Array.isArray(g.seats) && Array.isArray(g.st)) { const was = t.G.ph; t.G = JSON.parse(JSON.stringify(g)); if (was !== g.ph) phase(was); const ek = g.e ? g.e.q + g.e.s + g.e.z : ''; if (ek !== eKey) { eKey = ek; t.E = g.e ? decE(g.e, cleanRule(g.rule)) : null; } }
       if (typeof s === 'string' && s !== t.lastS) { const P = unpack(s); if (P) { t.lastS = s; target = P; if (t.G.ph === PH.wash && !nb) nb = neighbours(P); } }
     }
@@ -489,7 +497,7 @@ function washTick() { // 代搓改由伺服器驅動；離開洗牌／搓風就�
   const t = table; if (!t || !hot(t.G.ph) || t.G.seats[mySeat()] !== t.me) autoLive = false;
 }
 function hostAuto(now, alive) { // 電腦不再自動搓牌；代搓只在玩家按下「自動代搓」後由伺服器驅動
-  const t = table; if (!t || !hot(t.G.ph)) { if (t) t.bh = null; return; }
+  const t = table; if (!t || !hot(t.G.ph)) { if (t) { t.bh = null; t.hh = null; } return; }
   void now; void alive;
 }
 const canAuto = () => table && hot(table.G.ph) && table.G.seats[mySeat()] === table.me;
@@ -1168,10 +1176,8 @@ function frame(now) {
   handM.forEach(h => h.visible = false); if (prac) pracTick(now, dt);
   if (t && hot(t.G.ph)) {
     { const s = mySeat(), lim = handLim(); for (let i = 0; i < 2; i++) { const h = mine.hands[i]; if (!Array.isArray(h)) continue; const m = handM[s*2+i], x = num(h[0], -lim, lim), z = num(h[1], -lim, lim), y = h[2] === 1 ? 10 : 3.4;
-        m.visible = true; m.rotation.y = s*Math.PI/2; m.position.set(x, y, z); }
-      const autos = localAutoHands(now); let slot = 0;
-      for (const h of autos) { while (slot < 2 && handM[s*2+slot].visible) slot++; if (slot >= 2) break; const m = handM[s*2+slot++], x = num(h[0], -lim, lim), z = num(h[1], -lim, lim); m.visible = true; m.rotation.y = s*Math.PI/2; m.position.set(x, 3.4, z); } }
-    if (t.bh) for (const q in t.bh) { const s = q & 3; if (s === mySeat()) continue; const hs = bhHands(t.bh[q]); hs.forEach((h, i) => { const m = handM[s*2+i]; if (!m || m.visible) return; const k = m.userData.on ? 1-Math.exp(-dt*18) : 1, lim = handLim(); m.visible = true; m.rotation.y = s*Math.PI/2; m.position.set(m.position.x+(num(h[0], -lim, lim)-m.position.x)*k, 3.4, m.position.z+(num(h[1], -lim, lim)-m.position.z)*k); }); }
+        m.visible = true; m.rotation.y = s*Math.PI/2; m.position.set(x, y, z); } }
+    if (t.hh) for (const q in t.hh) { const s = q & 3; if (s === mySeat()) continue; const hs = bhHands(t.hh[q]); hs.forEach((h, i) => { const m = handM[s*2+i]; if (!m || m.visible) return; const k = m.userData.on ? 1-Math.exp(-dt*18) : 1, lim = handLim(); m.visible = true; m.rotation.y = s*Math.PI/2; m.position.set(m.position.x+(num(h[0], -lim, lim)-m.position.x)*k, h[2] === 1 ? 10 : 3.4, m.position.z+(num(h[1], -lim, lim)-m.position.z)*k); }); }
     if (t.G.ph === PH.wash && nb && now - mixT > 500) { mixT = now; mix = mixed(predOn ? shown : target, nb); hudMix(); }
   }
   if (t && (hot(t.G.ph) || P5(t.G.ph))) {
