@@ -1,7 +1,8 @@
 /* 洗牌客戶端預測：60 FPS 平面物理，規則對齊伺服器掌推／桌緣／摩擦。伺服器仍是權威。 */
 export const PRED_N = 144, PRED_HZ = 60, PRED_DT = 1 / 60;
 export const PRED_TW = 2.7, PRED_TL = 3.6, PRED_TH = 2.0, PRED_HALF = 35;
-export const PRED_RP = 7.2, PRED_RP_STIR = 11;
+export const PRED_RP = 7.2, PRED_RP_STIR = 13.2;
+const WINDS_PRED = [108, 112, 116, 120];
 export const PRED_PUSH_MS = 250;
 export const PRED_RATE_PALM = 1.55, PRED_RATE_REMOTE = 9.2, PRED_RATE_UP = 16, PRED_RATE_END = 22;
 
@@ -110,6 +111,10 @@ export function makePredict() {
         const nx = vx[i] + ix, nz = vz[i] + iz, hs = hypot2(nx, nz), vmax = 68;
         if (hs > vmax) { const s = vmax / hs; ix = nx * s - vx[i]; iz = nz * s - vz[i]; }
         vx[i] += ix; vz[i] += iz;
+        if (stir) {
+          const l = hypot2(ddx, ddz) || 1, swirl = sp * 0.42;
+          vx[i] += (-ddz / l) * swirl; vz[i] += (ddx / l) * swirl;
+        }
         vr[i] += (ddx * pvz - ddz * pvx) * 0.00018;
         if (vr[i] > VR_MAX) vr[i] = VR_MAX; else if (vr[i] < -VR_MAX) vr[i] = -VR_MAX;
         pushedAt[i] = nowMs;
@@ -221,10 +226,7 @@ export function makePredict() {
 
   function markFrozen() {
     if (!stir) { frozen.fill(0); return; }
-    for (let i = 0; i < N; i++) {
-      const px = hasAuth[i] ? ax[i] : x[i], pz = hasAuth[i] ? az[i] : z[i];
-      frozen[i] = hypot2(px, pz) > 22.5 && !underPalm(i) ? 1 : 0;
-    }
+    for (let i = 0; i < N; i++) frozen[i] = WINDS_PRED.includes(i) ? 0 : 1;
   }
 
   function tick(h) {

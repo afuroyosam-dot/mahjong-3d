@@ -49,37 +49,31 @@ table.intent(human.id, { k: 'h', h: 0 });
 step(1);
 
 const spots = [[-30.2, -30.2], [30.2, -30.2], [30.2, 30.2], [-30.2, 30.2]];
+if (!table.wash) table.beginWash();
 for (let i = 4; i < 144; i++) {
   const col = i % 12, row = Math.floor(i / 12);
-  table.sim.B[i].setTranslation({ x: (col - 5.5) * 3.1, y: 1, z: (row - 5.5) * 3.1 }, true);
-  table.sim.B[i].setLinvel({ x: 0, y: 0, z: 0 }, true);
-  table.sim.B[i].setAngvel({ x: 0, y: 0, z: 0 }, true);
+  table.wash.setTile(i, (col - 5.5) * 3.1, (row - 5.5) * 3.1);
 }
-for (let k = 0; k < 4; k++) {
-  table.sim.B[k].setTranslation({ x: spots[k][0], y: 1, z: spots[k][1] }, true);
-  table.sim.B[k].setLinvel({ x: 0, y: 0, z: 0 }, true);
-  table.sim.B[k].setAngvel({ x: 0, y: 0, z: 0 }, true);
-}
-table.sim.read(table.P);
+for (let k = 0; k < 4; k++) table.wash.setTile(k, spots[k][0], spots[k][1]);
+table.wash.writePose(table.P);
 const start = spots.map((_, i) => ({ x: table.P[i * 7], z: table.P[i * 7 + 2], r: Math.hypot(table.P[i * 7], table.P[i * 7 + 2]) }));
 const minR = start.map(s => s.r), maxMove = [0, 0, 0, 0];
 
 let maxWy = 0, maxY = 0, hops = 0, yJitter = 0;
 const prevY = new Float32Array(144);
-table.sim.read(table.P);
+table.wash.writePose(table.P);
 for (let i = 0; i < 144; i++) prevY[i] = table.P[i * 7 + 1];
 for (let n = 0; n < 120; n++) {
   step();
-  table.sim.read(table.P);
+  table.wash.writePose(table.P);
   for (let i = 0; i < 4; i++) {
     const r = Math.hypot(table.P[i * 7], table.P[i * 7 + 2]);
     minR[i] = Math.min(minR[i], r);
     maxMove[i] = Math.max(maxMove[i], Math.hypot(table.P[i * 7] - start[i].x, table.P[i * 7 + 2] - start[i].z));
   }
   for (let i = 0; i < 144; i++) {
-    const w = table.sim.B[i].angvel();
-    maxWy = Math.max(maxWy, Math.abs(w.y));
-    const y = table.P[i * 7 + 1], up = X.upY(table.P, i);
+    maxWy = Math.max(maxWy, Math.abs(table.wash.vr[i]) / 8 / 1024 * Math.PI * 2 * 60);
+    const y = table.P[i * 7 + 1], up = table.wash.upY(i);
     if (Math.abs(up) > 0.85) {
       maxY = Math.max(maxY, y);
       if (Math.abs(y - 1) > 0.12) hops++;

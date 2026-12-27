@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const M = require('./load.cjs')(['sim.js', 'hand.js'], 'kindOf,stdHandOrder,syncHandOrder,moveHandTile,slotFromU,handDragKind,handAreaHit');
+const M = require('./load.cjs')(['sim.js', 'hand.js'], 'kindOf,stdHandOrder,autoSortedHand,syncHandOrder,moveHandTile,slotFromU,handDragKind,handAreaHit');
 const kindOfId = id => M.kindOf(id);
 
 const wan1 = 0, wan2 = 4, tong1 = 36, tiao9 = 104, dong = 108, zhong = 124;
@@ -37,9 +37,19 @@ assert.equal(M.handDragKind(1, 1, 0), 'tap');
 assert.equal(M.handAreaHit(12), true);
 assert.equal(M.handAreaHit(-1), false);
 
+const drawn2 = 8;
+assert.deepEqual(M.autoSortedHand([...dealt, drawn2], drawn2, kindOfId), [...M.stdHandOrder(dealt, kindOfId), drawn2], '自動理牌應標準排序且新摸的牌在最右邊');
+assert.deepEqual(M.autoSortedHand(dealt, -1, kindOfId), M.stdHandOrder(dealt, kindOfId));
+
 const app = fs.readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
+const head = fs.readFileSync(new URL('../src/head.html', import.meta.url), 'utf8');
 assert.match(app, /if \(handAreaHit\(b\)\) \{ drag = \{ i: b/);
 assert.match(app, /drag = \{ peek: 1, px, py, b \}/);
 assert.doesNotMatch(app, /if \(b < 0 \|\| !myTurn\(\)\) \{ drag = \{ peek: 1/);
 assert.match(app, /id="sortb"|sortb/);
+assert.match(app, /let handOrder = \[\], handManual = false, handRound = '', autoSort = true;/, '自動理牌預設應開啟');
+assert.match(app, /if \(!autoSort\) \{/);
+assert.match(app, /setAutoSort\(!autoSort\)/);
+assert.match(head, /id="sortb"[^>]*aria-pressed="true"/);
+assert.match(head, /自動理牌/);
 console.log('hand order ok');

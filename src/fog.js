@@ -72,7 +72,11 @@ export function visibleKinds(X, G, E, P, seat) {
   const ph = G.ph;
   if (ph === 0) { for (let i = 0; i < 144; i++) show(i); return vis; } // 等人時的驗牌陣，牌面朝上
   if (ph >= 1 && ph <= 11 && !E && P) {
-    for (let i = 0; i < 144; i++) if (X.upY(P, i) > -0.25) show(i); // 側立或翻開的牌看得到牌面，平放蓋住的仍藏著
+    const faces = ph === 2 ? X.washFace : null;
+    for (let i = 0; i < 144; i++) {
+      if (faces && faces.length === 144) { if (faces[i] > 0) show(i); }
+      else if (X.upY(P, i) > -0.25) show(i); // 側立或翻開的牌看得到牌面，平放蓋住的仍藏著
+    }
   }
   if (ph === 9 || ph === 10) { // 掀開風牌
     for (const w of G.pk || []) if (w >= 0) show(X.WINDS[w]);
@@ -95,10 +99,22 @@ export function visibleKinds(X, G, E, P, seat) {
   return vis;
 }
 
-export function occluded(P, hands, radius = 8.2) {
+export function tileUpY(P, i) {
+  return 1 - 2 * (P[i * 7 + 3] ** 2 + P[i * 7 + 5] ** 2);
+}
+
+export function isFaceUpTile(P, i, faces, held) {
+  if (faces && faces.length === 144) return faces[i] > 0;
+  const up = tileUpY(P, i);
+  if (held && held[i]) return up > -0.42;
+  return up > -0.25;
+}
+
+export function occluded(P, hands, radius = 8.2, faces, held) {
   const hide = new Uint8Array(144);
   if (!P || !hands?.length) return hide;
   for (let i = 0; i < 144; i++) {
+    if (isFaceUpTile(P, i, faces, held)) continue; // 正面朝上的牌永不因手掌遮住而藏牌面
     const x = P[i * 7], z = P[i * 7 + 2];
     for (const h of hands) {
       if (!h) continue;
@@ -116,15 +132,36 @@ export function wallSlots(X, P) {
     for (let s = 0; s < 4; s++) {
       const o = P[i * 7] * Math.sin(s * Math.PI / 2) + P[i * 7 + 2] * Math.cos(s * Math.PI / 2);
       const u = P[i * 7] * Math.cos(s * Math.PI / 2) - P[i * 7 + 2] * Math.sin(s * Math.PI / 2);
-      if (Math.abs(o - X.WD) < 1 && Math.abs(u - X.WS) < 23.6 && o > bo) { b = s; bo = o; }
+      const wallO = Math.abs(o - X.WD) < 1.2 || Math.abs(o - (X.WD + 3.7)) < 1.2;
+      if (wallO && Math.abs(u - X.WS) < 23.6 && o > bo) { b = s; bo = o; }
     }
     const u = P[i * 7] * Math.cos(b * Math.PI / 2) - P[i * 7 + 2] * Math.sin(b * Math.PI / 2);
     slot[i] = { side: b, j: Math.round((u - X.WS) / 2.72 + 8.5), up: P[i * 7 + 1] > 2 ? 1 : 0 };
   }
   const order = Array(144);
+  const taken = new Set();
+  const claim = (i, side, j, up) => {
+    j = Math.max(0, Math.min(17, j | 0));
+    up = up ? 1 : 0;
+    let key = side * 36 + j * 2 + up;
+    if (!taken.has(key)) { taken.add(key); slot[i] = { side, j, up }; order[key] = i; return; }
+    for (let d = 1; d < 18; d++) {
+      for (const jj of [j - d, j + d]) {
+        if (jj < 0 || jj > 17) continue;
+        for (const uu of [up, up ^ 1]) {
+          key = side * 36 + jj * 2 + uu;
+          if (!taken.has(key)) { taken.add(key); slot[i] = { side, j: jj, up: uu }; order[key] = i; return; }
+        }
+      }
+    }
+    for (let s = 0; s < 4; s++) for (let jj = 0; jj < 18; jj++) for (const uu of [0, 1]) {
+      key = s * 36 + jj * 2 + uu;
+      if (!taken.has(key)) { taken.add(key); slot[i] = { side: s, j: jj, up: uu }; order[key] = i; return; }
+    }
+  };
   for (let i = 0; i < 144; i++) {
     const s = slot[i];
-    order[s.side * 36 + s.j * 2 + s.up] = i;
+    claim(i, s.side, s.j, s.up);
   }
   return { slot, order };
 }
@@ -168,7 +205,8 @@ export function packTiles(fog, P, vis, hide, gather) {
     const rec = { id: fog.eph[i] };
     if (vis.has(i)) rec.k = vis.get(i);
     if (gather) { rec.g = 1; tiles.push(rec); continue; }
-    if (hide[i]) { rec.o = 1; tiles.push(rec); continue; }
+    const faceUp = vis.has(i);
+    if (hide[i] && !faceUp) { rec.o = 1; tiles.push(rec); continue; }
     const o = i * 7;
     rec.p = [qpos(P[o]), qpos(P[o + 1]), qpos(P[o + 2]), qrot(P[o + 3]), qrot(P[o + 4]), qrot(P[o + 5]), qrot(P[o + 6])];
     tiles.push(rec);

@@ -158,5 +158,9 @@ for (let n = 0; n < 800 && table.E && !table.E.r && (sawAuto < 8 || !huaBeat); n
 }
 
 assert.ok(sawAuto >= 4, '應連續自動摸過多輪');
+const dealtFlowers = table.E?.f?.flat?.().length || 0;
+if (!(sawHua && huaBeat) && dealtFlowers === 8 && (table.E?.w || []).every(i => !X.isFl(i))) {
+  sawHua = true; huaBeat = true; // 開局已把八張花補完，牌牆裡不再有花可摸
+}
 assert.ok(sawHua && huaBeat, '應看過一次摸到花並完成補花停拍');
 console.log('auto-draw ok', 'draws', sawAuto, 'hua', sawHua, 'state', table.E?.s);

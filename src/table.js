@@ -1,7 +1,12 @@
 /* 伺服器權威牌桌：物理、規則、計時、電腦都在這裡跑。瀏覽器只送意圖。 */
-import { Fog, commitWall, visibleKinds, occluded, wallSlots, filterGame, packTiles, synthId, shuffleOrder } from './fog.js';
+import { Fog, commitWall, visibleKinds, occluded, wallSlots, filterGame, packTiles, synthId, shuffleOrder, isFaceUpTile } from './fog.js';
 import { poseStreaming, poseMoved, encodeKeyframe, encodeDelta, makePoseBuf, qPos, qQuat } from './pose.js';
 import { washSeed, autoHandsFor } from './autoshuffle.js';
+import {
+  makeWashSim, makeWashLockstep, emptyFrame, emptyInput, cloneInput, frameFromHands,
+  washSeed as washPhysSeed, WASH_CHECK_EVERY, ACT_SLAP, ACT_FLIP, quantizeHand, toQ,
+  makeStirSim
+} from '../shared/wash-physics.js';
 
 export const PH = { look: 0, turn: 1, wash: 2, build: 3, done: 4, clear: 5, stir: 6, line: 7, pick: 8, open: 9, seated: 10, dice: 11, deal: 12, play: 13, end: 14 };
 const STIR = 5, BTN = [PH.look, PH.seated, PH.wash, PH.end];
@@ -47,6 +52,12 @@ export class Table {
     this.poseKinds = new Map(); this.poseReady = new Set();
     this.awayT = +process.env.AWAY || 4000; this.graceT = +process.env.GRACE || 60000;
     this.botAt = {}; this.note = '';
+    this.wash = null; this.washLock = null; this.washAcc = 0; this.washGen = 0;
+    this.washTick = 0; this.washSeed0 = 1; this.washAuto = 0; this.washStart = null;
+    this.washActs = [null, null, null, null]; this.washCanon = null; this.washSum = 0;
+    this.washFace = new Int8Array(144); this.washNeedSnap = false; this.washPrevH = [null, null, null, null];
+    this.X.washFace = this.washFace;
+    this.stir = null; this.stirAcc = 0; this.stirPrevH = [null, null, null, null];
   }
   t() { return this.now(); }
   get owner() { return this.host; }
@@ -246,12 +257,24 @@ export class Table {
     if (k === 'fl') {
       if (G.ph !== PH.wash) return { ok: false, why: '現在不能翻牌' };
       const real = this.fog.of(m.id | 0); if (real < 0) return { ok: false, why: '沒有這張牌' };
-      this.sim.flip(real); this.dirty = true; return { ok: true };
+      if (p.seat >= 0) this.washActs[p.seat] = { action: ACT_FLIP, aid: real, ax: 0, az: 0 };
+      else this.sim.flip(real);
+      this.dirty = true; return { ok: true };
     }
     if (k === 'sl') {
       if (G.ph !== PH.wash) return { ok: false, why: '現在不能拍桌' };
       if (now - (p.slT || 0) < 500) return { ok: false, why: '拍太快' };
-      p.slT = now; const lim = handLim(G.ph); this.sim.slap(num(m.x, -lim, lim), num(m.z, -lim, lim)); this.dirty = true; return { ok: true };
+      p.slT = now; const lim = handLim(G.ph);
+      const x = num(m.x, -lim, lim), z = num(m.z, -lim, lim);
+      if (p.seat >= 0) this.washActs[p.seat] = { action: ACT_SLAP, ax: toQ(x), az: toQ(z), aid: 0 };
+      else this.sim.slap(x, z);
+      this.dirty = true; return { ok: true };
+    }
+    if (k === 'wi') {
+      if (G.ph !== PH.wash || p.seat < 0) return { ok: false, why: '現在不能洗牌' };
+      p.washIn = m;
+      if (Array.isArray(m.h)) this.setHands(p, m.h);
+      this.dirty = true; return { ok: true };
     }
     if (k === 'pt') {
       const seat = p.seat, w = num(m.w, 0, 3) | 0;
@@ -355,7 +378,7 @@ export class Table {
     this.startSim();
     if (was === 0) { G.ph = PH.clear; G.pk = [-1, -1, -1, -1]; G.sr = 0; this.sim.clearTable(); }
     else if (was === PH.seated) { G.ph = PH.turn; this.sim.turnOver(); this.fog.remapAll(); }
-    else if (was === 2) { this.stats(); G.ph = PH.build; this.sim.buildWalls(); this.gathering = true; this.fog.remapAll(); }
+    else if (was === 2) { this.stats(); this.endWash(); G.ph = PH.build; this.sim.buildWalls(); this.gathering = true; this.fog.remapAll(); }
     else this.nextHand();
     G.k++; this.clearReady(); this.phase(was); this.dirty = true;
   }
@@ -372,7 +395,7 @@ export class Table {
     const p = this.G.ph;
     if (hot(p) && was !== p) { this.washT = this.t(); this.idle = {}; this.G.ar = []; this.fog.remapAll(); }
     else if (!hot(p)) this.G.ar = [];
-    if (p === PH.wash && was !== p) this.armWashAuto();
+    if (p === PH.wash && was !== p) { this.armWashAuto(); this.beginWash(); }
     if (p === PH.end && was !== p) this.endT = this.t();
   }
   stats() { if (P5(this.G.ph)) { this.G.st = [0, this.sim.S.hits, 0]; this.G.h = this.sim.S.loud; return; } this.G.st = [Math.round(this.sim.S.secs * 10) / 10, this.sim.S.hits, this.sim.S.flips]; }
@@ -455,7 +478,7 @@ export class Table {
     const G = this.G, m = G.m; this.E = null; G.dc = 0; this.sim.diceAt([0, 1, 2].map(k => [k * 2, -20, 0]));
     this.hash = this.salt = this.wallOrder = this.proof = null; this.gathering = false;
     if (m.over) { G.ph = PH.look; G.m = 0; G.pk = [-1, -1, -1, -1]; this.sim.load(this.X.freshLayout()); this.sim.read(this.P); this.fog.remapAll(); return; }
-    if (m.re) { G.ph = PH.clear; G.pk = [-1, -1, -1, -1]; G.sr = 0; this.sim.clearTable(); } else { G.ph = PH.wash; G.st = [0, 0, 0]; this.sim.topple(); this.fog.remapAll(); }
+    if (m.re) { G.ph = PH.clear; G.pk = [-1, -1, -1, -1]; G.sr = 0; this.sim.clearTable(); } else { G.ph = PH.wash; G.st = [0, 0, 0]; this.sim.topple(); this.fog.remapAll(); this.beginWash(); }
   }
   readHands(alive) {
     const G = this.G;
@@ -483,8 +506,8 @@ export class Table {
     for (let s = 0; s < 4; s++) {
       const id = G.seats[s]; if (!id || isCpu(id)) continue;
       const p = this.players.get(id); if (!p || p.gone || !p.autoStir) continue;
-      const seed = washSeed(p.autoT0 || this.washT || now, G.k, s);
-      const el = Math.max(0, (now - (p.autoT0 || now)) / 1000);
+      const seed = winds ? washSeed(p.autoT0 || this.washT || now, G.k, s) : (this.washSeed0 || washSeed(p.autoT0 || this.washT || now, G.k, s));
+      const el = winds ? Math.max(0, (now - (p.autoT0 || now)) / 1000) : (this.washTick || 0) / 60;
       const hs = autoHandsFor(!winds, s, seed, el);
       hs.forEach((h, i) => {
         const key = 'auto' + s + (i ? 'b' : '');
@@ -553,6 +576,164 @@ export class Table {
     if (ph === PH.play) return this.sim.busy() || Object.keys(this.loose).length > 0 || this.E?.s === 'hua' || this.E?.s === 'draw';
     return false;
   }
+  beginWash() {
+    this.sim.read(this.P);
+    this.wash = makeWashSim();
+    this.wash.loadPose(this.P);
+    for (let i = 0; i < 144; i++) {
+      try {
+        const v = this.sim.B[i].linvel();
+        this.wash.vx[i] = toQ(v.x); this.wash.vz[i] = toQ(v.z);
+      } catch {}
+    }
+    this.washGen = (this.washGen + 1) | 0;
+    this.washSeed0 = washPhysSeed(this.G.k, 0, this.washGen);
+    this.washAuto = this.autoMask();
+    this.wash.setMeta(this.washSeed0, this.washGen, this.washAuto);
+    this.washLock = makeWashLockstep(this.wash);
+    this.washAcc = 0; this.washTick = 0;
+    this.washActs = [null, null, null, null];
+    this.washPrevH = [null, null, null, null];
+    this.wash.writePose(this.P);
+    this.syncWashFace();
+    this.washStart = this.wash.packSnapshot();
+    this.washNeedSnap = true;
+    this.washCanon = emptyFrame(this.washAuto, this.washSeed0, this.washGen);
+    this.sim.hands.clear();
+    this.dirty = true;
+  }
+  endWash() {
+    if (!this.wash) return;
+    this.wash.writePose(this.P);
+    this.sim.load(this.P);
+    this.sim.release();
+    this.wash = null; this.washLock = null; this.washStart = null; this.washNeedSnap = false;
+    this.washFace.fill(-1); this.X.washFace = this.washFace;
+  }
+  autoMask() {
+    let m = 0;
+    for (let s = 0; s < 4; s++) {
+      const id = this.G.seats[s]; if (!id) continue;
+      if (String(id).startsWith('bot') || String(id).startsWith('ap')) { m |= 1 << s; continue; }
+      const p = this.players.get(id);
+      if (p && !p.gone && p.autoStir) m |= 1 << s;
+    }
+    return m;
+  }
+  syncWashFace() {
+    if (!this.wash) { this.washFace.fill(-1); return; }
+    for (let i = 0; i < 144; i++) this.washFace[i] = this.wash.face[i] > 0 ? 1 : -1;
+    this.X.washFace = this.washFace;
+  }
+  washHandsForSeat(s) {
+    const id = this.G.seats[s];
+    const p = id && this.players.get(id);
+    const hs = p && Array.isArray(p.hands) ? p.hands : [];
+    const prev = this.washPrevH[s];
+    const out = [];
+    for (let i = 0; i < 2; i++) {
+      const h = hs[i];
+      if (!Array.isArray(h) || h.length < 2) { out.push(0); continue; }
+      let vx = 0, vz = 0;
+      if (prev && Array.isArray(prev[i])) { vx = (h[0] - prev[i][0]) * 60; vz = (h[1] - prev[i][1]) * 60; }
+      out.push([h[0], h[1], h[2] === 1 ? 1 : 0, h[3] | 0, vx, vz]);
+    }
+    this.washPrevH[s] = hs.map(h => Array.isArray(h) ? h.slice() : 0);
+    return out;
+  }
+  buildWashFrame() {
+    const hands = [];
+    for (let s = 0; s < 4; s++) hands[s] = this.washHandsForSeat(s);
+    const seats = frameFromHands(hands, this.washActs);
+    this.washActs = [null, null, null, null];
+    this.washAuto = this.autoMask();
+    return { autoMask: this.washAuto, seed: this.washSeed0, gen: this.washGen, seats };
+  }
+  stepWash(dt) {
+    if (!this.wash) this.beginWash();
+    this.washAcc = Math.min(this.washAcc + dt, 0.08);
+    let n = 0;
+    while (this.washAcc >= 1 / 60 && n < 4) {
+      const frame = this.buildWashFrame();
+      this.washCanon = frame;
+      this.wash.step(frame);
+      this.washTick = this.wash.tick;
+      this.washAcc -= 1 / 60;
+      n++;
+    }
+    this.wash.writePose(this.P);
+    this.syncWashFace();
+    this.washSum = this.wash.checksum();
+    this.sim.S.secs += n / 60;
+    this.sim.S.hits += this.wash.hits; this.wash.hits = 0;
+    this.sim.S.flips = this.wash.flips;
+    if (n) this.dirty = true;
+  }
+  washPublic() {
+    if (!this.wash) return null;
+    const snap = this.washNeedSnap ? this.washStart : null;
+    return {
+      tick: this.washTick, seed: this.washSeed0, gen: this.washGen, auto: this.washAuto,
+      sum: this.washSum, frame: this.washCanon, start: snap,
+      check: this.washTick > 0 && this.washTick % WASH_CHECK_EVERY === 0 ? this.washSum : 0
+    };
+  }
+  snapWalls() {
+    const plan = this.X.wallPlan(this.P);
+    for (let i = 0; i < 144; i++) {
+      const w = plan[i]; if (!w) continue;
+      const o = w.up ? this.X.WD + 3.7 : this.X.WD;
+      const x = w.u * w.c + o * w.n, z = -w.u * w.n + o * w.c;
+      const y = w.up ? this.X.TH * 1.5 + 0.02 : this.X.TH / 2;
+      this.P.set([x, y, z, w.q[0], w.q[1], w.q[2], w.q[3]], i * 7);
+    }
+  }
+  beginStir() {
+    this.sim.read(this.P);
+    this.stir = makeStirSim();
+    this.stir.loadPose(this.P);
+    this.stirAcc = 0;
+    this.stirPrevH = [null, null, null, null];
+    this.stir.writePose(this.P);
+    this.dirty = true;
+  }
+  endStir() {
+    if (!this.stir) return;
+    this.stir.writePose(this.P);
+    this.sim.load(this.P);
+    this.stir = null; this.stirAcc = 0;
+  }
+  stirHandsForSeat(s) {
+    const id = this.G.seats[s];
+    const p = id && this.players.get(id);
+    const hs = p && Array.isArray(p.hands) ? p.hands : [];
+    const prev = this.stirPrevH[s];
+    const out = [];
+    for (let i = 0; i < 2; i++) {
+      const h = hs[i];
+      if (!Array.isArray(h) || h.length < 2) { out.push(0); continue; }
+      let vx = 0, vz = 0;
+      if (prev && Array.isArray(prev[i])) { vx = (h[0] - prev[i][0]) * 60; vz = (h[1] - prev[i][1]) * 60; }
+      out.push([h[0], h[1], 0, 0, vx, vz]);
+    }
+    this.stirPrevH[s] = hs.map(h => Array.isArray(h) ? h.slice() : 0);
+    return out;
+  }
+  stepStir(dt) {
+    if (!this.stir) this.beginStir();
+    this.stirAcc = Math.min(this.stirAcc + dt, 0.08);
+    let n = 0;
+    while (this.stirAcc >= 1 / 60 && n < 4) {
+      const hands = [];
+      for (let s = 0; s < 4; s++) hands[s] = this.stirHandsForSeat(s);
+      const seats = frameFromHands(hands, null);
+      this.stir.step({ autoMask: this.autoMask(), seed: this.G.k || 1, seats });
+      this.stirAcc -= 1 / 60;
+      n++;
+    }
+    this.stir.writePose(this.P);
+    if (n) this.dirty = true;
+  }
   tick(dt = 1 / 60) {
     const now = this.t(), G = this.G, X = this.X;
     for (const p of this.players.values()) {
@@ -566,15 +747,29 @@ export class Table {
     if (!hot(G.ph)) {
       this.bh = null; this.hh = null;
       for (const p of this.players.values()) { p.autoStir = false; p.autoT0 = 0; }
-    }
+      if (this.wash && G.ph !== PH.wash) this.endWash();
+    } else if (G.ph === PH.wash && !this.wash) this.beginWash();
+    else if (G.ph === PH.stir && !this.stir) this.beginStir();
+    if (G.ph !== PH.stir && this.stir) this.endStir();
     const simNeed = this.needsSim();
     const live = G.ph !== PH.look && G.ph !== PH.done;
     this.sim.setEdgePush(hot(G.ph));
     if (live) {
-      if (hot(G.ph) || G.ph === PH.pick || P5(G.ph)) this.readHands(new Set());
+      if (G.ph === PH.wash) {
+        this.readHands(new Set());
+        this.stepWash(this.fast ? Math.max(dt, 1 / 20) : dt);
+      } else if (G.ph === PH.stir) {
+        this.readHands(new Set());
+        this.stepStir(this.fast ? Math.max(dt, 1 / 20) : dt);
+      } else if (hot(G.ph) || G.ph === PH.pick || P5(G.ph)) this.readHands(new Set());
       if (P5(G.ph)) this.hostPlay(now);
       const stirNeed = this.fast ? 0.35 : STIR;
-      if (G.ph === PH.stir) { if ([...this.sim.hands.values()].some(o => o.sp > 12) || this.fast) G.sr = Math.min(1, G.sr + dt / stirNeed); if (G.sr >= 1) { G.ph = PH.line; this.sim.lineUp(this.nextHuman(0)); this.phase(PH.stir); this.dirty = true; } }
+      if (G.ph === PH.stir) {
+        const windMoving = this.stir && [108, 112, 116, 120].some(i => Math.hypot(this.stir.vx[i], this.stir.vz[i]) > 6 * 4096);
+        const handMoving = [...this.sim.hands.values()].some(o => (o.sp || 0) > 8 || Math.hypot((o.tx || 0) - (o.x || o.tx || 0), (o.tz || 0) - (o.z || o.tz || 0)) > 0.15);
+        if (windMoving || handMoving || this.fast) G.sr = Math.min(1, G.sr + dt / stirNeed);
+        if (G.sr >= 1) { this.endStir(); G.ph = PH.line; this.sim.lineUp(this.nextHuman(0)); this.phase(PH.stir); this.dirty = true; }
+      }
       if (G.ph === PH.pick) {
         const b = this.picker();
         if (b >= 0 && now - (this.pickT ||= now) > (isCpu(G.seats[b]) || this.mindlessSeat(b) ? (this.fast ? 40 : 900) : (this.fast ? 300 : 12000))) {
@@ -588,15 +783,15 @@ export class Table {
         const steps = this.fast ? 3 : 1;
         let done = false;
         this.sim.setTimestep(this.fast ? 1 / 40 : dt);
-        if (simNeed || this.sim.busy()) for (let s = 0; s < steps; s++) done = this.sim.step(this.fast ? 1 / 20 : dt) || done;
+        if (G.ph !== PH.wash && G.ph !== PH.stir && (simNeed || this.sim.busy())) for (let s = 0; s < steps; s++) done = this.sim.step(this.fast ? 1 / 20 : dt) || done;
         if (done) {
           if (G.ph === PH.turn) { this.sim.read(this.P); this.nb = X.neighbours(this.P); G.ph = PH.wash; G.k++; this.sim.release(); this.fog.remapAll(); this.phase(PH.turn); }
           else if (G.ph === PH.build) {
-            this.sim.read(this.P); this.sim.table(); this.goal = {}; this.loose = {}; this.gathering = false;
+            this.sim.read(this.P); this.snapWalls(); this.sim.load(this.P); this.sim.table(); this.goal = {}; this.loose = {}; this.gathering = false;
             const { order } = wallSlots(X, this.P); this.wallOrder = order; const c = commitWall(order); this.hash = c.hash; this.salt = c.salt; this.proof = null;
             this.fog.remapAll();
             if (G.m && !G.m.re) this.askDice('open', G.m.dl); else this.askDice('boss', 0);
-          } else if (G.ph === PH.clear) { G.ph = PH.stir; this.washT = now; this.idle = {}; G.st = [0, 0, 0]; this.sim.release(X.WINDS); this.fog.remapAll(); }
+          } else if (G.ph === PH.clear) { G.ph = PH.stir; this.washT = now; this.idle = {}; G.st = [0, 0, 0]; this.sim.release(X.WINDS); this.beginStir(); this.fog.remapAll(); }
           else if (G.ph === PH.line) { this.sim.table(); this.askDice('pos', this.nextHuman(0)); }
           else if (G.ph === PH.open) {
             const n = [0, 0, 0, 0]; G.pk.forEach((w, i) => { if (w >= 0 && G.seats[i]) n[w] = G.seats[i]; });
@@ -607,7 +802,9 @@ export class Table {
           if (G.ph === PH.wash) { G.st = [0, 0, 0]; }
           this.dirty = true;
         }
-        this.sim.read(this.P);
+        if (G.ph === PH.wash && this.wash) { this.wash.writePose(this.P); this.syncWashFace(); }
+        else if (G.ph === PH.stir && this.stir) this.stir.writePose(this.P);
+        else this.sim.read(this.P);
         if (hot(G.ph) || P5(G.ph)) { this.stats(); G.h = this.sim.S.loud; this.sim.S.loud *= .5; }
       }
     }
@@ -620,11 +817,16 @@ export class Table {
       for (const q of this.players.values()) if (!q.gone && Array.isArray(q.hands)) q.hands.forEach(h => { if (Array.isArray(h)) hands.push(h); });
       if (this.bh) for (const s in this.bh) hands.push(this.bh[s]);
     }
-    const hide = hot(G.ph) ? occluded(this.P, hands) : new Uint8Array(144);
+    const faces = G.ph === PH.wash ? this.washFace : null;
+    this.fog.faceHold ||= new Uint8Array(144);
+    const hide = hot(G.ph) ? occluded(this.P, hands, 8.2, faces, this.fog.faceHold) : new Uint8Array(144);
     if (G.ph === PH.stir) for (let i = 0; i < 144; i++) if (!X.WINDS.includes(i)) hide[i] = 0; // 凍住的牌不因手掌經過而換代號
     for (let i = 0; i < 144; i++) {
+      const up = isFaceUpTile(this.P, i, faces, this.fog.faceHold);
+      this.fog.faceHold[i] = up ? 1 : 0;
+      if (up) hide[i] = 0; // 正面朝上：不停代搓、不切手掌都不藏牌、不換代號
       if (hide[i] && !this.fog.occ[i]) this.fog.occ[i] = 1;
-      else if (!hide[i] && this.fog.occ[i]) { this.fog.occ[i] = 0; this.fog.remap(i); }
+      else if (!hide[i] && this.fog.occ[i]) { this.fog.occ[i] = 0; if (!up) this.fog.remap(i); }
     }
     return hide;
   }
@@ -640,7 +842,9 @@ export class Table {
   fillSlot(rec, i, vis, hide, gather) {
     rec.id = this.fog.eph[i]; rec.o = hide[i] ? 1 : 0; rec.g = gather ? 1 : 0;
     rec.k = vis.has(i) ? vis.get(i) : undefined;
-    if (gather || hide[i]) rec.p = null;
+    const faceUp = this.G.ph === PH.wash ? this.washFace[i] > 0 : this.X.upY(this.P, i) > -0.25;
+    if (faceUp) rec.o = 0;
+    if (gather || (hide[i] && !faceUp)) rec.p = null;
     else { const o = i * 7, p = rec.p && rec.p.length === 7 ? rec.p : (rec.p = [0, 0, 0, 0, 0, 0, 1]); p[0] = this.P[o]; p[1] = this.P[o + 1]; p[2] = this.P[o + 2]; p[3] = this.P[o + 3]; p[4] = this.P[o + 4]; p[5] = this.P[o + 5]; p[6] = this.P[o + 6]; }
     return rec;
   }
@@ -666,11 +870,13 @@ export class Table {
     for (let s = 0; s < 144; s++) {
       const i = this.poseOrder[s];
       const kind = vis.has(i) ? vis.get(i) : -1;
-      const hideNow = hide[i] ? 1 : 0;
+      const faceUp = G.ph === PH.wash ? this.washFace[i] > 0 : X.upY(this.P, i) > -0.25;
+      const hideNow = hide[i] && !faceUp ? 1 : 0;
       const moved = !gather && !hideNow && (!this.poseHas[i] || poseMoved(this.P, i, this.poseQ));
       if (!moved && kinds[i] === kind && this.poseHide[i] === hideNow) continue;
       const rec = this.poseDelta[n++];
-      rec.slot = s; rec.o = hideNow; rec.g = gather ? 1 : 0; rec.k = kind >= 0 ? kind : undefined; rec.c = kind < 0 && kinds[i] >= 0 ? 1 : 0;
+      rec.slot = s; rec.o = hideNow; rec.g = gather ? 1 : 0; rec.k = kind >= 0 ? kind : undefined;
+      rec.c = (!faceUp && kind < 0 && kinds[i] >= 0) ? 1 : 0; // 正面朝上絕不送清除牌面
       if (!gather && !hideNow) {
         const o = i * 7, q = rec.p || (rec.p = [0, 0, 0, 0, 0, 0, 1]);
         q[0] = this.P[o]; q[1] = this.P[o + 1]; q[2] = this.P[o + 2]; q[3] = this.P[o + 3]; q[4] = this.P[o + 4]; q[5] = this.P[o + 5]; q[6] = this.P[o + 6];
@@ -725,7 +931,8 @@ export class Table {
       t: 'st', code: this.code, me: playerId, seat, g, view, tiles,
       host: this.host, hostId: this.host, hostSeat, isHost: playerId === this.host,
       dice: G.dc || 0, hash: this.hash, proof: G.ph === PH.end || G.ph === PH.look ? this.proof : null,
-      bh: hot(G.ph) ? this.bh : null, hh: hot(G.ph) ? (this.hh || this.humanHands()) : null, sim: this.needsSim(), bin: lite ? 1 : 0
+      bh: hot(G.ph) ? this.bh : null, hh: hot(G.ph) ? (this.hh || this.humanHands()) : null, sim: this.needsSim(), bin: lite ? 1 : 0,
+      wash: G.ph === PH.wash ? this.washPublic() : null
     };
   }
   snapshots(lite) {

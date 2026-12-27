@@ -53,6 +53,20 @@ function pushTable(tb) {
       const u = byId.get(p.id); if (!u) continue;
       sendBin(u, bins.get(p.id));
     }
+    if (tb.G.ph === 2 && tb.washCanon) {
+      const wi = { t: 'wi', tick: tb.washTick, auto: tb.washAuto, seed: tb.washSeed0, gen: tb.washGen, seats: tb.washCanon.seats, sum: tb.washSum };
+      for (const p of tb.players.values()) {
+        if (p.gone || !p.ws) continue;
+        send(byId.get(p.id), wi);
+      }
+      if (tb.washTick > 0 && tb.washTick % 45 === 0) {
+        const wc = { t: 'wc', tick: tb.washTick, sum: tb.washSum };
+        for (const p of tb.players.values()) {
+          if (p.gone || !p.ws) continue;
+          send(byId.get(p.id), wc);
+        }
+      }
+    }
     const jsonGap = FAST ? 80 : 110;
     if (tb.dirty || tb.forceJson || now - (tb.lastJson || 0) >= jsonGap) {
       const snaps = tb.snapshots(true);
@@ -76,6 +90,7 @@ function pushTable(tb) {
   tb._hide = null;
   tb.dirty = false;
   tb.lastPush = now;
+  if (tb.G.ph === 2) tb.washNeedSnap = false;
 }
 
 function ensureTable(code) {
