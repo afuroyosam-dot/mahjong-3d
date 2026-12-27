@@ -4,4 +4,6 @@ const D = path.dirname(fileURLToPath(import.meta.url)), r = f => fs.readFileSync
 fs.mkdirSync(path.join(D, 'public'), { recursive: true });
 const pose = r('pose.js').replace(/^export /gm, '');
 fs.writeFileSync(path.join(D, 'public/index.html'), `${r('head.html')}${r('sim.js')}\n${r('rules.js')}\n</script>\n<script>\n${r('net.js')}\n</script>\n<script type="module">\n${pose}\n${r('app.js')}\n</script>\n</body>\n</html>\n`);
+const voices = path.join(D, 'public/voices');
+if (!fs.existsSync(path.join(voices, 'manifest.json'))) console.warn('public/voices/manifest.json 不在，語音包沒有放進來');
 console.log('public/index.html 完成');
