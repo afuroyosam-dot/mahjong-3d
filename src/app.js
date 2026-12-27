@@ -22,6 +22,8 @@ const mine = { hands: [0, 0], fl: [N0, 0], sl: [N0, 0, 0], pt: [N0, 0], ab: [N0,
 let viewTiles = [], idAt = new Int32Array(N), kindAt = new Int16Array(N).fill(-1), instOf = new Map();
 let gatherAnim = null, tilesReady = false;
 const isBot = id => typeof id === 'string' && /^bot\d$/.test(id);
+const isAuto = id => typeof id === 'string' && /^ap\d$/.test(id);
+const isCpu = id => isBot(id) || isAuto(id);
 // 等人 → 清桌 → 搓風牌 → 排列 → 抓位 → 掀開 → 入座 → 蓋牌 → 洗牌 → 砌牌 → 完成
 const PH = { look: 0, turn: 1, wash: 2, build: 3, done: 4, clear: 5, stir: 6, line: 7, pick: 8, open: 9, seated: 10, dice: 11, deal: 12, play: 13, end: 14 };
 const STIR = 5, hot = p => p === PH.wash || p === PH.stir, BTN = [PH.look, PH.seated, PH.wash, PH.end];
@@ -38,7 +40,7 @@ const newGame = () => ({ rule: myRule(), ph: 0, k: 1, seats: [0, 0, 0, 0], st: [
 /* ---------- 連線 ---------- */
 const solo = () => { let me = {}; return { solo: true, presence: async p => { me = { ...me, ...p }; }, leave: async () => {}, onPeers: () => () => {},
   peers: () => [{ peer: 'me', sameTab: true, kind: 'viewer', presence: me }] }; };
-let settled = false;
+let settled = false, kickNotice = '';
 const netReady = (async () => {
   try { const r = window.claude?.use ? await window.claude.use('room') : null; if (r) { lobby = r; r.onPeers(list => { lobby._tables = list; drawLobby(list); }, () => { lobby = null; drawLobby(); }); r.onConnection(drawLobby, () => {}); } } catch { lobby = null; }
   drawLobby(null, true); return lobby;
@@ -55,8 +57,8 @@ function drawLobby(_, end) {
     a.textContent = t.c; s.textContent = nick(t.n) + ' 的桌'; n.textContent = `${num(t.q, 0, 4)}/4 ${t.p ? '進行中' : '等人'}`;
     b.append(a, s, n); b.onclick = () => enter(t.c, false); li.append(b); return li;
   }));
-  $('net').textContent = lobby ? (list.size ? '點一桌直接入座。' : '目前沒有開著的桌。開一桌，把桌號給朋友。')
-    : settled ? '這裡連不上多人連線，可以先開單人桌試洗。' : '連線中…';
+  $('net').textContent = kickNotice || (lobby ? (list.size ? '點一桌直接入座。' : '目前沒有開著的桌。開一桌，把桌號給朋友。')
+    : settled ? '這裡連不上多人連線，可以先開單人桌試洗。' : '連線中…');
 }
 
 async function enter(code, create) {
@@ -79,6 +81,7 @@ async function enter(code, create) {
   const net = window.claude?.table;
   net?.onState(applyState);
   net?.onReject(m => { if (table) { table.note = m.why || '這個動作不行'; table.noteT = performance.now(); hud(); } });
+  net?.onKick(m => kickedOut(m?.why || '你已被房主移出牌桌'));
   say({ k: 'n', n: name });
   try { history.replaceState(null, '', '#table-' + code); } catch {}
   $('lobby').hidden = $('top').hidden = true; $('room').hidden = false; $('rc').textContent = room ? code : '單人桌'; $('copy').disabled = !room; $('copy').firstChild.textContent = room ? '桌號 ' : '未連線 ';
@@ -184,11 +187,21 @@ function startGatherAnim() {
   const P = target.slice(); gatherAnim = { t: 0, P, plan: wallPlan(P) };
 }
 function exit() {
-  if (!table) return; $('bye').hidden = true; const t = table; table = null; ptr.clear(); t.unsub(); t.room.leave().catch(() => {});
+  if (!table) return; $('bye').hidden = true; if ($('kickask')) $('kickask').hidden = true; const t = table; table = null; ptr.clear(); t.unsub(); t.room.leave().catch(() => {});
   lobby?.presence({ t: null }).catch(() => {});
   try { history.replaceState(null, '', location.pathname + location.search); } catch {}
   target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; $('res').hidden = true; mine.hands = [0, 0];
   $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; fit(); drawLobby();
+}
+function kickedOut(why) {
+  kickNotice = why || '你已被房主移出牌桌';
+  if (!table) { drawLobby(); return; }
+  $('bye').hidden = true; if ($('kickask')) $('kickask').hidden = true;
+  const t = table; table = null; ptr.clear(); t.unsub?.();
+  lobby?.presence({ t: null }).catch(() => {});
+  try { history.replaceState(null, '', location.pathname + location.search); } catch {}
+  target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; $('res').hidden = true; mine.hands = [0, 0];
+  $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; if ($('code')) $('code').value = ''; fit(); drawLobby();
 }
 const say = p => { const net = window.claude?.table; if (!table || !net) return; if (p.k) net.send(p); else if (p.h !== undefined) net.send({ k: 'h', h: p.h }); else if (p.n) net.send({ k: 'n', n: p.n }); else if (p.rd !== undefined) net.send({ k: 'rd' }); else if (p.fl) net.send({ k: 'fl', id: p.fl[1] }); else if (p.sl) net.send({ k: 'sl', x: p.sl[1], z: p.sl[2] }); else if (p.pt) net.send({ k: 'pt', w: p.pt[1] }); else if (p.ab) net.send({ k: 'ab', i: p.ab[1] }); else if (p.au !== undefined) net.send({ k: 'au', on: p.au }); else if (p.a) { const a = p.a; net.send({ k: 'a', q: a[1], a: a[2], v: a[3], x: a[4] }); } };
 
@@ -797,8 +810,8 @@ for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEven
 const send = () => prac ? 0 : say({ h: mine.hands.some(Boolean) ? [...mine.hands] : 0 });
 
 /* ---------- 介面 ---------- */
-$('pseats').innerHTML = [0,1,2,3].map(i => `<button class="ps" id="ps${i}" style="--c:${COL[i]}"><b></b><span></span></button>`).join('');
-$('seats').innerHTML = [0,1,2,3].map(i => `<button class="seat" id="seat${i}" ><span class="n"></span><div><b></b><em></em><u>莊</u></div></button>`).join('');
+$('pseats').innerHTML = [0,1,2,3].map(i => `<div class="ps" id="ps${i}" style="--c:${COL[i]}"><button type="button" class="psmain"><b></b><span></span></button><button type="button" class="kick" hidden>×</button></div>`).join('');
+$('seats').innerHTML = [0,1,2,3].map(i => `<div class="seat" id="seat${i}"><span class="n"></span><div><b></b><em></em><u>莊</u></div><button type="button" class="kick" hidden>×</button></div>`).join('');
 function placeSeats() {
   document.body.classList.toggle('top', topView);
   if (table.G.ph === 0) { const a = mySeat()*Math.PI/2, v = new THREE.Vector3(Math.sin(a)*24.5, 0, Math.cos(a)*24.5).project(cam), ph = $('panel').offsetHeight; // 四家同一個高度；等待畫面，壓到牌沒關係
@@ -819,9 +832,12 @@ const set = (el, s) => { if (el.textContent !== s) el.textContent = s; };
 function hudMix() { const G = table?.G; if (!G) return; const pc = Math.round(mix*100); $('mixbar').style.width = pc + '%'; set($('mixt'), `洗勻度 ${pc}%${land ? '\n' : '　'}碰撞 ${G.st[1]}${land ? '\n' : '　'}翻面 ${G.st[2]}`); }
 function hud() {
   const t = table; if (!t) return; const G = t.G, seated = G.seats.includes(t.me), ids = G.seats.filter(Boolean), ok = ids.filter(id => rdOf(id) === G.k).length, pressed = t.rd === G.k, act = BTN.includes(G.ph), named = G.ph !== 0 && !(G.ph >= PH.clear && G.ph <= PH.open) && !(G.ph === PH.dice && G.dp === 'pos');
-  const who = id => { const i = G.seats.indexOf(id); if (isBot(id)) return '電腦' + id[3]; if (id === t.me) return t.name; if (i >= 0 && G.names?.[i]) return nick(G.names[i]); return nick(peers.find(p => p.peer === id)?.presence?.n); };
-  for (let i = 0; i < 4; i++) { const id = G.seats[i], el = $('seat'+i), p = peers.find(p => p.peer === id); el.className = 'seat' + (id ? '' : ' free') + (id && act && rdOf(id) === G.k ? ' ok' : '') + (id === t.me ? ' me' : '') + (G.ph ? ' on' : '') + (G.m && P5(G.ph) && (t.E ? t.E.dl : G.m.dl) === i ? ' boss' : '') + (G.ph === PH.play && t.E && t.E.t === i && t.E.s !== 'claim' ? ' turn' : '') + ((i-mySeat()+4) % 2 ? ' side' : '');
-    const [nm, sub] = el.children; set(nm, id ? who(id) : '沒人'); set(sub.children[0], named ? WIND[i] : ''); set(sub.children[1], id && G.m && P5(G.ph) ? String(G.m.sc[i]) : ''); el.disabled = true; }
+  const who = id => { const i = G.seats.indexOf(id); if (isAuto(id) || (i >= 0 && G.ap?.[i])) return '託管中'; if (isBot(id)) return '電腦' + id[3]; if (id === t.me) return t.name; if (i >= 0 && G.names?.[i]) return nick(G.names[i]); return nick(peers.find(p => p.peer === id)?.presence?.n); };
+  const hostId = G.host || G.owner, amHost = hostId === t.me, canKick = amHost && !hot(G.ph) && G.ph !== PH.turn;
+  for (let i = 0; i < 4; i++) { const id = G.seats[i], el = $('seat'+i), p = peers.find(p => p.peer === id); const kickable = canKick && id && id !== t.me && !(G.ph !== 0 && isBot(id));
+    el.className = 'seat' + (id ? '' : ' free') + (id && act && rdOf(id) === G.k ? ' ok' : '') + (id === t.me ? ' me' : '') + (G.ph ? ' on' : '') + (G.m && P5(G.ph) && (t.E ? t.E.dl : G.m.dl) === i ? ' boss' : '') + (G.ph === PH.play && t.E && t.E.t === i && t.E.s !== 'claim' ? ' turn' : '') + ((i-mySeat()+4) % 2 ? ' side' : '') + (kickable ? ' hostkick' : '');
+    const [nm, sub] = el.children; set(nm, id ? who(id) : '沒人'); set(sub.children[0], named ? WIND[i] : ''); set(sub.children[1], id && G.m && P5(G.ph) ? String(G.m.sc[i]) : '');
+    const kb = el.querySelector('.kick'); if (kb) { kb.hidden = !kickable; kb.dataset.seat = String(i); kb.dataset.id = id || ''; } }
   $('meter').hidden = !hot(G.ph) && G.ph !== PH.pick; $('meter').className = G.ph === PH.wash ? '' : 'draw'; $('tools').hidden = G.ph !== PH.wash || !seated;
   const b = $('ready'); b.hidden = !seated || !act || G.ph === PH.end; b.setAttribute('aria-pressed', pressed);
   const lab = G.ph === 0 && !pressed ? (`開始抽位（${ids.length}/4 人）`) : pressed && act ? `等大家（${ok}/${ids.length}）` : G.ph === PH.seated ? '開始洗牌' : G.ph === 2 ? '洗好了，砌牌' : '';
@@ -831,14 +847,36 @@ function hud() {
   // 開洗前，座位和開始鍵都在桌面上的房間介面
   const home = G.ph === 0 ? $('panel') : $('dockrow'); if (b.parentNode !== home) home.append(b);
   drawRules(); $('panel').hidden = G.ph !== 0 || rulesOpen; $('seats').hidden = G.ph === 0;
-  if (G.ph === 0) for (let i = 0; i < 4; i++) { const id = G.seats[i], el = $('ps'+i), p = peers.find(p => p.peer === id);
-    el.className = 'ps' + (id ? '' : ' free') + (id && rdOf(id) === G.k ? ' ok' : ''); set(el.firstChild, id ? [...who(id)][0] : ''); set(el.lastChild, id ? who(id) : '等人'); el.disabled = !isBot(id); el.title = isBot(id) ? '點一下請電腦離開' : ''; }
+  if (G.ph === 0) for (let i = 0; i < 4; i++) { const id = G.seats[i], el = $('ps'+i), p = peers.find(p => p.peer === id), main = el.querySelector('.psmain') || el, kickable = canKick && id && id !== t.me;
+    el.className = 'ps' + (id ? '' : ' free') + (id && rdOf(id) === G.k ? ' ok' : '') + (kickable ? ' hostkick' : ''); set(main.querySelector('b'), id ? [...who(id)][0] : ''); set(main.querySelector('span'), id ? who(id) : '等人'); main.disabled = !isBot(id); main.title = isBot(id) ? '點一下請電腦離開' : '';
+    const kb = el.querySelector('.kick'); if (kb) { kb.hidden = !kickable; kb.dataset.seat = String(i); kb.dataset.id = id || ''; } }
   $('bot').disabled = !seated || ids.length > 3; b.disabled = G.ph === 0 && ids.length < 4 && !pressed;
   hudPlay(who); hudWash(); if (G.ph === PH.stir || G.ph === PH.pick) { $('mixbar').style.width = G.ph === PH.stir ? G.sr*100 + '%' : '100%'; set($('mixt'), G.ph === PH.stir ? '搓亂四張風牌' : !seated || picker(G) !== mySeat() ? (picker(G) < 0 ? '抽完了' : '輪到 ' + who(G.seats[picker(G)])) : '點一張抽位'); }
 }
 const askBot = i => { mine.ab = [mine.ab[0]+1, i]; say({ ab: mine.ab }); sync(); };
 $('bot').onclick = () => askBot(-1);
-[0,1,2,3].forEach(i => $('ps'+i).onclick = () => table && isBot(table.G.seats[i]) && askBot(i));
+[0,1,2,3].forEach(i => { const el = $('ps'+i), main = el.querySelector('.psmain') || el; main.onclick = () => table && isBot(table.G.seats[i]) && askBot(i); });
+let kickTarget = null;
+const askKick = (on, seat) => {
+  const box = $('kickask'); if (!box) return;
+  if (!on) { box.hidden = true; kickTarget = null; return; }
+  const G = table?.G, id = G?.seats?.[seat], name = !id ? '' : isAuto(id) || G.ap?.[seat] ? '託管中' : isBot(id) ? '電腦' + id[3] : (id === table.me ? table.name : nick(G.names?.[seat] || '這位玩家'));
+  kickTarget = { seat, id };
+  $('kickt').textContent = G?.ph ? `要把 ${name} 移出牌桌嗎？開局後會由無腦託管接手，牌局繼續。` : `要把 ${name} 移出牌桌嗎？`;
+  box.hidden = false; $('kickstay').focus({ preventScroll: true });
+};
+function bindKick(root) {
+  root.addEventListener('click', e => {
+    const b = e.target.closest('.kick'); if (!b || b.hidden || !table) return;
+    e.preventDefault(); e.stopPropagation();
+    const seat = +b.dataset.seat;
+    askKick(true, seat);
+  });
+}
+bindKick($('seats')); bindKick($('pseats'));
+$('kickstay').onclick = () => askKick(false);
+$('kickgo').onclick = () => { const t = kickTarget; askKick(false); if (!t || !table) return; window.claude?.table?.kick({ seat: t.seat, id: t.id }); };
+$('kickask').onclick = e => { if (e.target === $('kickask')) askKick(false); };
 /* 規則面板 */
 $('rules').innerHTML = `<div id="rhead"><b>這桌的規則</b><span id="rnote"></span><button class="tile" id="rok">好了</button></div><div id="rbody"><div id="rleft">` +
   Object.keys(RULE).map(k => `<div class="rr"><span>${RNAME[k]}</span><div>${RULE[k].map(v => `<button class="chip" data-k="${k}" data-v="${v[0]}">${v[1]}</button>`).join('')}</div></div>`).join('') +
@@ -846,28 +884,29 @@ $('rules').innerHTML = `<div id="rhead"><b>這桌的規則</b><span id="rnote"><
 let rulesOpen = false;
 $('rule').onclick = () => { rulesOpen = true; hud(); };
 $('rok').onclick = () => { rulesOpen = false; hud(); };
-$('rules').onclick = e => { const c = e.target.closest('.chip'), t = table; if (!c || t.G.owner !== t.me || t.G.ph !== 0) return; const g = t.G.rule;
+$('rules').onclick = e => { const c = e.target.closest('.chip'), t = table; if (!c || (t.G.host || t.G.owner) !== t.me || t.G.ph !== 0) return; const g = t.G.rule;
   if (c.dataset.k) g[c.dataset.k] = +c.dataset.v; else { const b = +c.dataset.f; g.f ^= 1 << b; if (g.f >> b & 1) { if (b === 1) g.f &= ~512; if (b === 9) g.f &= ~2; } }
   store('mj-rule', JSON.stringify(g)); say({ k: 'rule', rule: g }); hud(); };
 function drawRules() {
   const t = table, g = t.G.rule = cleanRule(t.G.rule), show = rulesOpen && t.G.ph === 0; $('rules').hidden = !show;
   set($('rsum'), `${RULE.q.find(v => v[0] === g.q)[1]} ${g.b}/${g.t}`); if (!show) return;
-  set($('rnote'), t.G.owner === t.me ? '' : '由桌主設定');
-  for (const c of $('rules').querySelectorAll('.chip')) { c.disabled = t.G.owner !== t.me; c.setAttribute('aria-pressed', c.dataset.k ? g[c.dataset.k] === +c.dataset.v : !!(g.f >> c.dataset.f & 1)); }
+  const hostId = t.G.host || t.G.owner;
+  set($('rnote'), hostId === t.me ? '' : '由桌主設定');
+  for (const c of $('rules').querySelectorAll('.chip')) { c.disabled = hostId !== t.me; c.setAttribute('aria-pressed', c.dataset.k ? g[c.dataset.k] === +c.dataset.v : !!(g.f >> c.dataset.f & 1)); }
 }
 $('ready').onclick = () => { audio(); if (!table) return; table.rd = table.rd === table.G.k ? 0 : table.G.k; say({ k: 'rd' }); };
 $('tools').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; tool = +b.dataset.m; for (const x of $('tools').children) x.setAttribute('aria-pressed', x === b); hud(); };
 const askLeave = on => { $('bye').hidden = !on; if (on) $('stay').focus({ preventScroll: true }); };
 $('leave').onclick = () => { const G = table?.G; if (!G) return; const playing = G.ph !== 0 && G.seats.includes(table.me);
-  $('byet').textContent = !playing ? '會回到大廳，之後可以再用桌號進來。' : table.room.solo || G.seats.every(id => !id || isBot(id) || id === table.me) ? '你是這桌唯一的真人，離開後這一場就結束，輸贏不會保留。' : '離開後由電腦接手你的牌。若只是斷線，用原本的身分還可以坐回原位。'; askLeave(true); };
+  $('byet').textContent = !playing ? '會回到大廳，之後可以再用桌號進來。' : table.room.solo || G.seats.every(id => !id || isCpu(id) || id === table.me) ? '你是這桌唯一的真人，離開後這一場就結束，輸贏不會保留。' : '離開後由無腦託管接手你的牌。用原本的身分和桌號還可以坐回原位。'; askLeave(true); };
 $('stay').onclick = () => askLeave(false); $('go').onclick = () => { askLeave(false); exit(); };
 $('bye').onclick = e => { if (e.target === $('bye')) askLeave(false); };
-addEventListener('keydown', e => { if (e.key === 'Escape' && !$('bye').hidden) askLeave(false); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('bye').hidden) askLeave(false); if (e.key === 'Escape' && $('kickask') && !$('kickask').hidden) askKick(false); });
 $('cam').onclick = () => { topView = !topView; $('cam').textContent = topView ? '入座' : '俯視'; };
 $('snd').onclick = () => { sound = !sound; $('snd').textContent = sound ? '聲音開' : '聲音關'; $('snd').setAttribute('aria-pressed', sound); audio(); };
 $('copy').onclick = async () => { const t = table; try { await navigator.clipboard.writeText(t.code); t.note = '桌號複製好了，朋友在大廳輸入就能入座。'; } catch { t.note = `桌號是 ${t.code}，請朋友在大廳輸入。`; } t.noteT = performance.now(); hud(); };
-$('open').onclick = () => { audio(); const u = crypto.getRandomValues(new Uint16Array(1))[0]; enter(String(1000 + u % 9000), true); };
-$('joinf').onsubmit = e => { e.preventDefault(); audio(); const c = $('code').value.replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0)-65248)).replace(/\D/g, ''); if (c.length === 4) enter(c, false); else { $('net').textContent = '桌號是四個數字。'; $('code').focus(); } };
+$('open').onclick = () => { audio(); kickNotice = ''; const u = crypto.getRandomValues(new Uint16Array(1))[0]; enter(String(1000 + u % 9000), true); };
+$('joinf').onsubmit = e => { e.preventDefault(); audio(); kickNotice = ''; const c = $('code').value.replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0)-65248)).replace(/\D/g, ''); if (c.length === 4) enter(c, false); else { $('net').textContent = '桌號是四個數字。'; $('code').focus(); } };
 $('name').value = store('mj-name') || '';
 $('name').onchange = () => store('mj-name', nick($('name').value));
 document.addEventListener('visibilitychange', () => { // 主機切走畫面時，交棒給還在看的人
