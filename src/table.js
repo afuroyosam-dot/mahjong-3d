@@ -290,7 +290,12 @@ export class Table {
     }
     if (k === 'rd') {
       if (p.seat < 0) return { ok: false, why: '還沒入座' };
-      p.rd = p.rd === G.k ? 0 : G.k; this.dirty = true; return { ok: true };
+      if (!BTN.includes(G.ph)) return { ok: false, why: '現在不能準備' };
+      if (m.on === undefined) p.rd = p.rd === G.k ? 0 : G.k;
+      else p.rd = Number(m.on) ? G.k : 0;
+      this.dirty = true;
+      this.referee();
+      return { ok: true };
     }
     if (k === 'rule') {
       if (p.id !== this.owner || G.ph !== 0) return { ok: false, why: '只有桌主能改規則' };
@@ -396,7 +401,7 @@ export class Table {
   phase(was) {
     const p = this.G.ph;
     if (hot(p) && was !== p) { this.washT = this.t(); this.idle = {}; this.G.ar = []; this.fog.remapAll(); }
-    else if (!hot(p)) this.G.ar = [];
+    else if (!hot(p)) { this.G.ar = []; this.clearAutoStir(); }
     if (p === PH.wash && was !== p) { this.armWashAuto(); this.beginWash(); }
     if (p === PH.end && was !== p) this.endT = this.t();
   }

@@ -62,7 +62,7 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 .seat.hostkick .kick,.ps.hostkick .kick{display:inline-grid;place-items:center}
 .hotw .seat .kick,.rub .seat .kick,.hotw .ps .kick,.rub .ps .kick{display:none!important;pointer-events:none!important}
 @media (pointer:coarse){.seat .kick,.ps .kick{min-width:44px;min-height:44px}}
-#dock{position:absolute;bottom:0;left:0;right:0;padding:10px 14px max(24px,env(safe-area-inset-bottom));display:grid;gap:12px;justify-items:center;pointer-events:none}
+#dock{position:absolute;bottom:0;left:0;right:0;padding:10px 14px max(24px,env(safe-area-inset-bottom));display:grid;gap:12px;justify-items:center;pointer-events:none;z-index:5}
 #dock>*{pointer-events:auto}
 #say{margin:0;text-align:center;text-wrap:balance;background:#240b13c8;border-radius:8px;padding:4px 12px;pointer-events:none;font-size:15px;max-width:460px}
 #tools{display:flex;gap:10px}
@@ -177,7 +177,7 @@ body.shake #stage{animation:shake .42s ease-in-out}
 #res h2{font:900 28px/1.1 var(--serif);margin:0}#res h3{font-size:17px;margin:0 0 4px}#res p{margin:0;display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center;font-size:16px}#res p b{color:#ffd86b}
 #res table{border-collapse:collapse;width:100%;max-width:400px;font-variant-numeric:tabular-nums}#res td,#res th{padding:2px 8px;text-align:right}#res td:nth-child(2){text-align:left}#res .neg{color:#ff9d9d}
 /* 桌面上的房間介面 */
-#panel{position:absolute;left:0;top:0;display:flex;align-items:center;gap:10px;padding:5px 14px 11px 10px;border-radius:14px;background:#4a0f1cf2;box-shadow:inset 0 0 0 2px #ffffff24,0 6px 16px #0006}
+#panel{position:absolute;left:0;top:0;display:flex;align-items:center;gap:10px;padding:5px 14px 11px 10px;border-radius:14px;background:#4a0f1cf2;box-shadow:inset 0 0 0 2px #ffffff24,0 6px 16px #0006;z-index:5}
 #pseats{display:flex;gap:4px}
 .ps{width:62px;display:grid;justify-items:center;gap:3px;background:none;border-radius:10px;padding:5px 0 3px;font-size:13px;line-height:1.3}
 .psmain{width:100%;display:grid;justify-items:center;gap:3px;background:none;padding:0;min-height:0}
@@ -195,6 +195,7 @@ body.shake #stage{animation:shake .42s ease-in-out}
 .narrow #panel{gap:8px 14px;flex-wrap:wrap;justify-content:center;width:260px;padding:8px 8px 12px 4px}.narrow .ps{width:56px}.narrow #room #panel #ready{width:98px;font-size:15px}
 .land #ready{white-space:pre-line}
 .hotw #seats .seat{pointer-events:none}.rub #room button{pointer-events:none!important}
+.rub #room #ready,.rub #room #next,.rub #room #autob{pointer-events:auto!important}
 .land #meter.draw{top:66px;width:128px}#meter.draw{font-size:17px;font-weight:700}
 .rot #bar{left:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-bottom));top:max(8px,env(safe-area-inset-right))}
 .land #dtip{top:58px;font-size:16px;padding:6px 14px}
