@@ -148,7 +148,7 @@ function makeSim(R) {
     buildWalls: () => play(P => wallPlan(P).map(w => {
       const at = (o, y) => [w.u*w.c + o*w.n, y, -w.u*w.n + o*w.c], wait = w.j*.03 + w.side*.05;
       const st = [{ t: wait, d: .95, p: at(w.up ? WD + 3.7 : WD, TH/2), q: w.q, h: 4.5 }];
-      if (w.up) st.push({ t: 1.95 + w.j*.018, d: .55, p: at(WD, TH*1.5 + .02), q: w.q, h: 2.6 });
+      if (w.up) st.push({ t: 1.95 + w.j*.018, d: .55, p: at(WD, TH*1.5), q: w.q, h: 2.6 });
       return st;
     })),
     release(ids) { // 交給物理（抓位時只放開風牌）

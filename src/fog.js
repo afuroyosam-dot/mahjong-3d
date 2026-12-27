@@ -132,7 +132,7 @@ export function wallSlots(X, P) {
     for (let s = 0; s < 4; s++) {
       const o = P[i * 7] * Math.sin(s * Math.PI / 2) + P[i * 7 + 2] * Math.cos(s * Math.PI / 2);
       const u = P[i * 7] * Math.cos(s * Math.PI / 2) - P[i * 7 + 2] * Math.sin(s * Math.PI / 2);
-      const wallO = Math.abs(o - X.WD) < 1.2 || Math.abs(o - (X.WD + 3.7)) < 1.2;
+      const wallO = Math.abs(o - X.WD) < 1.6;
       if (wallO && Math.abs(u - X.WS) < 23.6 && o > bo) { b = s; bo = o; }
     }
     const u = P[i * 7] * Math.cos(b * Math.PI / 2) - P[i * 7 + 2] * Math.sin(b * Math.PI / 2);

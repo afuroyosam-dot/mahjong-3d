@@ -20,7 +20,7 @@ window.claude = (() => {
         me = m.id; token = m.token; try { sessionStorage.setItem('mj-token', token); } catch {}
         up = true; wait = 500; conn.forEach(f => f(true)); ready(true);
         post({ t: 'join', r: 'lobby' });
-        if (tableCode) post({ t: 'join', r: 'table-' + tableCode, n: window.__mjName || '' });
+        if (tableCode) post({ t: 'join', r: 'table-' + tableCode, n: window.__mjName || '', v: window.__mjVoice || '' });
         return;
       }
       if (m.t === 'lb') { lobbyTables = m.tables || []; lobbySubs.forEach(f => f(lobbyTables)); return; }
@@ -48,7 +48,7 @@ window.claude = (() => {
     async join(n) {
       const code = String(n).replace(/^table-/, '');
       tableCode = code; lastSt = null; lastPose = null;
-      post({ t: 'join', r: 'table-' + code, n: window.__mjName || '' });
+      post({ t: 'join', r: 'table-' + code, n: window.__mjName || '', v: window.__mjVoice || '' });
       return tableApi;
     }
   };

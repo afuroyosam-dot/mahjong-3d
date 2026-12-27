@@ -78,6 +78,9 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 .prac #panel,.prac #seats,.prac #bar,.prac #dock,.prac #info,.prac #preset{display:none}
 #auto{display:flex;gap:10px;pointer-events:auto}#auto .tile{padding:6px 10px;font-size:15px;line-height:1.25;min-width:96px}
 #autob[aria-pressed=true]{background:var(--jade2);color:var(--ink)}
+#playauto{min-width:88px;padding:8px 12px;font-size:15px}
+#playauto[aria-pressed=true]{background:var(--jade2);color:var(--ink)}
+.land #playauto{position:absolute;left:12px;top:146px;z-index:5}
 .land #auto{position:absolute;right:12px;top:146px;display:grid;gap:12px;width:108px}
 /* 橫式：控制列靠兩側，桌面佔滿中間 */
 .land #dock{inset:0;padding:0;display:block}
@@ -209,6 +212,7 @@ body.shake #stage{animation:shake .42s ease-in-out}
     <button class="tile key" id="leave">離桌</button>
     <button class="tile key" id="copy" aria-label="複製桌號">桌號 <b id="rc"></b></button><i></i>
     <button class="flat" id="cam">俯視</button>
+    <button class="tile" id="playauto" hidden aria-pressed="false">自動代打</button>
     <select class="flat" id="voice2" aria-label="語音"></select>
     <button class="flat" id="snd" aria-pressed="true">聲音開</button>
   </div>
@@ -268,7 +272,7 @@ input::placeholder{color:#c99a93}
 <main id="lobby">
   <div><h1>手洗麻將</h1><p>四個人、144 張牌，親手洗出來的牌局。</p></div>
   <label for="name">你的名字<input id="name" maxlength="10" autocomplete="nickname" placeholder="牌友"></label>
-  <label for="voice">語音<select id="voice"></select></label>
+  <label for="voice">我的語音<select id="voice"></select></label>
   <div class="go">
     <button class="tile" id="open">開一桌</button>
     <form id="joinf"><label for="code">桌號<input id="code" inputmode="numeric" maxlength="4" placeholder="1234" autocomplete="off"></label><button class="flat" id="join">入座</button></form>
