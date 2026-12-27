@@ -61,7 +61,7 @@ function pushTable(tb) {
       sendBin(u, bins.get(p.id));
     }
     if (tb.G.ph === 2 && tb.washCanon) {
-      const wi = { t: 'wi', tick: tb.washTick, auto: tb.washAuto, seed: tb.washSeed0, gen: tb.washGen, seats: tb.washCanon.seats, sum: tb.washSum };
+      const wi = { t: 'wi', tick: tb.washTick, auto: tb.washAuto, seed: tb.washSeed0, gen: tb.washGen, seats: tb.washCanon.seats, sum: tb.washSum, rev: tb.washReveal() };
       for (const p of tb.players.values()) {
         if (p.gone || !p.ws) continue;
         send(byId.get(p.id), wi);
