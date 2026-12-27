@@ -38,6 +38,10 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 #room>*{pointer-events:auto}
 #bar{position:absolute;top:10px;left:12px;right:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;z-index:4}
 #bar .flat{min-width:44px;padding:8px 12px}
+#bar select.flat,#lobby select{appearance:none;-webkit-appearance:none;background:#3a0f1acc;color:var(--ink);border-radius:10px;min-height:40px;padding:6px 10px;max-width:9.6em;font-size:14px}
+#bar select.flat{min-width:5.4em;flex:0 0 auto}
+#lobby select{width:100%;height:48px;max-width:none;font-size:16px;padding:10px 12px;background:#3a0f1a}
+.land #bar select.flat{min-width:5.1em;max-width:7.4em;min-height:40px;padding:6px 8px;font-size:13px}
 #bar i{flex:1}
 #copy b{font:900 19px/1 var(--serif);letter-spacing:.05em}
 #meter{position:absolute;top:64px;left:50%;transform:translateX(-50%);width:min(340px,calc(100% - 32px));pointer-events:none;text-align:center;font-size:14px}
@@ -180,6 +184,7 @@ i{font-style:normal}#acts i,#res i{display:inline-block;width:27px;height:36px;b
     <button class="tile key" id="leave">離桌</button>
     <button class="tile key" id="copy" aria-label="複製桌號">桌號 <b id="rc"></b></button><i></i>
     <button class="flat" id="cam">俯視</button>
+    <select class="flat" id="voice2" aria-label="語音"></select>
     <button class="flat" id="snd" aria-pressed="true">聲音開</button>
   </div>
   <button class="tile" id="preset" hidden>洗牌預設<small></small></button>
@@ -237,6 +242,7 @@ input::placeholder{color:#c99a93}
 <main id="lobby">
   <div><h1>手洗麻將</h1><p>四個人、144 張牌，親手洗出來的牌局。</p></div>
   <label for="name">你的名字<input id="name" maxlength="10" autocomplete="nickname" placeholder="牌友"></label>
+  <label for="voice">語音<select id="voice"></select></label>
   <div class="go">
     <button class="tile" id="open">開一桌</button>
     <form id="joinf"><label for="code">桌號<input id="code" inputmode="numeric" maxlength="4" placeholder="1234" autocomplete="off"></label><button class="flat" id="join">入座</button></form>
