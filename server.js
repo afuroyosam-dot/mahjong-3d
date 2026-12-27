@@ -60,7 +60,9 @@ function pushTable(tb) {
         send(byId.get(p.id), wi);
       }
       if (tb.washTick > 0 && tb.washTick % 45 === 0) {
-        const wc = { t: 'wc', tick: tb.washTick, sum: tb.washSum };
+        const snap = tb.wash.packSnapshot();
+        snap.tiles = Array.from(snap.tiles);
+        const wc = { t: 'wc', tick: tb.washTick, sum: tb.washSum, snap };
         for (const p of tb.players.values()) {
           if (p.gone || !p.ws) continue;
           send(byId.get(p.id), wc);
@@ -190,7 +192,11 @@ wss.on('connection', ws => {
       if (!r.ok) send(u, { t: 'no', why: r.why || '不行' });
       else {
         tb.dirty = true;
-        if (m.k !== 'h') { tb.forcePush = true; tb.forceJson = true; send(u, tb.snapshot(u.id)); }
+        if (m.k !== 'h') {
+          tb.forcePush = true; tb.forceJson = true;
+          tb.prepareFog();
+          send(u, tb.snapshot(u.id, tb._hide, tb.poseStreaming()));
+        }
       }
     }
   });

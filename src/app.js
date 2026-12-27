@@ -20,7 +20,7 @@ const POSE_RING = 10, poseRing = Array.from({ length: POSE_RING }, () => new Flo
 let poseHead = 0, poseCount = 0, poseDelay = 64, poseArrAt = 0, poseGapN = 0, poseGapI = 0, poseBin = 0, poseSlotIds = new Uint16Array(N);
 const poseGaps = new Float32Array(16);
 let pred = null, predOn = false, predHide = new Uint8Array(N), predSeeded = false;
-let washSim = null, washLock = null, washOn = false, washLocalTick = 0, washMeta = { seed: 1, gen: 0, auto: 0 }, washLastSend = 0, washPrev = [0, 0, 0, 0];
+let washSim = null, washLock = null, washOn = false, washLocalTick = 0, washMeta = { seed: 1, gen: 0, auto: 0, synced: 0 }, washLastSend = 0, washPrev = [0, 0, 0, 0], washStartGen = -1;
 const washFaceHold = new Int8Array(N);
 const isMobile = () => matchMedia('(pointer:coarse)').matches || Math.min(innerWidth, innerHeight) <= 540;
 const washReach = () => !!(prac || (table && hot(table.G.ph)));
@@ -118,7 +118,7 @@ function applyState(st) {
   syncReady(t);
   if (autoActive()) { if (!t.autoT0) t.autoT0 = t.G.autoT0 || performance.now(); }
   else t.autoT0 = 0;
-  if (st.tiles) applyTiles(st.tiles, st.g?.ph);
+  if (st.tiles && !(st.g?.ph === PH.wash && washOn && washSim)) applyTiles(st.tiles, st.g?.ph);
   if (st.dice) t.G.dc = st.dice;
   hud(); hearTable();
 }
@@ -338,34 +338,46 @@ function localAutoHands(now) {
   const el = Math.max(0, (now - table.autoT0) / 1000);
   return autoHandsFor(false, 0, seed, el);
 }
+function washAutoMask() {
+  if (washMeta.synced) return washMeta.auto ? 1 : 0;
+  return autoActive() ? 1 : 0;
+}
 function startWashLock() {
   washSim = makeWashSim();
   washSim.loadPose(shown);
   washLock = makeWashLockstep(washSim);
   washOn = true; washLocalTick = 0;
-  washSim.setMeta(washMeta.seed, washMeta.gen, washMeta.auto);
+  washSim.setMeta(washMeta.seed, washMeta.gen, washAutoMask());
 }
-function stopWashLock() { washOn = false; washSim = null; washLock = null; }
+function stopWashLock() { washOn = false; washSim = null; washLock = null; washStartGen = -1; }
 function applyWashNet(m) {
   if (!m) return;
   const w = m.wash || m;
   if (w.seed) washMeta.seed = w.seed >>> 0;
   if (w.gen != null) washMeta.gen = w.gen | 0;
-  if (w.auto != null) washMeta.auto = w.auto | 0;
+  if (w.auto != null) { washMeta.auto = w.auto | 0; washMeta.synced = 1; }
   if (w.start && w.start.tiles) {
+    const gen = (w.start.gen ?? w.gen ?? washMeta.gen) | 0;
     if (!washSim) startWashLock();
-    washSim.loadSnapshot(w.start);
-    washLock.reset(w.start.tick || 0);
-    washLocalTick = washSim.tick;
-    washSim.writePose(shown);
+    if (washStartGen !== gen) { // 起始快照只在這一輪洗牌套一次，避免中途把牌拉回開洗位置
+      washSim.loadSnapshot(w.start);
+      washLock.reset(w.start.tick || 0);
+      washLocalTick = washSim.tick;
+      washSim.writePose(shown);
+      washStartGen = gen;
+    }
   }
   if (m.t === 'wi' && washLock && Array.isArray(m.seats)) {
     const frame = { autoMask: m.auto | 0, seed: m.seed >>> 0, gen: m.gen | 0, seats: m.seats };
     if ((m.tick | 0) < washLock.tick) washLock.applyCanonical(m.tick | 0, frame);
   }
   if (m.t === 'wc' && washSim && m.sum && washSim.checksum() !== (m.sum >>> 0) && table) {
-    washSim.loadPose(target);
-    washLock.reset(washSim.tick);
+    if (m.snap && m.snap.tiles) { // 用完整物理快照校正，保留速度與 tick，避免 loadPose 把牌瞬移、速度清零
+      washSim.loadSnapshot(m.snap);
+      washLock.reset(washSim.tick);
+      washLocalTick = washSim.tick;
+      washSim.writePose(shown);
+    }
   }
 }
 function localWashInput() {
@@ -390,7 +402,7 @@ function tickWash(now, dt) {
     return false;
   }
   if (!washOn || !washSim) startWashLock();
-  washSim.setMeta(washMeta.seed, washMeta.gen, (washMeta.auto || autoActive()) ? 1 : 0);
+  washSim.setMeta(washMeta.seed, washMeta.gen, washAutoMask());
   let acc = tickWash.acc = Math.min((tickWash.acc || 0) + dt, 0.05);
   let n = 0;
   while (acc >= 1 / 60 && n < 3) {
@@ -826,21 +838,21 @@ const quick = G => Math.min(5, G.rule.s); // 吃碰槓胡的反應時間
 function hostPlay(now) { // 主機每一格
   const t = table, G = t.G;
   if (G.ph === PH.dice) {
-    if (!t.rollT && !G.dv && now - t.askT > (isBot(G.seats[G.ds]) || !G.seats[G.ds] ? 1500 : 12000)) { // 電腦或逾時：固定的力道，骰子的角度取決於放開的那一刻
+    if (!t.rollT && !G.dv && now - t.askT > (isBot(G.seats[G.ds]) || !G.seats[G.ds] ? 1950 : 12000)) { // 電腦或逾時：固定的力道，骰子的角度取決於放開的那一刻
       const [x, , z] = spot(G.ds, 0, 12), a = Math.sin(now*.0037)*.35, c = Math.cos(a), n = Math.sin(a); sim.throwDice(x, z, -(x*c - z*n)*7, -(z*c + x*n)*7, now); t.rollT = now; }
     if (t.rollT && !G.dv) { G.dc = packDice(); if (now - t.rollT > 500) { const v = sim.readDice(); if (v) { G.dv = v; t.gotT = now; pushGame(); } else if (v === 0 || now - t.rollT > 7000) { t.rollT = 0; t.askT = now; parkDice(G.ds); G.bad = (G.bad || 0) + 1; pushGame(); } } }
-    if (G.dv && now - t.gotT > 1500) { const v = G.dv; t.rollT = 0; rolled(v); }
+    if (G.dv && now - t.gotT > 1950) { const v = G.dv; t.rollT = 0; rolled(v); }
     return;
   }
   tidy(now); const E = t.E; if (!E) return;
-  if (G.ph === PH.deal && E.s === 'flower' && !E.r) { if (now < t.dealT || sim.busy()) return; bloom(now, 750); return; } // 開局補花：一家一家來
+  if (G.ph === PH.deal && E.s === 'flower' && !E.r) { if (now < t.dealT || sim.busy()) return; bloom(now, 980); return; } // 開局補花：一家一家來
   if (G.ph === PH.deal) { if (now > t.dealT && !sim.busy()) { G.ph = PH.play; t.stepT = now; if (E.r) finishHand(); wire(); pushGame(); } return; }
   if (G.ph !== PH.play) return;
-  if (E.s === 'hua' && !E.r) { if (now - t.stepT > 650) bloom(now, 700); return; }
+  if (E.s === 'hua' && !E.r) { if (now - t.stepT > 850) bloom(now, 910); return; }
   const age = now - t.stepT, robot = s => !G.seats[s] || isBot(G.seats[s]);
   if (E.s === 'draw') { if (age > 550) perform(E.t, 'draw'); }
-  else if (E.s === 'act') { if (robot(E.t)) { if (age > 1000) perform(E.t, ...bot(E, E.t)); } else if (G.rule.s && age > G.rule.s*1000) perform(E.t, 'd', E.dr >= 0 ? E.dr : E.h[E.t].slice().sort(byKind).reverse().find(i => kOf(i) !== E.nd)); }
-  else if (E.s === 'claim' || E.s === 'rob') { if (age < 650) return; let ch = false; for (let s = 0; s < 4; s++) if (robot(s)) { const b = bot(E, s); if (b) ch = act(E, s, ...b) || ch; }
+  else if (E.s === 'act') { if (robot(E.t)) { if (age > 1300) perform(E.t, ...bot(E, E.t)); } else if (G.rule.s && age > G.rule.s*1000) perform(E.t, 'd', E.dr >= 0 ? E.dr : E.h[E.t].slice().sort(byKind).reverse().find(i => kOf(i) !== E.nd)); }
+  else if (E.s === 'claim' || E.s === 'rob') { if (age < 850) return; let ch = false; for (let s = 0; s < 4; s++) if (robot(s)) { const b = bot(E, s); if (b) ch = act(E, s, ...b) || ch; }
     if (settleClaim(age > quick(G)*1000 + 600)) { if (E.r) finishHand(); changed(); } else if (ch) { wire(); pushGame(); } }
 }
 function bloom(now, wait) { // 走一步補花，並讓大家看到是誰、什麼花
@@ -960,6 +972,8 @@ function hudPlay(who) {
   const t = table, G = t.G, on = P5(G.ph), me = mySeat(), seated = G.seats[me] === t.me, E = t.E, now = performance.now(); $('info').hidden = !(G.m && on); $('dtip').hidden = true;
   const fx = Array.isArray(G.fx) ? G.fx : null, fk = fx ? fx.join() : ''; if (fxSeen === null || !on) fxSeen = fk; else if (fk !== fxSeen) { fxSeen = fk; fxT = now; if (fx) popAct(fx[1], '補花！'); }
   $('hua').hidden = true;
+  let o = null; try { o = seated && G.ph === PH.play && E && !E.r ? options(E, me) : null; } catch { o = null; }
+  const claimPrompt = localClaimPromptActive(E, seated ? me : -1, o);
   const meldKey = E ? E.m.map(ms => ms.map(m => m.t + ':' + m.i.map(kOf).join('.')).join(',')).join('|') : '';
   if (!on) { meldSeen = null; winSeen = ''; discSeen = ''; clearCall(); }
   else if (meldSeen === null) meldSeen = meldKey;
@@ -973,12 +987,13 @@ function hudPlay(who) {
   }
   const winKey = E?.r ? E.q + ':' + E.r.w.map(x => x.s + (x.f < 0 ? 'z' : 'h')).join() : '';
   if (winKey && winKey !== winSeen) { winSeen = winKey; for (const x of E.r.w) popAct(x.s, x.f < 0 ? '自摸！' : '胡！'); }
+  if (claimPrompt) clearCall();
   const dk = E && G.ph === PH.play && E.l >= 0 && E.lf >= 0 ? 'd:' + E.q + ':' + E.l + ':' + E.lf : '';
-  if (dk && dk !== discSeen) { discSeen = dk; lastClaimK = kOf(E.l); showCall('discard', E.lf, [lastClaimK]); }
+  if (dk && dk !== discSeen) { discSeen = dk; lastClaimK = kOf(E.l); if (shouldShowDiscardCallout(E, seated ? me : -1, o)) showCall('discard', E.lf, [lastClaimK]); }
   if (daT && (now - daT >= 1650 || cine(now))) clearCall();
   $('sayb').hidden = !(sayT && now - sayT < 1400 && (!cine(now) || /[胡自摸]/.test($('sayb').textContent)));
   if (G.m) { const head = `${WIND[(E?.wind ?? G.m.q) % 4]}風圈 ${G.m.dl >= 0 ? WIND[E ? E.dl : G.m.dl] + '家莊' : ''}${(E ? E.lian : G.m.n) ? ' 連' + (E ? E.lian : G.m.n) : ''}`; const extra = `${E && G.ph === PH.play ? `還能摸 ${Math.max(0, (E.wlen ?? E.w.length) - limit(E))} 張` : ''}${table.hash ? `${E && G.ph === PH.play ? '\n' : ''}牌牆指紋 ${table.hash.slice(0, 12)}` : ''}`; set($('infob'), head + (infoOpen && extra ? ' ▴' : ' ▾')); set($('infod'), extra); $('infob').setAttribute('aria-expanded', infoOpen && extra ? 'true' : 'false'); $('infod').hidden = !(infoOpen && extra); }
-  let o = null; try { o = seated && G.ph === PH.play && E && !E.r ? options(E, me) : null; } catch { o = null; } const key = o ? E.q + JSON.stringify(o) : '';
+  const key = o ? E.q + JSON.stringify(o) : '';
   if (key !== actKey) { actKey = key; t.optT = now; const b = []; const add = (h, ...c) => b.push([h, c]);
     if (o) { if (o.hu) add(E.s === 'act' ? '自摸' : '胡', 'hu'); if (o.kan) add('槓', 'kan'); for (const k of o.kong || []) add('槓' + ico(k), 'kong', k); if (o.pon) add('碰', 'pon'); (o.chi || []).forEach((c, i) => add('吃' + ico(c[0]) + ico(c[1]), 'chi', i)); if (E.s === 'claim' || E.s === 'rob') add('過', 'pass'); }
     const card = document.createElement('div'); if (o && (E.s === 'claim' || E.s === 'rob')) { card.id = 'big'; card.innerHTML = ico(kOf(E.l)); const c = document.createElement('span'); c.textContent = who(G.seats[E.lf]); card.append(c); }
@@ -1009,6 +1024,9 @@ function clearCall() {
   daT = 0;
 }
 function showCall(kind, seat, kinds) {
+  const E = table?.E, me = mySeat(), seated = table && table.G.seats[me] === table.me;
+  let opt = null; try { opt = seated && E && !E.r ? options(E, me) : null; } catch { opt = null; }
+  if (!shouldShowTableCallout(kind, E, seated ? me : -1, opt)) { clearCall(); return; }
   clearCall();
   const box = $('da'), name = seatName(seat);
   box.classList.toggle('claim', kind === 'claim');

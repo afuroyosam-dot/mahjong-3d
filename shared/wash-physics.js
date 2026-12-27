@@ -634,8 +634,12 @@ export function makeWashLockstep(sim) {
     if (!snap) return -1;
     sim.restore(snap);
     localTick = t;
+    let auto = frame.autoMask | 0;
     for (let k = t; k < now; k++) {
-      const inp = canon[slot(k)] || used[slot(k)] || frame;
+      const src = canon[slot(k)] || used[slot(k)] || frame;
+      const inp = cloneFrame(src);
+      if (canon[slot(k)]) auto = canon[slot(k)].autoMask | 0;
+      else inp.autoMask = auto; // 代搓開關只改旗標，回滾後不可沿用舊的預測遮罩
       remember(k, inp);
       sim.step(inp);
       localTick++;
