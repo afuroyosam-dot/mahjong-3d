@@ -60,20 +60,22 @@ function pushTable(tb) {
       const u = byId.get(p.id); if (!u) continue;
       sendBin(u, bins.get(p.id));
     }
-    if (tb.G.ph === 2 && tb.washCanon) {
-      const wi = { t: 'wi', tick: tb.washTick, auto: tb.washAuto, seed: tb.washSeed0, gen: tb.washGen, seats: tb.washCanon.seats, sum: tb.washSum, rev: tb.washReveal() };
+    if (tb.G.ph === 2 && tb.wash) {
+      const wpGap = FAST ? 40 : 45;
+      if (now - (tb.lastWp || 0) >= wpGap || tb.washNeedSnap) {
+        const wp = tb.washPoseSnap();
+        if (wp) {
+          for (const p of tb.players.values()) {
+            if (p.gone || !p.ws) continue;
+            send(byId.get(p.id), wp);
+          }
+        }
+        tb.lastWp = now;
+      }
+      const wi = { t: 'wi', tick: tb.washTick, auto: tb.washAuto, seed: tb.washSeed0, gen: tb.washGen, rev: tb.washReveal() };
       for (const p of tb.players.values()) {
         if (p.gone || !p.ws) continue;
         send(byId.get(p.id), wi);
-      }
-      if (tb.washTick > 0 && tb.washTick % 45 === 0) {
-        const snap = tb.wash ? tb.wash.packSnapshot() : null;
-        if (snap) snap.tiles = Array.from(snap.tiles);
-        const wc = { t: 'wc', tick: tb.washTick, sum: tb.washSum, snap };
-        for (const p of tb.players.values()) {
-          if (p.gone || !p.ws) continue;
-          send(byId.get(p.id), wc);
-        }
       }
     }
     const jsonGap = FAST ? 80 : 110;

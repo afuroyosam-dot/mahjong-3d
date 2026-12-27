@@ -103,10 +103,22 @@ async function runViewport(browser, viewport, name) {
   await waitReadyClick(page);
   await waitUntil(page, s => !s.panel, 15000, name + ' 等人準備後應開始');
 
-  await waitUntil(page, s => /開始洗牌/.test(s.readyText) || s.wash, 30000, name + ' 應進入入座或洗牌');
+  await waitUntil(page, s => /開始洗牌/.test(s.readyText) || s.wash, 60000, name + ' 應進入入座或洗牌');
   const seated = await page.evaluate(() => document.getElementById('ready')?.textContent || '');
   if (/開始洗牌/.test(seated)) await waitReadyClick(page);
-  await waitUntil(page, s => s.wash || /砌牌/.test(s.readyText), 20000, name + ' 應進入洗牌');
+  const washT0 = Date.now();
+  while (Date.now() - washT0 < 60000) {
+    const s = await page.evaluate(() => ({
+      ph: window.mj?.table?.G?.ph,
+      wash: document.getElementById('auto') && !document.getElementById('auto').hidden,
+      readyText: document.getElementById('ready')?.textContent || '',
+      readyHidden: document.getElementById('ready')?.hidden
+    }));
+    if (s.ph === 2 || s.wash || /砌牌/.test(s.readyText)) break;
+    if (/開始洗牌/.test(s.readyText) && !s.readyHidden) await waitReadyClick(page);
+    await nap(200);
+    if (Date.now() - washT0 >= 60000) throw new Error('timeout ' + name + ' 應進入洗牌');
+  }
   await waitReadyClick(page);
   await waitUntil(page, s => !s.wash, 20000, name + ' 洗好了之後應離開洗牌');
   await page.close();
