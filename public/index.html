@@ -1517,8 +1517,8 @@ function grab(e) {
   const t = table, G = t.G, me = mySeat();
   if (G.ph === PH.dice && G.ds === me && !G.dv) { const [x, z] = at(e, 3); drag = { dice: 1, x, z, tr: [[x, z, e.timeStamp]] }; return true; }
   if (G.ph !== PH.play) return false; const E = t.E; if (!E) return false;
-  const [px, py] = local(e); let b = -1, bd = 1e9; for (const id of (t.view?.hid?.[me] || [])) { const i = instOf.get(id); if (i === undefined) continue; const v = new THREE.Vector3(shown[i*7], shown[i*7+1], shown[i*7+2]).project(cam), dx = (v.x+1)/2*W-px, dy = (1-v.y)/2*H-py, d = Math.abs(dx) + Math.max(0, Math.abs(dy)-26)*3; if (d < bd) { bd = d; b = id; } }
-  if (bd > 30) b = -1; if (b < 0 || !myTurn()) { drag = { peek: 1, px, py, b }; return true; }
+  const [px, py] = local(e); let b = -1, bd = 1e9; for (const id of (t.view?.hid?.[me] || [])) { const i = instOf.get(id); if (i === undefined) continue; const v = new THREE.Vector3(visPos[i*3], visPos[i*3+1], visPos[i*3+2]).project(cam), dx = (v.x+1)/2*W-px, dy = (1-v.y)/2*H-py, d = Math.abs(dx) + Math.max(0, Math.abs(dy)-30)*3; if (d < bd) { bd = d; b = id; } }
+  if (bd > 36) b = -1; if (b < 0 || !myTurn()) { drag = { peek: 1, px, py, b }; return true; }
   drag = { i: b, was: sel === b, px, py, moved: 0, tr: [] }; sel = b; return true;
 }
 function haul(e) {
@@ -1575,38 +1575,39 @@ function drawResult(E, G, who, seated) {
 /* ---------- 牌面 ---------- */
 const TXT = [...'一二三四五六七八九'].map(c => c + '萬'), FL = '春夏秋冬梅蘭竹菊';
 function atlas() {
-  const W = 144, H = 192, c = document.createElement('canvas'); c.width = W*8; c.height = H*6;
-  const g = c.getContext('2d'), K = '#17263f', RD = '#b51f2a', GR = '#13754a', BL = '#1d4c9c';
-  g.fillStyle = '#fbf3df'; g.fillRect(0, 0, c.width, c.height); g.textAlign = 'center'; g.textBaseline = 'middle';
-  const tx = (s, x, y, z, col) => { g.font = `900 ${z}px "Noto Serif TC","Songti TC","PMingLiU","Noto Serif CJK TC",serif`; g.fillStyle = col; g.fillText(s, x, y); };
-  const dot = (x, y, r, col) => { for (const [k, f] of [[1, col], [.72, '#fbf3df'], [.5, col], [.2, '#fbf3df']]) { g.fillStyle = f; g.beginPath(); g.arc(x, y, r*k, 0, 7); g.fill(); } };
-  const bam = (x, y, h, col, a = 0) => { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = col; for (const s of [-1, 1]) { g.beginPath(); g.roundRect(-9, s > 0 ? 1.5 : -h/2, 18, h/2-1.5, 6); g.fill(); }
-    g.fillRect(-11.5, -4, 23, 8); g.fillStyle = '#fbf3df99'; g.fillRect(-1.5, -h/2+7, 3, h/2-13); g.fillRect(-1.5, 7, 3, h/2-13); g.restore(); };
+  const S = 2, W = 144, H = 192, c = document.createElement('canvas'); c.width = W*8*S; c.height = H*6*S;
+  const g = c.getContext('2d'), FACE = '#fff6e4', K = '#0b1424', RD = '#d0121c', GR = '#0a7a45', BL = '#0b3d96';
+  g.scale(S, S); g.fillStyle = FACE; g.fillRect(0, 0, W*8, H*6); g.textAlign = 'center'; g.textBaseline = 'middle';
+  const tx = (s, x, y, z, col) => { g.font = `900 ${z}px "Noto Serif TC","Songti TC","PMingLiU","Noto Serif CJK TC",serif`; g.lineJoin = 'round'; g.miterLimit = 2; g.strokeStyle = col; g.lineWidth = Math.max(2.4, z*.05); g.strokeText(s, x, y); g.fillStyle = col; g.fillText(s, x, y); };
+  const yi = () => { g.fillStyle = K; g.beginPath(); g.roundRect(18, 38, 108, 22, 5); g.fill(); }; // 一萬的「一」畫成粗墨條，手機上也看得清楚
+  const dot = (x, y, r, col) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, r+1.4, 0, 7); g.fill(); for (const [k, f] of [[1, col], [.7, FACE], [.48, col], [.18, FACE]]) { g.fillStyle = f; g.beginPath(); g.arc(x, y, r*k, 0, 7); g.fill(); } };
+  const bam = (x, y, h, col, a = 0) => { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = col; for (const s of [-1, 1]) { g.beginPath(); g.roundRect(-10, s > 0 ? 1.5 : -h/2, 20, h/2-1.5, 6); g.fill(); }
+    g.fillRect(-12.5, -4.5, 25, 9); g.fillStyle = '#fff6e4bb'; g.fillRect(-1.6, -h/2+7, 3.2, h/2-13); g.fillRect(-1.6, 7, 3.2, h/2-13); g.restore(); };
   const X = [40, 72, 104], Y = [44, 96, 148];
-  const pins = [[[72,96,46,RD]], [[72,52,27,GR],[72,140,27,BL]], [[36,42,24,BL],[72,96,24,RD],[108,150,24,GR]], [[42,52,25,BL],[102,52,25,GR],[42,140,25,GR],[102,140,25,BL]],
-    [[38,46,23,BL],[106,46,23,GR],[72,96,23,RD],[38,146,23,GR],[106,146,23,BL]], [[42,40,22,GR],[102,40,22,GR],[42,100,22,RD],[102,100,22,RD],[42,150,22,RD],[102,150,22,RD]],
-    [[32,32,18,GR],[72,48,18,GR],[112,64,18,GR],[44,112,21,RD],[100,112,21,RD],[44,158,21,RD],[100,158,21,RD]],
-    [0,1,2,3].flatMap(r => [[46,30+r*44,20,BL],[98,30+r*44,20,BL]]), Y.flatMap((y, r) => X.map(x => [x+(x-72)*.25, y, 18.5, [GR,RD,BL][r]]))];
-  const sou = [null, [[72,52,72,GR],[72,140,72,BL]], [[72,52,72,RD],[42,140,72,GR],[102,140,72,GR]], [[42,52,72,GR],[102,52,72,BL],[42,140,72,BL],[102,140,72,GR]],
-    [[34,52,72,GR],[110,52,72,BL],[72,96,72,RD],[34,140,72,BL],[110,140,72,GR]], [52,140].flatMap(y => X.map(x => [x, y, 72, y < 90 ? GR : BL])),
-    [[72,36,50,RD], ...[96,152].flatMap(y => X.map(x => [x, y, 50, x === 72 ? BL : GR]))],
-    [[28,52,70,GR],[56,56,66,GR,.5],[88,56,66,GR,-.5],[116,52,70,GR],[28,140,70,BL],[56,136,66,BL,-.5],[88,136,66,BL,.5],[116,140,70,BL]],
-    Y.flatMap(y => X.map((x, i) => [x, y, 48, [GR,RD,BL][i]]))];
+  const pins = [[[72,96,50,RD]], [[72,50,30,GR],[72,142,30,BL]], [[34,40,27,BL],[72,96,27,RD],[110,152,27,GR]], [[40,50,28,BL],[104,50,28,GR],[40,142,28,GR],[104,142,28,BL]],
+    [[36,44,26,BL],[108,44,26,GR],[72,96,26,RD],[36,148,26,GR],[108,148,26,BL]], [[40,38,25,GR],[104,38,25,GR],[40,100,25,RD],[104,100,25,RD],[40,154,25,RD],[104,154,25,RD]],
+    [[30,30,21,GR],[72,46,21,GR],[114,62,21,GR],[42,112,24,RD],[102,112,24,RD],[42,160,24,RD],[102,160,24,RD]],
+    [0,1,2,3].flatMap(r => [[44,28+r*46,23,BL],[100,28+r*46,23,BL]]), Y.flatMap((y, r) => X.map(x => [x+(x-72)*.22, y, 21, [GR,RD,BL][r]]))];
+  const sou = [null, [[72,50,76,GR],[72,142,76,BL]], [[72,50,76,RD],[40,142,76,GR],[104,142,76,GR]], [[40,50,76,GR],[104,50,76,BL],[40,142,76,BL],[104,142,76,GR]],
+    [[32,50,76,GR],[112,50,76,BL],[72,96,76,RD],[32,142,76,BL],[112,142,76,GR]], [50,142].flatMap(y => X.map(x => [x, y, 76, y < 90 ? GR : BL])),
+    [[72,34,54,RD], ...[96,154].flatMap(y => X.map(x => [x, y, 52, x === 72 ? BL : GR]))],
+    [[28,50,72,GR],[56,54,68,GR,.42],[88,54,68,GR,-.42],[116,50,72,GR],[28,142,72,BL],[56,138,68,BL,-.42],[88,138,68,BL,.42],[116,142,72,BL]],
+    Y.flatMap(y => X.map((x, i) => [x, y, 52, [GR,RD,BL][i]]))];
   for (let k = 0; k < 42; k++) {
     g.save(); g.translate((k % 8)*W, Math.floor(k/8)*H); g.beginPath(); g.rect(0, 0, W, H); g.clip();
-    if (k < 9) { tx(TXT[k][0], 72, 54, 82, K); tx('萬', 72, 138, 84, RD); }
-    else if (k < 18) { pins[k-9].forEach(a => dot(...a)); if (k === 9) for (let i = 0; i < 8; i++) { g.fillStyle = GR; g.beginPath(); g.arc(72+30*Math.cos(i*.785), 96+30*Math.sin(i*.785), 5, 0, 7); g.fill(); } }
+    if (k < 9) { if (k === 0) yi(); else tx(TXT[k][0], 72, 52, 92, K); tx('萬', 72, 140, 96, RD); }
+    else if (k < 18) { pins[k-9].forEach(a => dot(...a)); if (k === 9) for (let i = 0; i < 8; i++) { g.fillStyle = GR; g.beginPath(); g.arc(72+32*Math.cos(i*.785), 96+32*Math.sin(i*.785), 6, 0, 7); g.fill(); } }
     else if (k === 18) { // 一條：自己畫的小雀
-      for (let i = -2; i < 3; i++) { g.save(); g.translate(66, 118); g.rotate(i*.3 + .15); g.fillStyle = i % 2 ? BL : GR; g.beginPath(); g.ellipse(0, 34, 8, 34, 0, 0, 7); g.fill(); g.fillStyle = RD; g.beginPath(); g.arc(0, 56, 5, 0, 7); g.fill(); g.restore(); }
-      g.fillStyle = GR; g.beginPath(); g.ellipse(74, 96, 25, 33, .35, 0, 7); g.fill(); g.fillStyle = BL; g.beginPath(); g.ellipse(66, 98, 11, 23, .5, 0, 7); g.fill();
-      g.fillStyle = RD; g.beginPath(); g.arc(88, 50, 18, 0, 7); g.fill(); g.beginPath(); g.moveTo(103, 44); g.lineTo(124, 53); g.lineTo(102, 58); g.fill(); g.fillStyle = '#fbf3df'; g.beginPath(); g.arc(92, 47, 4.5, 0, 7); g.fill();
+      for (let i = -2; i < 3; i++) { g.save(); g.translate(66, 118); g.rotate(i*.3 + .15); g.fillStyle = i % 2 ? BL : GR; g.beginPath(); g.ellipse(0, 36, 9.5, 38, 0, 0, 7); g.fill(); g.fillStyle = RD; g.beginPath(); g.arc(0, 60, 6, 0, 7); g.fill(); g.restore(); }
+      g.fillStyle = GR; g.beginPath(); g.ellipse(74, 96, 28, 36, .35, 0, 7); g.fill(); g.fillStyle = BL; g.beginPath(); g.ellipse(66, 98, 13, 26, .5, 0, 7); g.fill();
+      g.fillStyle = RD; g.beginPath(); g.arc(88, 48, 20, 0, 7); g.fill(); g.beginPath(); g.moveTo(104, 42); g.lineTo(128, 52); g.lineTo(103, 58); g.fill(); g.fillStyle = FACE; g.beginPath(); g.arc(93, 45, 5.2, 0, 7); g.fill();
     }
     else if (k < 27) sou[k-18].forEach(a => bam(...a));
-    else if (k < 31) tx('東南西北'[k-27], 72, 98, 118, K);
-    else if (k === 31) tx('中', 72, 98, 124, RD); else if (k === 32) tx('發', 72, 98, 118, GR);
-    else if (k === 33) { g.strokeStyle = BL; g.lineWidth = 9; g.strokeRect(24, 26, 96, 140); g.lineWidth = 3; g.strokeRect(36, 38, 72, 116); }
-    else { const f = k-34, col = f < 4 ? RD : GR, o = f < 4 ? GR : RD; tx(FL[f], 82, 122, 88, col); tx(String(f % 4 + 1), 28, 36, 44, o);
-      for (let i = 0; i < 5; i++) { g.fillStyle = o; g.beginPath(); g.ellipse(96+15*Math.cos(i*1.257-1.57), 42+15*Math.sin(i*1.257-1.57), 10, 10, 0, 0, 7); g.fill(); } g.fillStyle = '#f2c14e'; g.beginPath(); g.arc(96, 42, 7, 0, 7); g.fill(); }
+    else if (k < 31) tx('東南西北'[k-27], 72, 98, 132, K);
+    else if (k === 31) tx('中', 72, 98, 136, RD); else if (k === 32) tx('發', 72, 98, 132, GR);
+    else if (k === 33) { g.strokeStyle = BL; g.lineWidth = 12; g.strokeRect(20, 22, 104, 148); g.lineWidth = 5; g.strokeRect(34, 36, 76, 120); }
+    else { const f = k-34, col = f < 4 ? RD : GR, o = f < 4 ? GR : RD; tx(FL[f], 82, 124, 98, col); tx(String(f % 4 + 1), 28, 36, 50, o);
+      for (let i = 0; i < 5; i++) { g.fillStyle = o; g.beginPath(); g.ellipse(96+16*Math.cos(i*1.257-1.57), 42+16*Math.sin(i*1.257-1.57), 12, 12, 0, 0, 7); g.fill(); } g.fillStyle = '#f0b429'; g.beginPath(); g.arc(96, 42, 8, 0, 7); g.fill(); }
     g.restore();
   }
   return c;
@@ -1664,7 +1665,7 @@ function stage() {
   fit();
   Promise.race([Promise.all(['一二三四五六七八九萬東南西北中發春夏秋冬梅蘭竹菊1234'].map(t => document.fonts.load('900 80px "Noto Serif TC"', t))), new Promise(r => setTimeout(r, 15000))]).then(() => { tex.image = atlas(); tex.needsUpdate = true; skin(); }).catch(() => {});
 }
-const skin = () => document.documentElement.style.setProperty('--atlas', `url(${tex.image.toDataURL('image/jpeg', .85)})`);
+const skin = () => document.documentElement.style.setProperty('--atlas', `url(${tex.image.toDataURL('image/jpeg', .93)})`);
 function block(w, h, d, r) { // 圓角方塊
   const g = new THREE.BoxGeometry(2, 2, 2, 5, 5, 5), p = g.attributes.position, n = g.attributes.normal, m = [w/2, h/2, d/2];
   const map = (v, H) => { const a = Math.abs(v), s = Math.sign(v); return s*(a > .9 ? H : a > .5 ? H-r*.35 : H-r); };
@@ -1744,6 +1745,35 @@ function aim(now, dt) {
 
 /* ---------- 每一格 ---------- */
 let last = performance.now(), sentT = 0, lastS = '', mixT = 0, hitSeen = 0, syncT = 0;
+const visPos = new Float32Array(N*3), HAND_BOOST = 1.16;
+const seatUO = (s, x, z) => { const c = Math.cos(s*Math.PI/2), n = Math.sin(s*Math.PI/2); return [x*c - z*n, x*n + z*c]; };
+const seatXZ = (s, u, o) => { const c = Math.cos(s*Math.PI/2), n = Math.sin(s*Math.PI/2); return [u*c + o*n, -u*n + o*c]; };
+function scaleInst(M, i, s) { const o = i*16; M[o] *= s; M[o+1] *= s; M[o+2] *= s; M[o+4] *= s; M[o+5] *= s; M[o+6] *= s; M[o+8] *= s; M[o+9] *= s; M[o+10] *= s; }
+function boostOwnHand(M) { // 只放大自己看到的手牌，桌上真實位置不變
+  for (let i = 0; i < N; i++) { visPos[i*3] = M[i*16+12]; visPos[i*3+1] = M[i*16+13]; visPos[i*3+2] = M[i*16+14]; }
+  const t = table, E = t?.E, me = mySeat();
+  if (!t || !E || t.G.ph < PH.deal || t.G.seats[me] !== t.me || E.r) return;
+  const hid = t.view?.hid?.[me] || [], dragI = drag?.moved ? instOf.get(drag.i) : undefined, items = [];
+  for (const id of hid) { const i = instOf.get(id); if (i === undefined || i === dragI) continue; if (shown[i*7+1] < 1.45 || shown[i*7+1] > 4.4) continue;
+    const [u, o] = seatUO(me, M[i*16+12], M[i*16+14]); if (o < 28) continue; items.push({ i, u, o }); }
+  if (dragI !== undefined) { scaleInst(M, dragI, HAND_BOOST); visPos[dragI*3] = M[dragI*16+12]; visPos[dragI*3+1] = M[dragI*16+13]; visPos[dragI*3+2] = M[dragI*16+14]; }
+  if (items.length < 1) return;
+  items.sort((a, b) => a.u - b.u);
+  const mid = (items[0].u + items[items.length-1].u)/2, held = new Set(items.map(it => it.i)); if (dragI !== undefined) held.add(dragI);
+  const side = []; for (let i = 0; i < N; i++) { if (held.has(i) || shown[i*7+1] > 1.55 || shown[i*7+1] < .4) continue; const [u, o] = seatUO(me, shown[i*7], shown[i*7+2]); if (o < 28 || o > 36.5) continue; side.push({ i, u, o }); }
+  const plan = s => {
+    const half = 1.35*s, uL = mid + (items[0].u - mid)*s - half, uR = mid + (items[items.length-1].u - mid)*s + half;
+    let dL = 0, dR = 0; for (const e of side) { if (e.u < items[0].u) dL = Math.max(dL, e.u + 1.45 - (uL - .28)); if (e.u > items[items.length-1].u) dR = Math.max(dR, uR + .28 - (e.u - 1.45)); }
+    const leftMost = side.filter(e => e.u < items[0].u).reduce((a, e) => Math.min(a, e.u - dL), uL);
+    const rightMost = side.filter(e => e.u > items[items.length-1].u).reduce((a, e) => Math.max(a, e.u + dR), uR);
+    return { s, dL, dR, fit: leftMost >= -34.2 && rightMost <= 34.2 };
+  };
+  const p = [HAND_BOOST, 1.1, 1.04].map(plan).find(x => x.fit) || plan(1.04), lift = 1.15*(p.s-1);
+  for (const it of items) { const u2 = mid + (it.u - mid)*p.s, [x, z] = seatXZ(me, u2, it.o); scaleInst(M, it.i, p.s); M[it.i*16+12] = x; M[it.i*16+14] = z; M[it.i*16+13] += lift;
+    visPos[it.i*3] = x; visPos[it.i*3+1] = M[it.i*16+13]; visPos[it.i*3+2] = z; }
+  if (p.dL > 0) for (const e of side) if (e.u < items[0].u) { const [x, z] = seatXZ(me, e.u - p.dL, e.o); M[e.i*16+12] = x; M[e.i*16+14] = z; visPos[e.i*3] = x; visPos[e.i*3+2] = z; }
+  if (p.dR > 0) for (const e of side) if (e.u > items[items.length-1].u) { const [x, z] = seatXZ(me, e.u + p.dR, e.o); M[e.i*16+12] = x; M[e.i*16+14] = z; visPos[e.i*3] = x; visPos[e.i*3+2] = z; }
+}
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.05, (now-last)/1000); last = now; const t = table;
@@ -1773,6 +1803,7 @@ function frame(now) {
   if (topView && E && t.G.ph >= PH.play && t.G.seats[mySeat()] === t.me && !E.r) { // 俯視時自己的手牌放平給自己看，位置不變
     const th = mySeat()*Math.PI/2, [x, y, z, w] = qmul(qy(th), [Math.sin(.11), 0, 0, Math.cos(.11)]); for (const id of (t.view?.hid?.[mySeat()] || [])) { const i = instOf.get(id); if (i === undefined || shown[i*7+1] >= 2.6) continue; M.set([1-2*(y*y+z*z), 2*(x*y+z*w), 2*(x*z-y*w), 0, 2*(x*y-z*w), 1-2*(x*x+z*z), 2*(y*z+x*w), 0, 2*(x*z+y*w), 2*(y*z-x*w), 1-2*(x*x+y*y), 0, shown[i*7], 1.6, shown[i*7+2], 1], i*16); } }
   if (t && E && t.G.ph === PH.play) { if (sel >= 0 && !(t.view?.hid?.[mySeat()] || []).includes(sel)) sel = -1; const inst = instOf.get(sel); if (drag?.moved) { const di = instOf.get(drag.i); if (di !== undefined) mv(di, drag.x, 4, drag.z); } else if (inst !== undefined) M[inst*16+13] += 1.3; }
+  boostOwnHand(M);
   let mk = -1; if (t && t.G.ph === PH.play && E) { if (E.s === 'draw') mk = instOf.get(E.w[0]) ?? -1; else if (E.l >= 0 && (E.s === 'claim' || E.s === 'rob')) { for (let i = 0; i < N; i++) if (kindAt[i] === kOf(E.l) && shown[i*7+1] < 1.6) { mk = i; break; } } }
   glow.visible = mk >= 0;
   if (mk >= 0) { glow.position.set(shown[mk*7], E.s === 'draw' ? shown[mk*7+1] + 1.06 : .06, shown[mk*7+2]); glow.scale.setScalar(E.s === 'draw' ? .85 : 1); glow.rotation.y = Math.atan2(2*(shown[mk*7+6]*shown[mk*7+4]+shown[mk*7+3]*shown[mk*7+5]), 1-2*(shown[mk*7+3]**2+shown[mk*7+4]**2)); glow.material.opacity = .75 + .25*Math.sin(now/160); }
