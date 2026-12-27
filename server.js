@@ -11,7 +11,7 @@ import { Table, nick } from './src/table.js';
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const PORT = process.env.PORT || 3000;
 const ORIGIN = (process.env.ORIGIN || '').split(',').filter(Boolean);
-const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.wasm': 'application/wasm', '.mp3': 'audio/mpeg' };
+const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.mp3': 'audio/mpeg' };
 const MAX_MSG = 16 * 1024, ROOM = /^(lobby|table-\d{4})$/;
 const FAST = process.env.MJ_FAST === '1';
 
@@ -115,6 +115,8 @@ wss.on('connection', ws => {
       return;
     }
     if (!u || u.ws !== ws) return;
+    ws.alive = true;
+    if (m.t === 'ping') { send(u, { t: 'pong' }); return; }
     if (m.t === 'join' && typeof m.r === 'string' && ROOM.test(m.r)) {
       if (m.r === 'lobby') { lobby.add(u.id); send(u, lobbyState()); return; }
       const code = m.r;
