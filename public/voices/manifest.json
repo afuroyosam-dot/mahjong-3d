@@ -1,0 +1,1600 @@
+{
+ "project": "mahjong-3d voice packs",
+ "generated": "2026-12-27",
+ "format": {
+  "container": "mp3",
+  "codec": "mp3",
+  "sample_rate": 44100,
+  "channels": 1,
+  "bitrate_kbps": 64
+ },
+ "processing": "silence trim (energy bounds) + 15 ms fade in/out + gain to -15 LUFS + 4x-oversampled alimiter (limit 0.70, attack 1 ms, release 30 ms, level off) + resample 44.1 kHz + MP3 64 kbps; post-encode true-peak check with attenuation retry",
+ "packs": [
+  {
+   "id": "xiaobao",
+   "display_name": "熱血實況主男聲（小寶）",
+   "elevenlabs_voice_id": "H5cwfyNzXJCflQ525hPa",
+   "model": "eleven_v3",
+   "dir": "xiaobao/",
+   "clip_count": 45,
+   "size_mb": 0.345,
+   "files": {
+    "m1": "xiaobao/m1.mp3",
+    "p1": "xiaobao/p1.mp3",
+    "s1": "xiaobao/s1.mp3",
+    "m2": "xiaobao/m2.mp3",
+    "p2": "xiaobao/p2.mp3",
+    "s2": "xiaobao/s2.mp3",
+    "m3": "xiaobao/m3.mp3",
+    "p3": "xiaobao/p3.mp3",
+    "s3": "xiaobao/s3.mp3",
+    "m4": "xiaobao/m4.mp3",
+    "p4": "xiaobao/p4.mp3",
+    "s4": "xiaobao/s4.mp3",
+    "m5": "xiaobao/m5.mp3",
+    "p5": "xiaobao/p5.mp3",
+    "s5": "xiaobao/s5.mp3",
+    "m6": "xiaobao/m6.mp3",
+    "p6": "xiaobao/p6.mp3",
+    "s6": "xiaobao/s6.mp3",
+    "m7": "xiaobao/m7.mp3",
+    "p7": "xiaobao/p7.mp3",
+    "s7": "xiaobao/s7.mp3",
+    "m8": "xiaobao/m8.mp3",
+    "p8": "xiaobao/p8.mp3",
+    "s8": "xiaobao/s8.mp3",
+    "m9": "xiaobao/m9.mp3",
+    "p9": "xiaobao/p9.mp3",
+    "s9": "xiaobao/s9.mp3",
+    "z1": "xiaobao/z1.mp3",
+    "z2": "xiaobao/z2.mp3",
+    "z3": "xiaobao/z3.mp3",
+    "z4": "xiaobao/z4.mp3",
+    "z5": "xiaobao/z5.mp3",
+    "z6": "xiaobao/z6.mp3",
+    "z7": "xiaobao/z7.mp3",
+    "chi": "xiaobao/chi.mp3",
+    "pon": "xiaobao/pon.mp3",
+    "kong": "xiaobao/kong.mp3",
+    "ankong": "xiaobao/ankong.mp3",
+    "addkong": "xiaobao/addkong.mp3",
+    "flower": "xiaobao/flower.mp3",
+    "ting": "xiaobao/ting.mp3",
+    "hu": "xiaobao/hu.mp3",
+    "zimo": "xiaobao/zimo.mp3",
+    "pass": "xiaobao/pass.mp3",
+    "draw": "xiaobao/draw.mp3"
+   }
+  },
+  {
+   "id": "lucy",
+   "display_name": "元氣超嗨台灣女聲（Lucy）",
+   "elevenlabs_voice_id": "r4thHOi5MAZw256OxDPJ",
+   "model": "eleven_v3",
+   "dir": "lucy/",
+   "clip_count": 45,
+   "size_mb": 0.447,
+   "files": {
+    "m1": "lucy/m1.mp3",
+    "p1": "lucy/p1.mp3",
+    "s1": "lucy/s1.mp3",
+    "m2": "lucy/m2.mp3",
+    "p2": "lucy/p2.mp3",
+    "s2": "lucy/s2.mp3",
+    "m3": "lucy/m3.mp3",
+    "p3": "lucy/p3.mp3",
+    "s3": "lucy/s3.mp3",
+    "m4": "lucy/m4.mp3",
+    "p4": "lucy/p4.mp3",
+    "s4": "lucy/s4.mp3",
+    "m5": "lucy/m5.mp3",
+    "p5": "lucy/p5.mp3",
+    "s5": "lucy/s5.mp3",
+    "m6": "lucy/m6.mp3",
+    "p6": "lucy/p6.mp3",
+    "s6": "lucy/s6.mp3",
+    "m7": "lucy/m7.mp3",
+    "p7": "lucy/p7.mp3",
+    "s7": "lucy/s7.mp3",
+    "m8": "lucy/m8.mp3",
+    "p8": "lucy/p8.mp3",
+    "s8": "lucy/s8.mp3",
+    "m9": "lucy/m9.mp3",
+    "p9": "lucy/p9.mp3",
+    "s9": "lucy/s9.mp3",
+    "z1": "lucy/z1.mp3",
+    "z2": "lucy/z2.mp3",
+    "z3": "lucy/z3.mp3",
+    "z4": "lucy/z4.mp3",
+    "z5": "lucy/z5.mp3",
+    "z6": "lucy/z6.mp3",
+    "z7": "lucy/z7.mp3",
+    "chi": "lucy/chi.mp3",
+    "pon": "lucy/pon.mp3",
+    "kong": "lucy/kong.mp3",
+    "ankong": "lucy/ankong.mp3",
+    "addkong": "lucy/addkong.mp3",
+    "flower": "lucy/flower.mp3",
+    "ting": "lucy/ting.mp3",
+    "hu": "lucy/hu.mp3",
+    "zimo": "lucy/zimo.mp3",
+    "pass": "lucy/pass.mp3",
+    "draw": "lucy/draw.mp3"
+   }
+  },
+  {
+   "id": "tiffy",
+   "display_name": "自信大方女聲（Tiffy）",
+   "elevenlabs_voice_id": "1AKkSX7KMPHIWuz76m0n",
+   "model": "eleven_v3",
+   "dir": "tiffy/",
+   "clip_count": 45,
+   "size_mb": 0.384,
+   "files": {
+    "m1": "tiffy/m1.mp3",
+    "p1": "tiffy/p1.mp3",
+    "s1": "tiffy/s1.mp3",
+    "m2": "tiffy/m2.mp3",
+    "p2": "tiffy/p2.mp3",
+    "s2": "tiffy/s2.mp3",
+    "m3": "tiffy/m3.mp3",
+    "p3": "tiffy/p3.mp3",
+    "s3": "tiffy/s3.mp3",
+    "m4": "tiffy/m4.mp3",
+    "p4": "tiffy/p4.mp3",
+    "s4": "tiffy/s4.mp3",
+    "m5": "tiffy/m5.mp3",
+    "p5": "tiffy/p5.mp3",
+    "s5": "tiffy/s5.mp3",
+    "m6": "tiffy/m6.mp3",
+    "p6": "tiffy/p6.mp3",
+    "s6": "tiffy/s6.mp3",
+    "m7": "tiffy/m7.mp3",
+    "p7": "tiffy/p7.mp3",
+    "s7": "tiffy/s7.mp3",
+    "m8": "tiffy/m8.mp3",
+    "p8": "tiffy/p8.mp3",
+    "s8": "tiffy/s8.mp3",
+    "m9": "tiffy/m9.mp3",
+    "p9": "tiffy/p9.mp3",
+    "s9": "tiffy/s9.mp3",
+    "z1": "tiffy/z1.mp3",
+    "z2": "tiffy/z2.mp3",
+    "z3": "tiffy/z3.mp3",
+    "z4": "tiffy/z4.mp3",
+    "z5": "tiffy/z5.mp3",
+    "z6": "tiffy/z6.mp3",
+    "z7": "tiffy/z7.mp3",
+    "chi": "tiffy/chi.mp3",
+    "pon": "tiffy/pon.mp3",
+    "kong": "tiffy/kong.mp3",
+    "ankong": "tiffy/ankong.mp3",
+    "addkong": "tiffy/addkong.mp3",
+    "flower": "tiffy/flower.mp3",
+    "ting": "tiffy/ting.mp3",
+    "hu": "tiffy/hu.mp3",
+    "zimo": "tiffy/zimo.mp3",
+    "pass": "tiffy/pass.mp3",
+    "draw": "tiffy/draw.mp3"
+   }
+  },
+  {
+   "id": "hardy",
+   "display_name": "豪邁牌桌阿伯（Hardy）",
+   "elevenlabs_voice_id": "FS8UtxyDrvYcNCxVaziq",
+   "model": "eleven_v3",
+   "dir": "hardy/",
+   "clip_count": 45,
+   "size_mb": 0.419,
+   "files": {
+    "m1": "hardy/m1.mp3",
+    "p1": "hardy/p1.mp3",
+    "s1": "hardy/s1.mp3",
+    "m2": "hardy/m2.mp3",
+    "p2": "hardy/p2.mp3",
+    "s2": "hardy/s2.mp3",
+    "m3": "hardy/m3.mp3",
+    "p3": "hardy/p3.mp3",
+    "s3": "hardy/s3.mp3",
+    "m4": "hardy/m4.mp3",
+    "p4": "hardy/p4.mp3",
+    "s4": "hardy/s4.mp3",
+    "m5": "hardy/m5.mp3",
+    "p5": "hardy/p5.mp3",
+    "s5": "hardy/s5.mp3",
+    "m6": "hardy/m6.mp3",
+    "p6": "hardy/p6.mp3",
+    "s6": "hardy/s6.mp3",
+    "m7": "hardy/m7.mp3",
+    "p7": "hardy/p7.mp3",
+    "s7": "hardy/s7.mp3",
+    "m8": "hardy/m8.mp3",
+    "p8": "hardy/p8.mp3",
+    "s8": "hardy/s8.mp3",
+    "m9": "hardy/m9.mp3",
+    "p9": "hardy/p9.mp3",
+    "s9": "hardy/s9.mp3",
+    "z1": "hardy/z1.mp3",
+    "z2": "hardy/z2.mp3",
+    "z3": "hardy/z3.mp3",
+    "z4": "hardy/z4.mp3",
+    "z5": "hardy/z5.mp3",
+    "z6": "hardy/z6.mp3",
+    "z7": "hardy/z7.mp3",
+    "chi": "hardy/chi.mp3",
+    "pon": "hardy/pon.mp3",
+    "kong": "hardy/kong.mp3",
+    "ankong": "hardy/ankong.mp3",
+    "addkong": "hardy/addkong.mp3",
+    "flower": "hardy/flower.mp3",
+    "ting": "hardy/ting.mp3",
+    "hu": "hardy/hu.mp3",
+    "zimo": "hardy/zimo.mp3",
+    "pass": "hardy/pass.mp3",
+    "draw": "hardy/draw.mp3"
+   }
+  },
+  {
+   "id": "xiaobai",
+   "display_name": "俏皮戲精角色聲（小白）",
+   "elevenlabs_voice_id": "YaHyfWIwVxVEIhSTnKOi",
+   "model": "eleven_v3",
+   "dir": "xiaobai/",
+   "clip_count": 45,
+   "size_mb": 0.31,
+   "files": {
+    "m1": "xiaobai/m1.mp3",
+    "p1": "xiaobai/p1.mp3",
+    "s1": "xiaobai/s1.mp3",
+    "m2": "xiaobai/m2.mp3",
+    "p2": "xiaobai/p2.mp3",
+    "s2": "xiaobai/s2.mp3",
+    "m3": "xiaobai/m3.mp3",
+    "p3": "xiaobai/p3.mp3",
+    "s3": "xiaobai/s3.mp3",
+    "m4": "xiaobai/m4.mp3",
+    "p4": "xiaobai/p4.mp3",
+    "s4": "xiaobai/s4.mp3",
+    "m5": "xiaobai/m5.mp3",
+    "p5": "xiaobai/p5.mp3",
+    "s5": "xiaobai/s5.mp3",
+    "m6": "xiaobai/m6.mp3",
+    "p6": "xiaobai/p6.mp3",
+    "s6": "xiaobai/s6.mp3",
+    "m7": "xiaobai/m7.mp3",
+    "p7": "xiaobai/p7.mp3",
+    "s7": "xiaobai/s7.mp3",
+    "m8": "xiaobai/m8.mp3",
+    "p8": "xiaobai/p8.mp3",
+    "s8": "xiaobai/s8.mp3",
+    "m9": "xiaobai/m9.mp3",
+    "p9": "xiaobai/p9.mp3",
+    "s9": "xiaobai/s9.mp3",
+    "z1": "xiaobai/z1.mp3",
+    "z2": "xiaobai/z2.mp3",
+    "z3": "xiaobai/z3.mp3",
+    "z4": "xiaobai/z4.mp3",
+    "z5": "xiaobai/z5.mp3",
+    "z6": "xiaobai/z6.mp3",
+    "z7": "xiaobai/z7.mp3",
+    "chi": "xiaobai/chi.mp3",
+    "pon": "xiaobai/pon.mp3",
+    "kong": "xiaobai/kong.mp3",
+    "ankong": "xiaobai/ankong.mp3",
+    "addkong": "xiaobai/addkong.mp3",
+    "flower": "xiaobai/flower.mp3",
+    "ting": "xiaobai/ting.mp3",
+    "hu": "xiaobai/hu.mp3",
+    "zimo": "xiaobai/zimo.mp3",
+    "pass": "xiaobai/pass.mp3",
+    "draw": "xiaobai/draw.mp3"
+   }
+  },
+  {
+   "id": "djallen",
+   "display_name": "燃系搖滾 DJ 男聲（DJ Allen）",
+   "elevenlabs_voice_id": "lcRaSg5QsH61bfHjo8qM",
+   "model": "eleven_v3",
+   "dir": "djallen/",
+   "clip_count": 45,
+   "size_mb": 0.357,
+   "files": {
+    "m1": "djallen/m1.mp3",
+    "p1": "djallen/p1.mp3",
+    "s1": "djallen/s1.mp3",
+    "m2": "djallen/m2.mp3",
+    "p2": "djallen/p2.mp3",
+    "s2": "djallen/s2.mp3",
+    "m3": "djallen/m3.mp3",
+    "p3": "djallen/p3.mp3",
+    "s3": "djallen/s3.mp3",
+    "m4": "djallen/m4.mp3",
+    "p4": "djallen/p4.mp3",
+    "s4": "djallen/s4.mp3",
+    "m5": "djallen/m5.mp3",
+    "p5": "djallen/p5.mp3",
+    "s5": "djallen/s5.mp3",
+    "m6": "djallen/m6.mp3",
+    "p6": "djallen/p6.mp3",
+    "s6": "djallen/s6.mp3",
+    "m7": "djallen/m7.mp3",
+    "p7": "djallen/p7.mp3",
+    "s7": "djallen/s7.mp3",
+    "m8": "djallen/m8.mp3",
+    "p8": "djallen/p8.mp3",
+    "s8": "djallen/s8.mp3",
+    "m9": "djallen/m9.mp3",
+    "p9": "djallen/p9.mp3",
+    "s9": "djallen/s9.mp3",
+    "z1": "djallen/z1.mp3",
+    "z2": "djallen/z2.mp3",
+    "z3": "djallen/z3.mp3",
+    "z4": "djallen/z4.mp3",
+    "z5": "djallen/z5.mp3",
+    "z6": "djallen/z6.mp3",
+    "z7": "djallen/z7.mp3",
+    "chi": "djallen/chi.mp3",
+    "pon": "djallen/pon.mp3",
+    "kong": "djallen/kong.mp3",
+    "ankong": "djallen/ankong.mp3",
+    "addkong": "djallen/addkong.mp3",
+    "flower": "djallen/flower.mp3",
+    "ting": "djallen/ting.mp3",
+    "hu": "djallen/hu.mp3",
+    "zimo": "djallen/zimo.mp3",
+    "pass": "djallen/pass.mp3",
+    "draw": "djallen/draw.mp3"
+   }
+  }
+ ],
+ "clip_keys": [
+  "m1",
+  "p1",
+  "s1",
+  "m2",
+  "p2",
+  "s2",
+  "m3",
+  "p3",
+  "s3",
+  "m4",
+  "p4",
+  "s4",
+  "m5",
+  "p5",
+  "s5",
+  "m6",
+  "p6",
+  "s6",
+  "m7",
+  "p7",
+  "s7",
+  "m8",
+  "p8",
+  "s8",
+  "m9",
+  "p9",
+  "s9",
+  "z1",
+  "z2",
+  "z3",
+  "z4",
+  "z5",
+  "z6",
+  "z7",
+  "chi",
+  "pon",
+  "kong",
+  "ankong",
+  "addkong",
+  "flower",
+  "ting",
+  "hu",
+  "zimo",
+  "pass",
+  "draw"
+ ],
+ "clip_labels": {
+  "m1": "一萬",
+  "p1": "一筒",
+  "s1": "一條",
+  "m2": "二萬",
+  "p2": "二筒",
+  "s2": "二條",
+  "m3": "三萬",
+  "p3": "三筒",
+  "s3": "三條",
+  "m4": "四萬",
+  "p4": "四筒",
+  "s4": "四條",
+  "m5": "五萬",
+  "p5": "五筒",
+  "s5": "五條",
+  "m6": "六萬",
+  "p6": "六筒",
+  "s6": "六條",
+  "m7": "七萬",
+  "p7": "七筒",
+  "s7": "七條",
+  "m8": "八萬",
+  "p8": "八筒",
+  "s8": "八條",
+  "m9": "九萬",
+  "p9": "九筒",
+  "s9": "九條",
+  "z1": "東風",
+  "z2": "南風",
+  "z3": "西風",
+  "z4": "北風",
+  "z5": "紅中",
+  "z6": "發財",
+  "z7": "白板",
+  "chi": "吃",
+  "pon": "碰",
+  "kong": "槓",
+  "ankong": "暗槓",
+  "addkong": "加槓",
+  "flower": "補花",
+  "ting": "聽牌",
+  "hu": "胡了",
+  "zimo": "自摸",
+  "pass": "過",
+  "draw": "流局"
+ },
+ "total_files": 270,
+ "total_size_mb": 2.263,
+ "total_size_bytes": 2262862,
+ "qc": {
+  "files_ok": 270,
+  "duration_s": {
+   "min": 0.344,
+   "max": 2.0
+  },
+  "true_peak_dbtp": {
+   "min": -8.88,
+   "max": -1.17,
+   "limit": -1.0,
+   "over_limit": 0
+  },
+  "loudness_lufs_padded": {
+   "min": -17.4,
+   "max": -15.2,
+   "median": -15.5
+  },
+  "stt": {
+   "engine": "ElevenLabs Scribe (scribe_v2, language zh), one stitched file per pack, 0.8 s gaps",
+   "per_pack": {
+    "xiaobao": {
+     "passed": 44,
+     "total": 45,
+     "edge_cases": [
+      "z5 紅中: stitched Scribe heard 「风庄」, single-clip Scribe 「文总」, local faster-whisper 「我們走」 — likely mispronounced/unclear, needs a human listen; not regenerated (TTS regeneration out of scope)",
+      "ankong heard as 「安杠」 (same sound àn gàng, accepted)"
+     ]
+    },
+    "lucy": {
+     "passed": 45,
+     "total": 45,
+     "edge_cases": []
+    },
+    "tiffy": {
+     "passed": 45,
+     "total": 45,
+     "edge_cases": []
+    },
+    "hardy": {
+     "passed": 45,
+     "total": 45,
+     "edge_cases": [
+      "pass: stitched Scribe emitted a zero-duration 「流局」 token right after 「过」; single-clip Scribe and local whisper both heard 「過」 — accepted"
+     ]
+    },
+    "xiaobai": {
+     "passed": 45,
+     "total": 45,
+     "edge_cases": [
+      "hu heard as 「和了」 (accepted variant of 胡了)"
+     ]
+    },
+    "djallen": {
+     "passed": 45,
+     "total": 45,
+     "edge_cases": [
+      "s2 heard as 「两条」 (accepted variant of 二条)",
+      "hu heard as 「和了」 (accepted variant of 胡了)"
+     ]
+    }
+   },
+   "total_passed": 269,
+   "total": 270
+  },
+  "kong_check": {
+   "file": "kong_check_all6.mp3",
+   "content": "all 6 voices: kong, ankong, addkong, 0.5 s gaps, concatenated as raw PCM",
+   "note": "built for listening; not sent to STT (6-call budget used by the per-pack checks)"
+  },
+  "tone_note": "STT checks characters only, not the 槓 gàng (ㄍㄤˋ) tone; tone must be confirmed by ear with kong_check_all6.mp3"
+ },
+ "sources": {
+  "xiaobao/m1": {
+   "src": "proc/xiaobao/m1.mp3",
+   "kind": "original"
+  },
+  "xiaobao/m2": {
+   "src": "proc/xiaobao/m2.mp3",
+   "kind": "original"
+  },
+  "xiaobao/m3": {
+   "src": "proc/xiaobao/m3.mp3",
+   "kind": "original"
+  },
+  "xiaobao/m4": {
+   "src": "proc/xiaobao/m4.mp3",
+   "kind": "original"
+  },
+  "xiaobao/m5": {
+   "src": "proc/xiaobao/m5.mp3",
+   "kind": "original"
+  },
+  "xiaobao/m6": {
+   "src": "proc/xiaobao/m6.mp3",
+   "kind": "original"
+  },
+  "xiaobao/m7": {
+   "src": "proc/xiaobao/m7.mp3",
+   "kind": "original"
+  },
+  "xiaobao/m8": {
+   "src": "proc/xiaobao/m8.mp3",
+   "kind": "original"
+  },
+  "xiaobao/m9": {
+   "src": "proc/xiaobao/m9.mp3",
+   "kind": "original"
+  },
+  "xiaobao/p1": {
+   "src": "proc/xiaobao/p1.mp3",
+   "kind": "original"
+  },
+  "xiaobao/p2": {
+   "src": "proc/xiaobao/p2.mp3",
+   "kind": "original"
+  },
+  "xiaobao/p3": {
+   "src": "proc/xiaobao/p3.mp3",
+   "kind": "original"
+  },
+  "xiaobao/p4": {
+   "src": "proc/xiaobao/p4.mp3",
+   "kind": "original"
+  },
+  "xiaobao/p5": {
+   "src": "proc/xiaobao/p5.mp3",
+   "kind": "original"
+  },
+  "xiaobao/p6": {
+   "src": "proc/xiaobao/p6.mp3",
+   "kind": "original"
+  },
+  "xiaobao/p7": {
+   "src": "proc/xiaobao/p7.mp3",
+   "kind": "original"
+  },
+  "xiaobao/p8": {
+   "src": "proc/xiaobao/p8.mp3",
+   "kind": "original"
+  },
+  "xiaobao/p9": {
+   "src": "proc/xiaobao/p9.mp3",
+   "kind": "original"
+  },
+  "xiaobao/s1": {
+   "src": "proc/xiaobao/s1.mp3",
+   "kind": "original"
+  },
+  "xiaobao/s2": {
+   "src": "proc/xiaobao/s2.mp3",
+   "kind": "original"
+  },
+  "xiaobao/s3": {
+   "src": "proc/xiaobao/s3.mp3",
+   "kind": "original"
+  },
+  "xiaobao/s4": {
+   "src": "proc/xiaobao/s4.mp3",
+   "kind": "original"
+  },
+  "xiaobao/s5": {
+   "src": "proc/xiaobao/s5.mp3",
+   "kind": "original"
+  },
+  "xiaobao/s6": {
+   "src": "proc/xiaobao/s6.mp3",
+   "kind": "original"
+  },
+  "xiaobao/s7": {
+   "src": "proc/xiaobao/s7.mp3",
+   "kind": "original"
+  },
+  "xiaobao/s8": {
+   "src": "proc/xiaobao/s8.mp3",
+   "kind": "original"
+  },
+  "xiaobao/s9": {
+   "src": "proc/xiaobao/s9.mp3",
+   "kind": "original"
+  },
+  "xiaobao/z1": {
+   "src": "simpp/xiaobao/z1.mp3",
+   "kind": "simplified"
+  },
+  "xiaobao/z2": {
+   "src": "simpp/xiaobao/z2.mp3",
+   "kind": "simplified"
+  },
+  "xiaobao/z3": {
+   "src": "simpp/xiaobao/z3.mp3",
+   "kind": "simplified"
+  },
+  "xiaobao/z4": {
+   "src": "simpp/xiaobao/z4.mp3",
+   "kind": "simplified"
+  },
+  "xiaobao/z5": {
+   "src": "proc/xiaobao/z5.mp3",
+   "kind": "original"
+  },
+  "xiaobao/z6": {
+   "src": "proc/xiaobao/z6.mp3",
+   "kind": "original"
+  },
+  "xiaobao/z7": {
+   "src": "proc/xiaobao/z7.mp3",
+   "kind": "original"
+  },
+  "xiaobao/chi": {
+   "src": "proc/xiaobao/chi.mp3",
+   "kind": "original"
+  },
+  "xiaobao/pon": {
+   "src": "proc/xiaobao/pon.mp3",
+   "kind": "original"
+  },
+  "xiaobao/kong": {
+   "src": "kc/xiaobao_kong.wav",
+   "kind": "kong-take"
+  },
+  "xiaobao/ankong": {
+   "src": "kc/xiaobao_ankong_k6.mp3",
+   "kind": "kong-take"
+  },
+  "xiaobao/addkong": {
+   "src": "kc/xiaobao_addkong_t5.mp3",
+   "kind": "kong-take"
+  },
+  "xiaobao/flower": {
+   "src": "fix/xiaobao_flower_r1.mp3",
+   "kind": "regen-simplified"
+  },
+  "xiaobao/ting": {
+   "src": "proc/xiaobao/ting.mp3",
+   "kind": "original"
+  },
+  "xiaobao/hu": {
+   "src": "proc/xiaobao/hu.mp3",
+   "kind": "original"
+  },
+  "xiaobao/zimo": {
+   "src": "proc/xiaobao/zimo.mp3",
+   "kind": "original"
+  },
+  "xiaobao/pass": {
+   "src": "simpp/xiaobao/pass.mp3",
+   "kind": "simplified"
+  },
+  "xiaobao/draw": {
+   "src": "proc/xiaobao/draw.mp3",
+   "kind": "original"
+  },
+  "lucy/m1": {
+   "src": "proc/lucy/m1.mp3",
+   "kind": "original"
+  },
+  "lucy/m2": {
+   "src": "proc/lucy/m2.mp3",
+   "kind": "original"
+  },
+  "lucy/m3": {
+   "src": "proc/lucy/m3.mp3",
+   "kind": "original"
+  },
+  "lucy/m4": {
+   "src": "proc/lucy/m4.mp3",
+   "kind": "original"
+  },
+  "lucy/m5": {
+   "src": "proc/lucy/m5.mp3",
+   "kind": "original"
+  },
+  "lucy/m6": {
+   "src": "proc/lucy/m6.mp3",
+   "kind": "original"
+  },
+  "lucy/m7": {
+   "src": "proc/lucy/m7.mp3",
+   "kind": "original"
+  },
+  "lucy/m8": {
+   "src": "proc/lucy/m8.mp3",
+   "kind": "original"
+  },
+  "lucy/m9": {
+   "src": "proc/lucy/m9.mp3",
+   "kind": "original"
+  },
+  "lucy/p1": {
+   "src": "proc/lucy/p1.mp3",
+   "kind": "original"
+  },
+  "lucy/p2": {
+   "src": "proc/lucy/p2.mp3",
+   "kind": "original"
+  },
+  "lucy/p3": {
+   "src": "proc/lucy/p3.mp3",
+   "kind": "original"
+  },
+  "lucy/p4": {
+   "src": "proc/lucy/p4.mp3",
+   "kind": "original"
+  },
+  "lucy/p5": {
+   "src": "proc/lucy/p5.mp3",
+   "kind": "original"
+  },
+  "lucy/p6": {
+   "src": "proc/lucy/p6.mp3",
+   "kind": "original"
+  },
+  "lucy/p7": {
+   "src": "proc/lucy/p7.mp3",
+   "kind": "original"
+  },
+  "lucy/p8": {
+   "src": "proc/lucy/p8.mp3",
+   "kind": "original"
+  },
+  "lucy/p9": {
+   "src": "proc/lucy/p9.mp3",
+   "kind": "original"
+  },
+  "lucy/s1": {
+   "src": "proc/lucy/s1.mp3",
+   "kind": "original"
+  },
+  "lucy/s2": {
+   "src": "proc/lucy/s2.mp3",
+   "kind": "original"
+  },
+  "lucy/s3": {
+   "src": "proc/lucy/s3.mp3",
+   "kind": "original"
+  },
+  "lucy/s4": {
+   "src": "proc/lucy/s4.mp3",
+   "kind": "original"
+  },
+  "lucy/s5": {
+   "src": "proc/lucy/s5.mp3",
+   "kind": "original"
+  },
+  "lucy/s6": {
+   "src": "proc/lucy/s6.mp3",
+   "kind": "original"
+  },
+  "lucy/s7": {
+   "src": "proc/lucy/s7.mp3",
+   "kind": "original"
+  },
+  "lucy/s8": {
+   "src": "proc/lucy/s8.mp3",
+   "kind": "original"
+  },
+  "lucy/s9": {
+   "src": "proc/lucy/s9.mp3",
+   "kind": "original"
+  },
+  "lucy/z1": {
+   "src": "simpp/lucy/z1.mp3",
+   "kind": "simplified"
+  },
+  "lucy/z2": {
+   "src": "simpp/lucy/z2.mp3",
+   "kind": "simplified"
+  },
+  "lucy/z3": {
+   "src": "simpp/lucy/z3.mp3",
+   "kind": "simplified"
+  },
+  "lucy/z4": {
+   "src": "simpp/lucy/z4.mp3",
+   "kind": "simplified"
+  },
+  "lucy/z5": {
+   "src": "proc/lucy/z5.mp3",
+   "kind": "original"
+  },
+  "lucy/z6": {
+   "src": "proc/lucy/z6.mp3",
+   "kind": "original"
+  },
+  "lucy/z7": {
+   "src": "proc/lucy/z7.mp3",
+   "kind": "original"
+  },
+  "lucy/chi": {
+   "src": "proc/lucy/chi.mp3",
+   "kind": "original"
+  },
+  "lucy/pon": {
+   "src": "proc/lucy/pon.mp3",
+   "kind": "original"
+  },
+  "lucy/kong": {
+   "src": "kc/lucy_kong.wav",
+   "kind": "kong-take"
+  },
+  "lucy/ankong": {
+   "src": "kc/lucy_ankong_k6.mp3",
+   "kind": "kong-take"
+  },
+  "lucy/addkong": {
+   "src": "kc/lucy_addkong_t5.mp3",
+   "kind": "kong-take"
+  },
+  "lucy/flower": {
+   "src": "simpp/lucy/flower.mp3",
+   "kind": "simplified"
+  },
+  "lucy/ting": {
+   "src": "proc/lucy/ting.mp3",
+   "kind": "original"
+  },
+  "lucy/hu": {
+   "src": "proc/lucy/hu.mp3",
+   "kind": "original"
+  },
+  "lucy/zimo": {
+   "src": "proc/lucy/zimo.mp3",
+   "kind": "original"
+  },
+  "lucy/pass": {
+   "src": "proc/lucy/pass.mp3",
+   "kind": "original"
+  },
+  "lucy/draw": {
+   "src": "proc/lucy/draw.mp3",
+   "kind": "original"
+  },
+  "tiffy/m1": {
+   "src": "proc/tiffy/m1.mp3",
+   "kind": "original"
+  },
+  "tiffy/m2": {
+   "src": "proc/tiffy/m2.mp3",
+   "kind": "original"
+  },
+  "tiffy/m3": {
+   "src": "proc/tiffy/m3.mp3",
+   "kind": "original"
+  },
+  "tiffy/m4": {
+   "src": "proc/tiffy/m4.mp3",
+   "kind": "original"
+  },
+  "tiffy/m5": {
+   "src": "proc/tiffy/m5.mp3",
+   "kind": "original"
+  },
+  "tiffy/m6": {
+   "src": "proc/tiffy/m6.mp3",
+   "kind": "original"
+  },
+  "tiffy/m7": {
+   "src": "proc/tiffy/m7.mp3",
+   "kind": "original"
+  },
+  "tiffy/m8": {
+   "src": "proc/tiffy/m8.mp3",
+   "kind": "original"
+  },
+  "tiffy/m9": {
+   "src": "proc/tiffy/m9.mp3",
+   "kind": "original"
+  },
+  "tiffy/p1": {
+   "src": "proc/tiffy/p1.mp3",
+   "kind": "original"
+  },
+  "tiffy/p2": {
+   "src": "proc/tiffy/p2.mp3",
+   "kind": "original"
+  },
+  "tiffy/p3": {
+   "src": "proc/tiffy/p3.mp3",
+   "kind": "original"
+  },
+  "tiffy/p4": {
+   "src": "proc/tiffy/p4.mp3",
+   "kind": "original"
+  },
+  "tiffy/p5": {
+   "src": "proc/tiffy/p5.mp3",
+   "kind": "original"
+  },
+  "tiffy/p6": {
+   "src": "proc/tiffy/p6.mp3",
+   "kind": "original"
+  },
+  "tiffy/p7": {
+   "src": "proc/tiffy/p7.mp3",
+   "kind": "original"
+  },
+  "tiffy/p8": {
+   "src": "proc/tiffy/p8.mp3",
+   "kind": "original"
+  },
+  "tiffy/p9": {
+   "src": "proc/tiffy/p9.mp3",
+   "kind": "original"
+  },
+  "tiffy/s1": {
+   "src": "proc/tiffy/s1.mp3",
+   "kind": "original"
+  },
+  "tiffy/s2": {
+   "src": "proc/tiffy/s2.mp3",
+   "kind": "original"
+  },
+  "tiffy/s3": {
+   "src": "proc/tiffy/s3.mp3",
+   "kind": "original"
+  },
+  "tiffy/s4": {
+   "src": "proc/tiffy/s4.mp3",
+   "kind": "original"
+  },
+  "tiffy/s5": {
+   "src": "proc/tiffy/s5.mp3",
+   "kind": "original"
+  },
+  "tiffy/s6": {
+   "src": "proc/tiffy/s6.mp3",
+   "kind": "original"
+  },
+  "tiffy/s7": {
+   "src": "proc/tiffy/s7.mp3",
+   "kind": "original"
+  },
+  "tiffy/s8": {
+   "src": "proc/tiffy/s8.mp3",
+   "kind": "original"
+  },
+  "tiffy/s9": {
+   "src": "proc/tiffy/s9.mp3",
+   "kind": "original"
+  },
+  "tiffy/z1": {
+   "src": "simpp/tiffy/z1.mp3",
+   "kind": "simplified"
+  },
+  "tiffy/z2": {
+   "src": "simpp/tiffy/z2.mp3",
+   "kind": "simplified"
+  },
+  "tiffy/z3": {
+   "src": "simpp/tiffy/z3.mp3",
+   "kind": "simplified"
+  },
+  "tiffy/z4": {
+   "src": "simpp/tiffy/z4.mp3",
+   "kind": "simplified"
+  },
+  "tiffy/z5": {
+   "src": "proc/tiffy/z5.mp3",
+   "kind": "original"
+  },
+  "tiffy/z6": {
+   "src": "proc/tiffy/z6.mp3",
+   "kind": "original"
+  },
+  "tiffy/z7": {
+   "src": "proc/tiffy/z7.mp3",
+   "kind": "original"
+  },
+  "tiffy/chi": {
+   "src": "proc/tiffy/chi.mp3",
+   "kind": "original"
+  },
+  "tiffy/pon": {
+   "src": "proc/tiffy/pon.mp3",
+   "kind": "original"
+  },
+  "tiffy/kong": {
+   "src": "kc/tiffy_kong.wav",
+   "kind": "kong-take"
+  },
+  "tiffy/ankong": {
+   "src": "kc/tiffy_ankong_k6.mp3",
+   "kind": "kong-take"
+  },
+  "tiffy/addkong": {
+   "src": "kc/tiffy_addkong_t5.mp3",
+   "kind": "kong-take"
+  },
+  "tiffy/flower": {
+   "src": "simpp/tiffy/flower.mp3",
+   "kind": "simplified"
+  },
+  "tiffy/ting": {
+   "src": "proc/tiffy/ting.mp3",
+   "kind": "original"
+  },
+  "tiffy/hu": {
+   "src": "proc/tiffy/hu.mp3",
+   "kind": "original"
+  },
+  "tiffy/zimo": {
+   "src": "proc/tiffy/zimo.mp3",
+   "kind": "original"
+  },
+  "tiffy/pass": {
+   "src": "proc/tiffy/pass.mp3",
+   "kind": "original"
+  },
+  "tiffy/draw": {
+   "src": "proc/tiffy/draw.mp3",
+   "kind": "original"
+  },
+  "hardy/m1": {
+   "src": "proc/hardy/m1.mp3",
+   "kind": "original"
+  },
+  "hardy/m2": {
+   "src": "proc/hardy/m2.mp3",
+   "kind": "original"
+  },
+  "hardy/m3": {
+   "src": "proc/hardy/m3.mp3",
+   "kind": "original"
+  },
+  "hardy/m4": {
+   "src": "proc/hardy/m4.mp3",
+   "kind": "original"
+  },
+  "hardy/m5": {
+   "src": "proc/hardy/m5.mp3",
+   "kind": "original"
+  },
+  "hardy/m6": {
+   "src": "proc/hardy/m6.mp3",
+   "kind": "original"
+  },
+  "hardy/m7": {
+   "src": "proc/hardy/m7.mp3",
+   "kind": "original"
+  },
+  "hardy/m8": {
+   "src": "proc/hardy/m8.mp3",
+   "kind": "original"
+  },
+  "hardy/m9": {
+   "src": "proc/hardy/m9.mp3",
+   "kind": "original"
+  },
+  "hardy/p1": {
+   "src": "proc/hardy/p1.mp3",
+   "kind": "original"
+  },
+  "hardy/p2": {
+   "src": "proc/hardy/p2.mp3",
+   "kind": "original"
+  },
+  "hardy/p3": {
+   "src": "proc/hardy/p3.mp3",
+   "kind": "original"
+  },
+  "hardy/p4": {
+   "src": "proc/hardy/p4.mp3",
+   "kind": "original"
+  },
+  "hardy/p5": {
+   "src": "proc/hardy/p5.mp3",
+   "kind": "original"
+  },
+  "hardy/p6": {
+   "src": "proc/hardy/p6.mp3",
+   "kind": "original"
+  },
+  "hardy/p7": {
+   "src": "proc/hardy/p7.mp3",
+   "kind": "original"
+  },
+  "hardy/p8": {
+   "src": "proc/hardy/p8.mp3",
+   "kind": "original"
+  },
+  "hardy/p9": {
+   "src": "proc/hardy/p9.mp3",
+   "kind": "original"
+  },
+  "hardy/s1": {
+   "src": "proc/hardy/s1.mp3",
+   "kind": "original"
+  },
+  "hardy/s2": {
+   "src": "proc/hardy/s2.mp3",
+   "kind": "original"
+  },
+  "hardy/s3": {
+   "src": "proc/hardy/s3.mp3",
+   "kind": "original"
+  },
+  "hardy/s4": {
+   "src": "proc/hardy/s4.mp3",
+   "kind": "original"
+  },
+  "hardy/s5": {
+   "src": "proc/hardy/s5.mp3",
+   "kind": "original"
+  },
+  "hardy/s6": {
+   "src": "proc/hardy/s6.mp3",
+   "kind": "original"
+  },
+  "hardy/s7": {
+   "src": "proc/hardy/s7.mp3",
+   "kind": "original"
+  },
+  "hardy/s8": {
+   "src": "proc/hardy/s8.mp3",
+   "kind": "original"
+  },
+  "hardy/s9": {
+   "src": "proc/hardy/s9.mp3",
+   "kind": "original"
+  },
+  "hardy/z1": {
+   "src": "simpp/hardy/z1.mp3",
+   "kind": "simplified"
+  },
+  "hardy/z2": {
+   "src": "simpp/hardy/z2.mp3",
+   "kind": "simplified"
+  },
+  "hardy/z3": {
+   "src": "fix/hardy_z3_r1.mp3",
+   "kind": "regen-simplified"
+  },
+  "hardy/z4": {
+   "src": "simpp/hardy/z4.mp3",
+   "kind": "simplified"
+  },
+  "hardy/z5": {
+   "src": "proc/hardy/z5.mp3",
+   "kind": "original"
+  },
+  "hardy/z6": {
+   "src": "proc/hardy/z6.mp3",
+   "kind": "original"
+  },
+  "hardy/z7": {
+   "src": "proc/hardy/z7.mp3",
+   "kind": "original"
+  },
+  "hardy/chi": {
+   "src": "proc/hardy/chi.mp3",
+   "kind": "original"
+  },
+  "hardy/pon": {
+   "src": "proc/hardy/pon.mp3",
+   "kind": "original"
+  },
+  "hardy/kong": {
+   "src": "kc/hardy_kong.wav",
+   "kind": "kong-take"
+  },
+  "hardy/ankong": {
+   "src": "kc/hardy_ankong_r1.mp3",
+   "kind": "kong-take"
+  },
+  "hardy/addkong": {
+   "src": "kc/hardy_addkong_r2.mp3",
+   "kind": "kong-take"
+  },
+  "hardy/flower": {
+   "src": "simpp/hardy/flower.mp3",
+   "kind": "simplified"
+  },
+  "hardy/ting": {
+   "src": "proc/hardy/ting.mp3",
+   "kind": "original"
+  },
+  "hardy/hu": {
+   "src": "proc/hardy/hu.mp3",
+   "kind": "original"
+  },
+  "hardy/zimo": {
+   "src": "proc/hardy/zimo.mp3",
+   "kind": "original"
+  },
+  "hardy/pass": {
+   "src": "proc/hardy/pass.mp3",
+   "kind": "original"
+  },
+  "hardy/draw": {
+   "src": "proc/hardy/draw.mp3",
+   "kind": "original"
+  },
+  "xiaobai/m1": {
+   "src": "proc/xiaobai/m1.mp3",
+   "kind": "original"
+  },
+  "xiaobai/m2": {
+   "src": "proc/xiaobai/m2.mp3",
+   "kind": "original"
+  },
+  "xiaobai/m3": {
+   "src": "proc/xiaobai/m3.mp3",
+   "kind": "original"
+  },
+  "xiaobai/m4": {
+   "src": "proc/xiaobai/m4.mp3",
+   "kind": "original"
+  },
+  "xiaobai/m5": {
+   "src": "proc/xiaobai/m5.mp3",
+   "kind": "original"
+  },
+  "xiaobai/m6": {
+   "src": "proc/xiaobai/m6.mp3",
+   "kind": "original"
+  },
+  "xiaobai/m7": {
+   "src": "proc/xiaobai/m7.mp3",
+   "kind": "original"
+  },
+  "xiaobai/m8": {
+   "src": "proc/xiaobai/m8.mp3",
+   "kind": "original"
+  },
+  "xiaobai/m9": {
+   "src": "proc/xiaobai/m9.mp3",
+   "kind": "original"
+  },
+  "xiaobai/p1": {
+   "src": "proc/xiaobai/p1.mp3",
+   "kind": "original"
+  },
+  "xiaobai/p2": {
+   "src": "proc/xiaobai/p2.mp3",
+   "kind": "original"
+  },
+  "xiaobai/p3": {
+   "src": "proc/xiaobai/p3.mp3",
+   "kind": "original"
+  },
+  "xiaobai/p4": {
+   "src": "proc/xiaobai/p4.mp3",
+   "kind": "original"
+  },
+  "xiaobai/p5": {
+   "src": "proc/xiaobai/p5.mp3",
+   "kind": "original"
+  },
+  "xiaobai/p6": {
+   "src": "proc/xiaobai/p6.mp3",
+   "kind": "original"
+  },
+  "xiaobai/p7": {
+   "src": "proc/xiaobai/p7.mp3",
+   "kind": "original"
+  },
+  "xiaobai/p8": {
+   "src": "proc/xiaobai/p8.mp3",
+   "kind": "original"
+  },
+  "xiaobai/p9": {
+   "src": "proc/xiaobai/p9.mp3",
+   "kind": "original"
+  },
+  "xiaobai/s1": {
+   "src": "proc/xiaobai/s1.mp3",
+   "kind": "original"
+  },
+  "xiaobai/s2": {
+   "src": "proc/xiaobai/s2.mp3",
+   "kind": "original"
+  },
+  "xiaobai/s3": {
+   "src": "proc/xiaobai/s3.mp3",
+   "kind": "original"
+  },
+  "xiaobai/s4": {
+   "src": "proc/xiaobai/s4.mp3",
+   "kind": "original"
+  },
+  "xiaobai/s5": {
+   "src": "proc/xiaobai/s5.mp3",
+   "kind": "original"
+  },
+  "xiaobai/s6": {
+   "src": "proc/xiaobai/s6.mp3",
+   "kind": "original"
+  },
+  "xiaobai/s7": {
+   "src": "proc/xiaobai/s7.mp3",
+   "kind": "original"
+  },
+  "xiaobai/s8": {
+   "src": "proc/xiaobai/s8.mp3",
+   "kind": "original"
+  },
+  "xiaobai/s9": {
+   "src": "proc/xiaobai/s9.mp3",
+   "kind": "original"
+  },
+  "xiaobai/z1": {
+   "src": "simpp/xiaobai/z1.mp3",
+   "kind": "simplified"
+  },
+  "xiaobai/z2": {
+   "src": "simpp/xiaobai/z2.mp3",
+   "kind": "simplified"
+  },
+  "xiaobai/z3": {
+   "src": "simpp/xiaobai/z3.mp3",
+   "kind": "simplified"
+  },
+  "xiaobai/z4": {
+   "src": "simpp/xiaobai/z4.mp3",
+   "kind": "simplified"
+  },
+  "xiaobai/z5": {
+   "src": "proc/xiaobai/z5.mp3",
+   "kind": "original"
+  },
+  "xiaobai/z6": {
+   "src": "proc/xiaobai/z6.mp3",
+   "kind": "original"
+  },
+  "xiaobai/z7": {
+   "src": "proc/xiaobai/z7.mp3",
+   "kind": "original"
+  },
+  "xiaobai/chi": {
+   "src": "proc/xiaobai/chi.mp3",
+   "kind": "original"
+  },
+  "xiaobai/pon": {
+   "src": "proc/xiaobai/pon.mp3",
+   "kind": "original"
+  },
+  "xiaobai/kong": {
+   "src": "kc/xiaobai_kong.wav",
+   "kind": "kong-take"
+  },
+  "xiaobai/ankong": {
+   "src": "kc/xiaobai_ankong_k6.mp3",
+   "kind": "kong-take"
+  },
+  "xiaobai/addkong": {
+   "src": "kc/xiaobai_addkong_k6.mp3",
+   "kind": "kong-take"
+  },
+  "xiaobai/flower": {
+   "src": "simpp/xiaobai/flower.mp3",
+   "kind": "simplified"
+  },
+  "xiaobai/ting": {
+   "src": "proc/xiaobai/ting.mp3",
+   "kind": "original"
+  },
+  "xiaobai/hu": {
+   "src": "proc/xiaobai/hu.mp3",
+   "kind": "original"
+  },
+  "xiaobai/zimo": {
+   "src": "proc/xiaobai/zimo.mp3",
+   "kind": "original"
+  },
+  "xiaobai/pass": {
+   "src": "proc/xiaobai/pass.mp3",
+   "kind": "original"
+  },
+  "xiaobai/draw": {
+   "src": "proc/xiaobai/draw.mp3",
+   "kind": "original"
+  },
+  "djallen/m1": {
+   "src": "proc/djallen/m1.mp3",
+   "kind": "original"
+  },
+  "djallen/m2": {
+   "src": "proc/djallen/m2.mp3",
+   "kind": "original"
+  },
+  "djallen/m3": {
+   "src": "proc/djallen/m3.mp3",
+   "kind": "original"
+  },
+  "djallen/m4": {
+   "src": "proc/djallen/m4.mp3",
+   "kind": "original"
+  },
+  "djallen/m5": {
+   "src": "proc/djallen/m5.mp3",
+   "kind": "original"
+  },
+  "djallen/m6": {
+   "src": "proc/djallen/m6.mp3",
+   "kind": "original"
+  },
+  "djallen/m7": {
+   "src": "proc/djallen/m7.mp3",
+   "kind": "original"
+  },
+  "djallen/m8": {
+   "src": "proc/djallen/m8.mp3",
+   "kind": "original"
+  },
+  "djallen/m9": {
+   "src": "proc/djallen/m9.mp3",
+   "kind": "original"
+  },
+  "djallen/p1": {
+   "src": "proc/djallen/p1.mp3",
+   "kind": "original"
+  },
+  "djallen/p2": {
+   "src": "proc/djallen/p2.mp3",
+   "kind": "original"
+  },
+  "djallen/p3": {
+   "src": "proc/djallen/p3.mp3",
+   "kind": "original"
+  },
+  "djallen/p4": {
+   "src": "proc/djallen/p4.mp3",
+   "kind": "original"
+  },
+  "djallen/p5": {
+   "src": "proc/djallen/p5.mp3",
+   "kind": "original"
+  },
+  "djallen/p6": {
+   "src": "proc/djallen/p6.mp3",
+   "kind": "original"
+  },
+  "djallen/p7": {
+   "src": "proc/djallen/p7.mp3",
+   "kind": "original"
+  },
+  "djallen/p8": {
+   "src": "proc/djallen/p8.mp3",
+   "kind": "original"
+  },
+  "djallen/p9": {
+   "src": "proc/djallen/p9.mp3",
+   "kind": "original"
+  },
+  "djallen/s1": {
+   "src": "proc/djallen/s1.mp3",
+   "kind": "original"
+  },
+  "djallen/s2": {
+   "src": "proc/djallen/s2.mp3",
+   "kind": "original"
+  },
+  "djallen/s3": {
+   "src": "proc/djallen/s3.mp3",
+   "kind": "original"
+  },
+  "djallen/s4": {
+   "src": "proc/djallen/s4.mp3",
+   "kind": "original"
+  },
+  "djallen/s5": {
+   "src": "proc/djallen/s5.mp3",
+   "kind": "original"
+  },
+  "djallen/s6": {
+   "src": "proc/djallen/s6.mp3",
+   "kind": "original"
+  },
+  "djallen/s7": {
+   "src": "proc/djallen/s7.mp3",
+   "kind": "original"
+  },
+  "djallen/s8": {
+   "src": "proc/djallen/s8.mp3",
+   "kind": "original"
+  },
+  "djallen/s9": {
+   "src": "proc/djallen/s9.mp3",
+   "kind": "original"
+  },
+  "djallen/z1": {
+   "src": "simpp/djallen/z1.mp3",
+   "kind": "simplified"
+  },
+  "djallen/z2": {
+   "src": "simpp/djallen/z2.mp3",
+   "kind": "simplified"
+  },
+  "djallen/z3": {
+   "src": "simpp/djallen/z3.mp3",
+   "kind": "simplified"
+  },
+  "djallen/z4": {
+   "src": "simpp/djallen/z4.mp3",
+   "kind": "simplified"
+  },
+  "djallen/z5": {
+   "src": "proc/djallen/z5.mp3",
+   "kind": "original"
+  },
+  "djallen/z6": {
+   "src": "proc/djallen/z6.mp3",
+   "kind": "original"
+  },
+  "djallen/z7": {
+   "src": "proc/djallen/z7.mp3",
+   "kind": "original"
+  },
+  "djallen/chi": {
+   "src": "proc/djallen/chi.mp3",
+   "kind": "original"
+  },
+  "djallen/pon": {
+   "src": "proc/djallen/pon.mp3",
+   "kind": "original"
+  },
+  "djallen/kong": {
+   "src": "kc/djallen_kong.wav",
+   "kind": "kong-take"
+  },
+  "djallen/ankong": {
+   "src": "kc/djallen_ankong_r1.mp3",
+   "kind": "kong-take"
+  },
+  "djallen/addkong": {
+   "src": "kc/djallen_addkong_r1.mp3",
+   "kind": "kong-take"
+  },
+  "djallen/flower": {
+   "src": "simpp/djallen/flower.mp3",
+   "kind": "simplified"
+  },
+  "djallen/ting": {
+   "src": "proc/djallen/ting.mp3",
+   "kind": "original"
+  },
+  "djallen/hu": {
+   "src": "proc/djallen/hu.mp3",
+   "kind": "original"
+  },
+  "djallen/zimo": {
+   "src": "proc/djallen/zimo.mp3",
+   "kind": "original"
+  },
+  "djallen/pass": {
+   "src": "proc/djallen/pass.mp3",
+   "kind": "original"
+  },
+  "djallen/draw": {
+   "src": "proc/djallen/draw.mp3",
+   "kind": "original"
+  }
+ }
+}

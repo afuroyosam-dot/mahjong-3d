@@ -11,7 +11,7 @@ import { Table, nick } from './src/table.js';
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const PORT = process.env.PORT || 3000;
 const ORIGIN = (process.env.ORIGIN || '').split(',').filter(Boolean);
-const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.wasm': 'application/wasm' };
+const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.wasm': 'application/wasm', '.mp3': 'audio/mpeg' };
 const MAX_MSG = 16 * 1024, ROOM = /^(lobby|table-\d{4})$/;
 const FAST = process.env.MJ_FAST === '1';
 
@@ -29,7 +29,8 @@ const server = http.createServer((q, s) => {
   if (!f.startsWith(DIR + path.sep)) { s.writeHead(403).end(); return; }
   fs.readFile(f, (e, b) => {
     if (e) { s.writeHead(404).end('Not found'); return; }
-    s.writeHead(200, { 'content-type': TYPE[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' }).end(b);
+    const voice = p === '/voices' || p.startsWith('/voices/');
+    s.writeHead(200, { 'content-type': TYPE[path.extname(f)] || 'application/octet-stream', 'cache-control': voice ? 'public, max-age=31536000, immutable' : 'no-cache', 'x-content-type-options': 'nosniff' }).end(b);
   });
 });
 
