@@ -9,6 +9,8 @@ export const WASH_RING = 120;
 export const WASH_CHECK_EVERY = 45;
 export const WASH_FACE_UP = 420, WASH_FACE_DOWN = -420; // 千分之一，遲滯避免翻面閃爍
 export const ACT_NONE = 0, ACT_SLAP = 1, ACT_FLIP = 2, ACT_PINCH = 3;
+export const WASH_MAX_STEP = Math.round(1.42 * WASH_ONE); // 單 tick 位移上限，避免擠牆／重疊時瞬移
+export const WASH_MAX_SEP = Math.round(0.38 * WASH_ONE);
 
 const N = WASH_N, Q = WASH_Q, ONE = WASH_ONE;
 const REST_Y = Math.round((WASH_TH / 2) * ONE);
@@ -191,6 +193,13 @@ export function inputsEqual(a, b) {
     && a.pinch === b.pinch && a.pid === b.pid;
 }
 
+export function framesEqual(a, b) {
+  if (!a || !b) return a === b;
+  if ((a.autoMask | 0) !== (b.autoMask | 0) || (a.seed >>> 0) !== (b.seed >>> 0) || (a.gen | 0) !== (b.gen | 0)) return false;
+  for (let s = 0; s < 4; s++) if (!inputsEqual(a.seats?.[s], b.seats?.[s])) return false;
+  return true;
+}
+
 export function quantizeHand(x, z, vx, vz) {
   return {
     x: clamp(toQ(x), -34 * ONE, 34 * ONE),
@@ -218,6 +227,7 @@ export function makeWashSim() {
   const pinchBy = new Int8Array(N);
   const flipT = new Uint8Array(N);
   const head = new Int16Array(GW * GH), next = new Int16Array(N);
+  const stepX = new Int32Array(N), stepZ = new Int32Array(N);
   const palms = Array.from({ length: 16 }, () => ({ on: 0, x: 0, z: 0, vx: 0, vz: 0, sp: 0, pinch: 0, pid: 0, cd: 0, auto: 0 }));
   let tick = 0, hits = 0, flips = 0, seed = 1, gen = 0, autoMask = 0, flipUpAt = -999;
   const holdUp = new Uint8Array(N);
@@ -424,8 +434,10 @@ export function makeWashSim() {
             if (d < 8) { dx = 40; dz = 0; d = 40; }
             const nx = Math.trunc(dx * ONE / d), nz = Math.trunc(dz * ONE / d);
             const pen = MIN_D - d;
-            x[i] -= Math.trunc(nx * pen / (2 * ONE)); z[i] -= Math.trunc(nz * pen / (2 * ONE));
-            x[j] += Math.trunc(nx * pen / (2 * ONE)); z[j] += Math.trunc(nz * pen / (2 * ONE));
+            let sep = Math.trunc(pen / 2);
+            if (sep > WASH_MAX_SEP) sep = WASH_MAX_SEP;
+            x[i] -= Math.trunc(nx * sep / ONE); z[i] -= Math.trunc(nz * sep / ONE);
+            x[j] += Math.trunc(nx * sep / ONE); z[j] += Math.trunc(nz * sep / ONE);
             const rvx = vx[j] - vx[i], rvz = vz[j] - vz[i];
             const vn = Math.trunc((rvx * nx + rvz * nz) / ONE);
             if (vn < 0) {
@@ -491,15 +503,29 @@ export function makeWashSim() {
       } else {
         y[i] = REST_Y; vy[i] = 0;
       }
-      if (x[i] > WALL_Q) { x[i] = WALL_Q; if (vx[i] > 0) vx[i] = -Math.trunc(vx[i] * 28 / 100); }
-      else if (x[i] < -WALL_Q) { x[i] = -WALL_Q; if (vx[i] < 0) vx[i] = -Math.trunc(vx[i] * 28 / 100); }
-      if (z[i] > WALL_Q) { z[i] = WALL_Q; if (vz[i] > 0) vz[i] = -Math.trunc(vz[i] * 28 / 100); }
-      else if (z[i] < -WALL_Q) { z[i] = -WALL_Q; if (vz[i] < 0) vz[i] = -Math.trunc(vz[i] * 28 / 100); }
-      if (x[i] > HALF_Q + ONE || x[i] < -HALF_Q - ONE || z[i] > HALF_Q + ONE || z[i] < -HALF_Q - ONE) {
-        x[i] = clamp(x[i], -32 * ONE, 32 * ONE); z[i] = clamp(z[i], -32 * ONE, 32 * ONE); vx[i] = 0; vz[i] = 0;
+      if (x[i] > WALL_Q) {
+        const over = x[i] - WALL_Q;
+        x[i] -= over > WASH_MAX_SEP ? WASH_MAX_SEP : over;
+        if (vx[i] > 0) vx[i] = -Math.trunc(vx[i] * 28 / 100);
+      } else if (x[i] < -WALL_Q) {
+        const over = -WALL_Q - x[i];
+        x[i] += over > WASH_MAX_SEP ? WASH_MAX_SEP : over;
+        if (vx[i] < 0) vx[i] = -Math.trunc(vx[i] * 28 / 100);
       }
+      if (z[i] > WALL_Q) {
+        const over = z[i] - WALL_Q;
+        z[i] -= over > WASH_MAX_SEP ? WASH_MAX_SEP : over;
+        if (vz[i] > 0) vz[i] = -Math.trunc(vz[i] * 28 / 100);
+      } else if (z[i] < -WALL_Q) {
+        const over = -WALL_Q - z[i];
+        z[i] += over > WASH_MAX_SEP ? WASH_MAX_SEP : over;
+        if (vz[i] < 0) vz[i] = -Math.trunc(vz[i] * 28 / 100);
+      }
+      if (x[i] > HALF_Q + ONE) { x[i] -= Math.min(x[i] - 32 * ONE, WASH_MAX_STEP); vx[i] = Math.min(vx[i], 0); }
+      else if (x[i] < -HALF_Q - ONE) { x[i] += Math.min(-32 * ONE - x[i], WASH_MAX_STEP); vx[i] = Math.max(vx[i], 0); }
+      if (z[i] > HALF_Q + ONE) { z[i] -= Math.min(z[i] - 32 * ONE, WASH_MAX_STEP); vz[i] = Math.min(vz[i], 0); }
+      else if (z[i] < -HALF_Q - ONE) { z[i] += Math.min(-32 * ONE - z[i], WASH_MAX_STEP); vz[i] = Math.max(vz[i], 0); }
     }
-    pinchBy.fill(-1);
   }
 
   function applySeat(seat, inp) {
@@ -556,11 +582,25 @@ export function makeWashSim() {
     face[best] = 1; holdUp[best] = 48; flipUpAt = tick; flips++;
   }
 
+  function capTickMotion(px, pz) {
+    for (let i = 0; i < N; i++) {
+      if (!live[i] || pinchBy[i] >= 0) continue;
+      const dx = x[i] - px[i], dz = z[i] - pz[i];
+      const d = hypotQSafe(dx, dz);
+      if (d <= WASH_MAX_STEP) continue;
+      x[i] = px[i] + Math.trunc(dx * WASH_MAX_STEP / d);
+      z[i] = pz[i] + Math.trunc(dz * WASH_MAX_STEP / d);
+      const hs = hypotQSafe(vx[i], vz[i]);
+      if (hs > VMAX) { vx[i] = Math.trunc(vx[i] * VMAX / hs); vz[i] = Math.trunc(vz[i] * VMAX / hs); }
+    }
+  }
+
   function step(frame) {
     const seats = frame && frame.seats ? frame.seats : frame;
     autoMask = (frame && frame.autoMask != null) ? frame.autoMask | 0 : autoMask;
     if (frame && frame.seed != null) seed = frame.seed >>> 0;
     if (frame && frame.gen != null) gen = frame.gen | 0;
+    stepX.set(x); stepZ.set(z);
     for (let p = 0; p < palms.length; p++) palms[p].cd = Math.max(0, palms[p].cd - 1);
     for (let s = 0; s < 4; s++) applySeat(s, seats ? seats[s] : null);
     applyTableAuto();
@@ -569,7 +609,9 @@ export function makeWashSim() {
     integrate();
     collide();
     collide();
+    capTickMotion(stepX, stepZ);
     settle();
+    pinchBy.fill(-1);
     tick++;
     return tick;
   }
@@ -646,21 +688,21 @@ export function makeWashLockstep(sim) {
     return localTick;
   }
 
-  function applyCanonical(t, frame) {
+  function applyCanonical(t, frame, maxReplay) {
     t = t | 0;
     canon[slot(t)] = cloneFrame(frame);
     if (t >= localTick) return 0;
-    if (localTick - t > RING - 2) {
-      sim.restore(snaps[slot(t)] || sim.save());
-      return -1;
-    }
+    const usedFrame = used[slot(t)];
+    if (usedFrame && framesEqual(usedFrame, canon[slot(t)])) return 0;
+    if (localTick - t > RING - 2) return -1; // 過期封包不硬還原舊快照，避免牌位瞬移
     const now = localTick;
     const snap = snaps[slot(t)];
     if (!snap) return -1;
     sim.restore(snap);
     localTick = t;
     let auto = frame.autoMask | 0;
-    for (let k = t; k < now; k++) {
+    const limit = maxReplay > 0 ? Math.min(now, t + (maxReplay | 0)) : now;
+    for (let k = t; k < limit; k++) {
       const src = canon[slot(k)] || used[slot(k)] || frame;
       const inp = cloneFrame(src);
       if (canon[slot(k)]) auto = canon[slot(k)].autoMask | 0;
@@ -670,7 +712,15 @@ export function makeWashLockstep(sim) {
       localTick++;
       if (onStep) onStep();
     }
-    return now - t;
+    return localTick - t;
+  }
+
+  function oldestMismatch() {
+    for (let k = Math.max(0, localTick - (RING - 2)); k < localTick; k++) {
+      const c = canon[slot(k)], u = used[slot(k)];
+      if (c && u && !framesEqual(c, u)) return k;
+    }
+    return -1;
   }
 
   return {
@@ -678,7 +728,7 @@ export function makeWashLockstep(sim) {
     set tick(v) { localTick = v | 0; },
     set onStep(f) { onStep = f; },
     predicted, snaps, used, canon,
-    step, applyCanonical, remember,
+    step, applyCanonical, remember, oldestMismatch,
     reset(t) { localTick = t | 0; snaps.fill(null); used.fill(null); canon.fill(null); }
   };
 }

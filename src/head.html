@@ -58,9 +58,13 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 .seat.side{flex-direction:column;gap:3px;padding:5px 9px}.seat.side .n{max-width:106px}
 .seat.free .n{color:var(--dim)}.seat.ok{box-shadow:0 0 0 2.5px var(--tile)}.seat.turn{box-shadow:0 0 0 3px #ffd86b}.seat.on{pointer-events:none}
 .seat .kick,.ps .kick{display:none;min-width:36px;min-height:36px;padding:0 8px;border-radius:8px;background:#c4212d;color:#fff;font:700 16px/1 var(--sans);box-shadow:none}
-.seat.hostkick,.ps.hostkick{pointer-events:auto}
-.seat.hostkick .kick,.ps.hostkick .kick{display:inline-grid;place-items:center}
-.hotw .seat .kick,.rub .seat .kick,.hotw .ps .kick,.rub .ps .kick{display:none!important;pointer-events:none!important}
+.seat .kick{display:none!important;pointer-events:none!important}
+.ps.hostkick{pointer-events:auto}
+.ps.hostkick .kick{display:inline-grid;place-items:center}
+.hotw .ps .kick,.rub .ps .kick{display:none!important;pointer-events:none!important}
+#kicklist{display:grid;gap:6px;margin-top:8px;pointer-events:auto}
+#kicklist[hidden]{display:none!important}
+#kicklist button{min-height:36px;padding:4px 10px;border-radius:8px;background:#c4212d;color:#fff;font:700 13px/1.2 var(--sans)}
 @media (pointer:coarse){.seat .kick,.ps .kick{min-width:44px;min-height:44px}}
 #dock{position:absolute;bottom:0;left:0;right:0;padding:10px 14px max(24px,env(safe-area-inset-bottom));display:grid;gap:12px;justify-items:center;pointer-events:none;z-index:5}
 #dock>*{pointer-events:auto}
@@ -225,7 +229,7 @@ body.shake #stage{animation:shake .42s ease-in-out}
   <div id="bye" role="alertdialog" aria-labelledby="byeh" aria-describedby="byet" hidden><div><h2 id="byeh">要離桌嗎？</h2><p id="byet"></p><div><button class="tile" id="go">離桌</button><button class="tile" id="stay">留下來</button></div></div></div>
   <div id="kickask" role="alertdialog" aria-labelledby="kickh" aria-describedby="kickt" hidden><div><h2 id="kickh">要踢出這位玩家嗎？</h2><p id="kickt"></p><div><button class="tile" id="kickgo">踢出</button><button class="tile" id="kickstay">取消</button></div></div></div>
   <div id="rules" role="dialog" aria-label="這桌的規則" hidden></div>
-  <div id="info" hidden><button type="button" id="infob" aria-expanded="false" aria-controls="infod"></button><div id="infod" hidden></div></div>
+  <div id="info" hidden><button type="button" id="infob" aria-expanded="false" aria-controls="infod"></button><div id="infod" hidden></div><div id="kicklist" hidden></div></div>
   <p id="dtip" role="status" hidden></p>
   <div id="play"><div id="acts"></div><div id="clock" hidden><span></span></div></div>
   <div id="hua" role="status" hidden><span></span><b>補花</b><div></div></div>
