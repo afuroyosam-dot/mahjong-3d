@@ -407,8 +407,9 @@ export class Table {
       const w = E.r?.w.find(x => x.s === s); let k = 0;
       for (const [i, p, q] of this.rowOf(E, s)) {
         const g = p.map(v => v.toFixed(2)) + '|' + q.map(v => v.toFixed(2)); if (this.goal[i] === g) continue; this.goal[i] = g;
-        const last = w && i === w.id, dl = wait ? wait(i) : w ? (last ? 1.75 : .7 + k++ * .05) : 0; if (last) delete this.loose[i];
-        this.sim.go(i, p, q, { t: dl, d: last ? .22 : d, h: last ? 7 : wait && dl || d > .3 ? 5 : 1, then: last ? () => { this.sim.S.hits += 6; this.sim.S.loud = 1; } : undefined });
+        const last = w && i === w.id, drawn = !wait && !w && E.dr === i && (E.s === 'act' || E.s === 'hua');
+        const dl = wait ? wait(i) : w ? (last ? 1.75 : .7 + k++ * .05) : 0; if (last) delete this.loose[i];
+        this.sim.go(i, p, q, { t: dl, d: last ? .22 : drawn ? .42 : d, h: last ? 7 : drawn ? 5 : wait && dl || d > .3 ? 5 : 1, then: last ? () => { this.sim.S.hits += 6; this.sim.S.loud = 1; } : undefined });
       }
     }
   }
@@ -507,7 +508,12 @@ export class Table {
     if (E.s === 'hua' && !E.r) { if (now - this.stepT > (this.fast ? 40 : 650)) this.bloom(now, this.fast ? 60 : 700); return; }
     const age = now - this.stepT, robot = s => !G.seats[s] || isCpu(G.seats[s]) || this.players.get(G.seats[s])?.gone;
     const quick = Math.min(5, G.rule.s) * 1000;
-    if (E.s === 'draw') { if (age > (robot(E.t) ? (this.fast ? 40 : 550) : (this.fast ? 200 : quick))) this.perform(E.t, 'draw'); }
+    if (E.s === 'draw') {
+      // 喊牌窗結束、上一張打出的牌停穩後，停一小拍再從牌頭自動摸牌，讓人看得到牌離牆入手。
+      if (age < (this.fast ? 40 : 550)) return;
+      if ((this.sim.busy() || Object.keys(this.loose).length) && age < (this.fast ? 120 : 1400)) return;
+      this.perform(E.t, 'draw');
+    }
     else if (E.s === 'act') {
       if (this.mindlessSeat(E.t)) { if (age > (this.fast ? 40 : 1000)) { const mv = this.mindlessPlay(E, E.t); if (mv) this.perform(E.t, ...mv); } }
       else if (robot(E.t)) { if (age > (this.fast ? 40 : 1000)) this.perform(E.t, ...X.bot(E, E.t)); }
