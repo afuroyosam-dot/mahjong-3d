@@ -67,7 +67,7 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 #pslots .tile[aria-pressed=true]{background:var(--jade2);color:var(--ink)}#precb{background:#c4212d;color:#fff}#pdel{background:#4a1a26;color:var(--ink);box-shadow:0 6px 0 #2a0c14}
 #pmsg{position:absolute;left:50%;top:10px;transform:translateX(-50%);margin:0;max-width:56%;width:max-content;text-align:center;font-size:18px;font-weight:700;line-height:1.35;background:#240b13d9;border-radius:12px;padding:7px 18px}
 .prac #panel,.prac #seats,.prac #bar,.prac #dock,.prac #info,.prac #preset{display:none}
-#auto{display:flex;gap:10px;pointer-events:auto}#auto .tile{padding:6px 10px;font-size:15px;line-height:1.25;min-width:84px}#auto small{display:block;font-size:13px;font-weight:500}
+#auto{display:flex;gap:10px;pointer-events:auto}#auto .tile{padding:6px 10px;font-size:15px;line-height:1.25;min-width:96px}
 #autob[aria-pressed=true]{background:var(--jade2);color:var(--ink)}
 .land #auto{position:absolute;right:12px;top:146px;display:grid;gap:12px;width:108px}
 /* 橫式：控制列靠兩側，桌面佔滿中間 */
@@ -181,7 +181,7 @@ i{font-style:normal}#acts i,#res i{display:inline-block;width:27px;height:36px;b
         <button class="tile" data-m="1" aria-pressed="false">捏牌</button>
         <button class="tile" data-m="2" aria-pressed="false">拍桌</button>
       </div>
-      <div id="auto" hidden><button class="tile" id="autob" aria-pressed="false">自動洗<small></small></button></div>
+      <div id="auto" hidden><button class="tile" id="autob" aria-pressed="false">自動代搓</button></div>
       <button class="tile" id="ready"></button>
     </div>
   </div>
