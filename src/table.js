@@ -39,7 +39,7 @@ export class Table {
     this.rollT = 0; this.askT = 0; this.gotT = 0; this.dealT = 0; this.stepT = 0; this.pickT = 0; this.openT = 0;
     this.hash = null; this.salt = null; this.wallOrder = null; this.proof = null;
     this.gathering = false; this.dirty = true; this.forcePush = true; this.lastPush = 0; this.lastJson = 0; this.nb = null;
-    this._hide = null; this.poseSeq = 0; this.poseKeyAt = 0; this.posePh = -1; this.poseGather = -1;
+    this._hide = null; this.hh = null; this.poseSeq = 0; this.poseKeyAt = 0; this.posePh = -1; this.poseGather = -1;
     this.poseOrder = new Uint8Array(144); this.poseIds = new Uint16Array(144); this.poseHide = new Uint8Array(144);
     this.poseQ = new Int16Array(144 * 7); this.poseHas = new Uint8Array(144); this.poseBuf = makePoseBuf();
     this.poseSlots = Array.from({ length: 144 }, () => ({ id: 0, p: [0, 0, 0, 0, 0, 0, 1], o: 0, g: 0, k: undefined }));
@@ -475,7 +475,7 @@ export class Table {
   hostAuto(now, alive) {
     const G = this.G;
     if (!hot(G.ph)) {
-      this.bh = null;
+      this.bh = null; this.hh = null;
       for (const p of this.players.values()) { p.autoStir = false; p.autoT0 = 0; }
       return;
     }
@@ -494,6 +494,17 @@ export class Table {
       bh[s] = hs.length === 1 ? hs[0] : hs;
     }
     this.bh = bh;
+    this.hh = this.humanHands();
+  }
+  humanHands() {
+    const hh = {};
+    for (let s = 0; s < 4; s++) {
+      const id = this.G.seats[s]; if (!id || isCpu(id)) continue;
+      const p = this.players.get(id); if (!p || p.gone) continue;
+      const hs = (Array.isArray(p.hands) ? p.hands : []).filter(h => Array.isArray(h) && h.length >= 2).map(h => [h[0], h[1], h[2] === 1 ? 1 : 0]);
+      if (hs.length) hh[s] = hs.length === 1 ? hs[0] : hs;
+    }
+    return hh;
   }
   hostPlay(now) {
     const G = this.G, X = this.X;
@@ -553,7 +564,7 @@ export class Table {
     if (this.hostGonePastGrace()) this.transferHost();
     this.referee();
     if (!hot(G.ph)) {
-      this.bh = null;
+      this.bh = null; this.hh = null;
       for (const p of this.players.values()) { p.autoStir = false; p.autoT0 = 0; }
     }
     const simNeed = this.needsSim();
@@ -714,7 +725,7 @@ export class Table {
       t: 'st', code: this.code, me: playerId, seat, g, view, tiles,
       host: this.host, hostId: this.host, hostSeat, isHost: playerId === this.host,
       dice: G.dc || 0, hash: this.hash, proof: G.ph === PH.end || G.ph === PH.look ? this.proof : null,
-      bh: hot(G.ph) ? this.bh : null, sim: this.needsSim(), bin: lite ? 1 : 0
+      bh: hot(G.ph) ? this.bh : null, hh: hot(G.ph) ? (this.hh || this.humanHands()) : null, sim: this.needsSim(), bin: lite ? 1 : 0
     };
   }
   snapshots(lite) {
