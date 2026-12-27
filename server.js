@@ -11,7 +11,7 @@ import { Table, nick } from './src/table.js';
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const PORT = process.env.PORT || 3000;
 const ORIGIN = (process.env.ORIGIN || '').split(',').filter(Boolean);
-const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.wasm': 'application/wasm' };
+const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 const MAX_MSG = 16 * 1024, ROOM = /^(lobby|table-\d{4})$/;
 const FAST = process.env.MJ_FAST === '1';
 

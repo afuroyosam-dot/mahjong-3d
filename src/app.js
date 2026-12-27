@@ -611,41 +611,83 @@ function drawResult(E, G, who, seated) {
 }
 
 /* ---------- 牌面 ---------- */
-const TXT = [...'一二三四五六七八九'].map(c => c + '萬'), FL = '春夏秋冬梅蘭竹菊';
+const TXT = [...'一二三四五六七八九'], FL = '春夏秋冬梅蘭竹菊';
 function atlas() {
   const S = 2, W = 144, H = 192, c = document.createElement('canvas'); c.width = W*8*S; c.height = H*6*S;
-  const g = c.getContext('2d'), FACE = '#fff6e4', K = '#0b1424', RD = '#d0121c', GR = '#0a7a45', BL = '#0b3d96';
-  g.scale(S, S); g.fillStyle = FACE; g.fillRect(0, 0, W*8, H*6); g.textAlign = 'center'; g.textBaseline = 'middle';
-  const tx = (s, x, y, z, col) => { g.font = `900 ${z}px "Noto Serif TC","Songti TC","PMingLiU","Noto Serif CJK TC",serif`; g.lineJoin = 'round'; g.miterLimit = 2; g.strokeStyle = col; g.lineWidth = Math.max(2.4, z*.05); g.strokeText(s, x, y); g.fillStyle = col; g.fillText(s, x, y); };
-  const yi = () => { g.fillStyle = K; g.beginPath(); g.roundRect(18, 38, 108, 22, 5); g.fill(); }; // 一萬的「一」畫成粗墨條，手機上也看得清楚
-  const dot = (x, y, r, col) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, r+1.4, 0, 7); g.fill(); for (const [k, f] of [[1, col], [.7, FACE], [.48, col], [.18, FACE]]) { g.fillStyle = f; g.beginPath(); g.arc(x, y, r*k, 0, 7); g.fill(); } };
-  const bam = (x, y, h, col, a = 0) => { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = col; for (const s of [-1, 1]) { g.beginPath(); g.roundRect(-10, s > 0 ? 1.5 : -h/2, 20, h/2-1.5, 6); g.fill(); }
-    g.fillRect(-12.5, -4.5, 25, 9); g.fillStyle = '#fff6e4bb'; g.fillRect(-1.6, -h/2+7, 3.2, h/2-13); g.fillRect(-1.6, 7, 3.2, h/2-13); g.restore(); };
-  const X = [40, 72, 104], Y = [44, 96, 148];
-  const pins = [[[72,96,50,RD]], [[72,50,30,GR],[72,142,30,BL]], [[34,40,27,BL],[72,96,27,RD],[110,152,27,GR]], [[40,50,28,BL],[104,50,28,GR],[40,142,28,GR],[104,142,28,BL]],
-    [[36,44,26,BL],[108,44,26,GR],[72,96,26,RD],[36,148,26,GR],[108,148,26,BL]], [[40,38,25,GR],[104,38,25,GR],[40,100,25,RD],[104,100,25,RD],[40,154,25,RD],[104,154,25,RD]],
-    [[30,30,21,GR],[72,46,21,GR],[114,62,21,GR],[42,112,24,RD],[102,112,24,RD],[42,160,24,RD],[102,160,24,RD]],
-    [0,1,2,3].flatMap(r => [[44,28+r*46,23,BL],[100,28+r*46,23,BL]]), Y.flatMap((y, r) => X.map(x => [x+(x-72)*.22, y, 21, [GR,RD,BL][r]]))];
-  const sou = [null, [[72,50,76,GR],[72,142,76,BL]], [[72,50,76,RD],[40,142,76,GR],[104,142,76,GR]], [[40,50,76,GR],[104,50,76,BL],[40,142,76,BL],[104,142,76,GR]],
-    [[32,50,76,GR],[112,50,76,BL],[72,96,76,RD],[32,142,76,BL],[112,142,76,GR]], [50,142].flatMap(y => X.map(x => [x, y, 76, y < 90 ? GR : BL])),
-    [[72,34,54,RD], ...[96,154].flatMap(y => X.map(x => [x, y, 52, x === 72 ? BL : GR]))],
-    [[28,50,72,GR],[56,54,68,GR,.42],[88,54,68,GR,-.42],[116,50,72,GR],[28,142,72,BL],[56,138,68,BL,-.42],[88,138,68,BL,.42],[116,142,72,BL]],
-    Y.flatMap(y => X.map((x, i) => [x, y, 52, [GR,RD,BL][i]]))];
+  const g = c.getContext('2d'), FACE = '#fbf3df', INK = '#1C2A3A', VERM = '#C83228', JADE = '#1D7A4E', COBALT = '#1F5696', GOLD = '#C9922E', HI = '#fff8ea', SH = '#5a4030';
+  const FONT = '"TileKai","LXGW WenKai TC","Noto Serif TC",serif';
+  g.scale(S, S); g.fillStyle = FACE; g.fillRect(0, 0, W*8, H*6); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineCap = 'round';
+  const carve = (draw, col) => { g.save(); g.translate(-1.15, -1.15); g.globalAlpha = .22; draw(SH); g.restore(); g.save(); g.translate(1.05, 1.2); g.globalAlpha = .62; draw(HI); g.restore(); draw(col); };
+  const tx = (s, x, y, z, col) => carve(c => { g.font = `500 ${z}px ${FONT}`; g.strokeStyle = c; g.lineWidth = Math.max(1.6, z*.028); g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y); }, col);
+  const yi = () => carve(col => { g.fillStyle = col; g.beginPath(); g.moveTo(27, 58); g.bezierCurveTo(22, 52, 30, 47, 40, 51); g.bezierCurveTo(62, 46, 90, 45, 108, 48); g.bezierCurveTo(118, 46, 124, 50, 121, 57); g.quadraticCurveTo(130, 62, 122, 70); g.quadraticCurveTo(116, 74, 108, 68); g.bezierCurveTo(86, 64, 58, 66, 40, 67); g.bezierCurveTo(30, 68, 24, 64, 27, 58); g.fill(); }, INK);
+  const coin = (x, y, r, col) => carve(c => {
+    g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+    g.fillStyle = FACE; g.beginPath(); g.arc(x, y, r*.74, 0, 7); g.fill();
+    g.strokeStyle = c; g.lineWidth = Math.max(1.5, r*.11); g.beginPath(); g.arc(x, y, r*.54, 0, 7); g.stroke();
+    g.fillStyle = c; g.beginPath(); g.arc(x, y, r*.2, 0, 7); g.fill();
+    for (let i = 0; i < 8; i++) { const a = i*Math.PI/4; g.beginPath(); g.arc(x+Math.cos(a)*r*.38, y+Math.sin(a)*r*.38, Math.max(1.3, r*.075), 0, 7); g.fill(); }
+  }, col);
+  const lotus = () => {
+    coin(72, 96, 44, VERM);
+    g.fillStyle = JADE; g.beginPath(); g.arc(72, 96, 28, 0, 7); g.fill();
+    g.fillStyle = FACE; g.beginPath(); g.arc(72, 96, 22, 0, 7); g.fill();
+    for (let i = 0; i < 8; i++) { const a = i*Math.PI/4 - Math.PI/2; g.fillStyle = i % 2 ? GOLD : VERM; g.beginPath(); g.ellipse(72+Math.cos(a)*13, 96+Math.sin(a)*13, 6.2, 10.5, a, 0, 7); g.fill(); }
+    g.fillStyle = GOLD; g.beginPath(); g.arc(72, 96, 6.5, 0, 7); g.fill();
+    g.fillStyle = VERM; g.beginPath(); g.arc(72, 96, 3.2, 0, 7); g.fill();
+  };
+  const bam = (x, y, h, col, a = 0) => { g.save(); g.translate(x, y); g.rotate(a); carve(c => {
+    g.fillStyle = c; const w = 8.4, n = h/2;
+    g.beginPath(); g.moveTo(-w+1.4, -n+2); g.quadraticCurveTo(-w-1.2, -n*.45, -w+.6, -2.2); g.lineTo(w-.6, -2.2); g.quadraticCurveTo(w+1.2, -n*.45, w-1.4, -n+2); g.quadraticCurveTo(0, -n-1.2, -w+1.4, -n+2); g.fill();
+    g.beginPath(); g.moveTo(-w+.6, 2.2); g.quadraticCurveTo(-w-1.2, n*.45, -w+1.4, n-2); g.quadraticCurveTo(0, n+1.2, w-1.4, n-2); g.quadraticCurveTo(w+1.2, n*.45, w-.6, 2.2); g.closePath(); g.fill();
+    g.fillRect(-w-2.2, -3.4, w*2+4.4, 6.8);
+    g.fillStyle = FACE; g.globalAlpha = .55; g.fillRect(-1.5, -n+7, 3, n-12); g.fillRect(-1.5, 8, 3, n-12); g.globalAlpha = 1;
+  }, col); g.restore(); };
+  const bird = () => {
+    for (let i = -3; i <= 3; i++) carve(col => { g.save(); g.translate(58, 128); g.rotate(i*.22 + .08); g.fillStyle = i % 2 ? COBALT : JADE; g.beginPath(); g.ellipse(0, 28, 7.2, 30, 0, 0, 7); g.fill(); g.fillStyle = i % 2 ? VERM : GOLD; g.beginPath(); g.arc(0, 52, 4.4, 0, 7); g.fill(); g.restore(); }, JADE);
+    carve(col => { g.fillStyle = col; g.beginPath(); g.ellipse(78, 98, 26, 32, .28, 0, 7); g.fill(); }, JADE);
+    carve(col => { g.fillStyle = col; g.beginPath(); g.ellipse(70, 102, 12, 22, .45, 0, 7); g.fill(); }, COBALT);
+    carve(col => { g.fillStyle = col; g.beginPath(); g.arc(92, 58, 17, 0, 7); g.fill(); g.beginPath(); g.moveTo(106, 54); g.quadraticCurveTo(124, 58, 108, 66); g.quadraticCurveTo(104, 60, 106, 54); g.fill(); }, VERM);
+    g.fillStyle = GOLD; g.beginPath(); g.moveTo(107, 56); g.lineTo(122, 59); g.lineTo(107, 63); g.fill();
+    g.fillStyle = FACE; g.beginPath(); g.arc(96, 55, 4.6, 0, 7); g.fill(); g.fillStyle = INK; g.beginPath(); g.arc(97, 55, 2.3, 0, 7); g.fill();
+    g.fillStyle = GOLD; g.beginPath(); g.ellipse(86, 46, 5, 8, -.4, 0, 7); g.fill();
+    g.strokeStyle = GOLD; g.lineWidth = 2.2; g.beginPath(); g.moveTo(74, 126); g.lineTo(70, 142); g.moveTo(84, 126); g.lineTo(88, 142); g.stroke();
+  };
+  const fret = (x, y, sx, sy) => { g.save(); g.translate(x, y); g.scale(sx, sy); g.strokeStyle = COBALT; g.lineWidth = 2.4; g.beginPath(); g.moveTo(0, 14); g.lineTo(0, 0); g.lineTo(14, 0); g.moveTo(4, 14); g.lineTo(4, 4); g.lineTo(14, 4); g.stroke(); g.restore(); };
+  const white = () => carve(col => { g.strokeStyle = col; g.lineWidth = 7; g.beginPath(); g.roundRect(24, 30, 96, 132, 10); g.stroke(); g.lineWidth = 3.2; g.beginPath(); g.roundRect(36, 42, 72, 108, 7); g.stroke(); }, COBALT);
+  const petal = (x, y, n, rx, ry, col, rot = 0) => { for (let i = 0; i < n; i++) { const a = rot + i*Math.PI*2/n; g.fillStyle = col; g.beginPath(); g.ellipse(x+Math.cos(a)*rx, y+Math.sin(a)*ry, rx*.72, ry*.72, a, 0, 7); g.fill(); } };
+  const emblem = f => {
+    const x = 100, y = 46;
+    if (f === 0) { petal(x, y, 5, 9, 9, VERM, -.3); g.fillStyle = GOLD; g.beginPath(); g.arc(x, y, 4.2, 0, 7); g.fill(); }
+    else if (f === 1) { g.fillStyle = GOLD; g.beginPath(); g.arc(x+10, y-10, 5.2, 0, 7); g.fill(); g.fillStyle = VERM; g.beginPath(); g.ellipse(x-2, y-4, 5, 11, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(x-11, y+3, 9, 5, -.55, 0, 7); g.fill(); g.beginPath(); g.ellipse(x+7, y+3, 9, 5, .55, 0, 7); g.fill(); g.fillStyle = GOLD; g.beginPath(); g.arc(x-2, y+2, 3.2, 0, 7); g.fill(); }
+    else if (f === 2) { g.fillStyle = VERM; g.beginPath(); g.moveTo(x, y-14); g.lineTo(x+6, y-4); g.lineTo(x+14, y-6); g.lineTo(x+8, y+2); g.lineTo(x+12, y+12); g.lineTo(x, y+6); g.lineTo(x-12, y+12); g.lineTo(x-8, y+2); g.lineTo(x-14, y-6); g.lineTo(x-6, y-4); g.closePath(); g.fill(); g.strokeStyle = GOLD; g.lineWidth = 1.6; g.beginPath(); g.moveTo(x, y-10); g.lineTo(x, y+8); g.stroke(); }
+    else if (f === 3) { g.strokeStyle = COBALT; g.lineWidth = 2.4; for (let i = 0; i < 6; i++) { const a = i*Math.PI/3; g.beginPath(); g.moveTo(x, y); g.lineTo(x+Math.cos(a)*13, y+Math.sin(a)*13); g.moveTo(x+Math.cos(a)*7, y+Math.sin(a)*7); g.lineTo(x+Math.cos(a)*7+Math.cos(a+.7)*5, y+Math.sin(a)*7+Math.sin(a+.7)*5); g.stroke(); } }
+    else if (f === 4) { petal(x, y, 5, 9, 9, JADE, -.2); g.fillStyle = GOLD; g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); }
+    else if (f === 5) { g.strokeStyle = JADE; g.lineWidth = 2.2; g.beginPath(); g.moveTo(x, y+12); g.quadraticCurveTo(x-2, y, x, y-12); g.stroke(); g.fillStyle = JADE; g.beginPath(); g.ellipse(x, y-8, 4.5, 10, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(x-9, y+1, 8, 4.2, -.7, 0, 7); g.fill(); g.beginPath(); g.ellipse(x+9, y+1, 8, 4.2, .7, 0, 7); g.fill(); g.fillStyle = GOLD; g.beginPath(); g.arc(x, y+1, 3, 0, 7); g.fill(); }
+    else if (f === 6) { g.fillStyle = JADE; for (const s of [-1, 0, 1]) { g.beginPath(); g.ellipse(x+s*8, y+2, 4.2, 14, s*.35, 0, 7); g.fill(); } g.fillStyle = GOLD; g.fillRect(x-1.4, y-12, 2.8, 24); }
+    else { petal(x, y, 12, 10, 10, JADE); petal(x, y, 8, 6, 6, GOLD, .2); g.fillStyle = VERM; g.beginPath(); g.arc(x, y, 3.2, 0, 7); g.fill(); }
+  };
+  const badge = (n, col) => { carve(c => { g.fillStyle = c; g.beginPath(); g.roundRect(20, 26, 28, 28, 8); g.fill(); g.fillStyle = FACE; g.font = `500 22px ${FONT}`; g.fillText(String(n), 34, 41); }, col); };
+  const X = [42, 72, 102], Y = [50, 96, 142];
+  const pins = [null, [[72,54,26,JADE],[72,138,26,COBALT]], [[38,46,23,COBALT],[72,96,23,VERM],[106,146,23,JADE]], [[42,54,24,COBALT],[102,54,24,JADE],[42,138,24,JADE],[102,138,24,COBALT]],
+    [[40,50,22,COBALT],[104,50,22,JADE],[72,96,22,VERM],[40,142,22,JADE],[104,142,22,COBALT]], [[42,46,21,JADE],[102,46,21,JADE],[42,96,21,VERM],[102,96,21,VERM],[42,146,21,VERM],[102,146,21,VERM]],
+    [[36,40,18,JADE],[72,52,18,JADE],[108,64,18,JADE],[46,112,20,VERM],[98,112,20,VERM],[46,150,20,VERM],[98,150,20,VERM]],
+    [0,1,2,3].flatMap(r => [[46,40+r*36,19,COBALT],[98,40+r*36,19,COBALT]]), Y.flatMap((y, r) => X.map(x => [x+(x-72)*.12, y, 18, [JADE,VERM,COBALT][r]]))];
+  const sou = [null, [[72,54,64,JADE],[72,138,64,COBALT]], [[72,54,64,VERM],[44,138,64,JADE],[100,138,64,JADE]], [[44,54,64,JADE],[100,54,64,COBALT],[44,138,64,COBALT],[100,138,64,JADE]],
+    [[38,54,64,JADE],[106,54,64,COBALT],[72,96,64,VERM],[38,138,64,COBALT],[106,138,64,JADE]], [54,138].flatMap(y => X.map(x => [x, y, 64, y < 90 ? JADE : COBALT])),
+    [[72,42,50,VERM], ...[100,150].flatMap(y => X.map(x => [x, y, 48, x === 72 ? COBALT : JADE]))],
+    [[34,54,60,JADE],[58,58,56,JADE,.38],[86,58,56,JADE,-.38],[110,54,60,JADE],[34,138,60,COBALT],[58,134,56,COBALT,-.38],[86,134,56,COBALT,.38],[110,138,60,COBALT]],
+    Y.flatMap(y => X.map((x, i) => [x, y, 46, [JADE,VERM,COBALT][i]]))];
   for (let k = 0; k < 42; k++) {
     g.save(); g.translate((k % 8)*W, Math.floor(k/8)*H); g.beginPath(); g.rect(0, 0, W, H); g.clip();
-    if (k < 9) { if (k === 0) yi(); else tx(TXT[k][0], 72, 52, 92, K); tx('萬', 72, 140, 96, RD); }
-    else if (k < 18) { pins[k-9].forEach(a => dot(...a)); if (k === 9) for (let i = 0; i < 8; i++) { g.fillStyle = GR; g.beginPath(); g.arc(72+32*Math.cos(i*.785), 96+32*Math.sin(i*.785), 6, 0, 7); g.fill(); } }
-    else if (k === 18) { // 一條：自己畫的小雀
-      for (let i = -2; i < 3; i++) { g.save(); g.translate(66, 118); g.rotate(i*.3 + .15); g.fillStyle = i % 2 ? BL : GR; g.beginPath(); g.ellipse(0, 36, 9.5, 38, 0, 0, 7); g.fill(); g.fillStyle = RD; g.beginPath(); g.arc(0, 60, 6, 0, 7); g.fill(); g.restore(); }
-      g.fillStyle = GR; g.beginPath(); g.ellipse(74, 96, 28, 36, .35, 0, 7); g.fill(); g.fillStyle = BL; g.beginPath(); g.ellipse(66, 98, 13, 26, .5, 0, 7); g.fill();
-      g.fillStyle = RD; g.beginPath(); g.arc(88, 48, 20, 0, 7); g.fill(); g.beginPath(); g.moveTo(104, 42); g.lineTo(128, 52); g.lineTo(103, 58); g.fill(); g.fillStyle = FACE; g.beginPath(); g.arc(93, 45, 5.2, 0, 7); g.fill();
-    }
+    if (k < 9) { if (k === 0) yi(); else tx(TXT[k], 72, 58, 74, INK); tx('萬', 72, 138, 78, VERM); }
+    else if (k === 9) lotus();
+    else if (k < 18) pins[k-9].forEach(a => coin(...a));
+    else if (k === 18) bird();
     else if (k < 27) sou[k-18].forEach(a => bam(...a));
-    else if (k < 31) tx('東南西北'[k-27], 72, 98, 132, K);
-    else if (k === 31) tx('中', 72, 98, 136, RD); else if (k === 32) tx('發', 72, 98, 132, GR);
-    else if (k === 33) { g.strokeStyle = BL; g.lineWidth = 12; g.strokeRect(20, 22, 104, 148); g.lineWidth = 5; g.strokeRect(34, 36, 76, 120); }
-    else { const f = k-34, col = f < 4 ? RD : GR, o = f < 4 ? GR : RD; tx(FL[f], 82, 124, 98, col); tx(String(f % 4 + 1), 28, 36, 50, o);
-      for (let i = 0; i < 5; i++) { g.fillStyle = o; g.beginPath(); g.ellipse(96+16*Math.cos(i*1.257-1.57), 42+16*Math.sin(i*1.257-1.57), 12, 12, 0, 0, 7); g.fill(); } g.fillStyle = '#f0b429'; g.beginPath(); g.arc(96, 42, 8, 0, 7); g.fill(); }
+    else if (k < 31) tx('東南西北'[k-27], 72, 98, 100, INK);
+    else if (k === 31) tx('中', 72, 98, 104, VERM); else if (k === 32) tx('發', 72, 98, 100, JADE);
+    else if (k === 33) { white(); fret(28, 34, 1, 1); fret(116, 34, -1, 1); fret(28, 158, 1, -1); fret(116, 158, -1, -1); }
+    else { const f = k-34, col = f < 4 ? VERM : JADE, o = f < 4 ? JADE : VERM; badge(f % 4 + 1, o); emblem(f); tx(FL[f], 72, 132, 70, col); }
     g.restore();
   }
   return c;
@@ -701,7 +743,7 @@ function stage() {
     [[-2.8, -5.6, .16, 4], [-1, -6.6, .04, 4.8], [.9, -6.4, -.06, 4.6], [2.6, -5.2, -.2, 3.4], [-4.6, -1.4, .85, 3]].forEach(([x, z, a, l]) => { const f = new T.Mesh(new T.CapsuleGeometry(.85, l, 5, 10), mt); f.rotation.set(-Math.PI/2, 0, 0); const h = new T.Group(); h.rotation.y = a*s; h.position.set(x*s, -.1, z); h.add(f); g.add(h); });
     g.visible = false; g.castShadow = true; scene.add(g); handM.push(g); }
   fit();
-  Promise.race([Promise.all(['一二三四五六七八九萬東南西北中發春夏秋冬梅蘭竹菊1234'].map(t => document.fonts.load('900 80px "Noto Serif TC"', t))), new Promise(r => setTimeout(r, 15000))]).then(() => { tex.image = atlas(); tex.needsUpdate = true; skin(); }).catch(() => {});
+  Promise.race([Promise.all(['一二三四五六七八九萬東南西北中發春夏秋冬梅蘭竹菊1234'].map(t => document.fonts.load('500 80px "TileKai"', t))), new Promise(r => setTimeout(r, 15000))]).then(() => { tex.image = atlas(); tex.needsUpdate = true; skin(); }).catch(() => {});
 }
 const skin = () => document.documentElement.style.setProperty('--atlas', `url(${tex.image.toDataURL('image/jpeg', .93)})`);
 function block(w, h, d, r) { // 圓角方塊
