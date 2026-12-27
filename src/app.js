@@ -744,7 +744,7 @@ function placeSortBtn() {
   const seats = [0, 1, 2, 3].map(i => $('seat'+i)).filter(s => s && !s.hidden);
   for (let n = 0; n < 6; n++) {
     const r = { l: bx, t: H - by - h, r: bx + w, b: H - by };
-    const hit = seats.find(s => { const b = s.getBoundingClientRect(), st = $('stage').getBoundingClientRect(); const sl = b.left-st.left, sr = b.right-st.left, tp = b.top-st.top, bt = b.bottom-st.top; return !(r.r <= sl || r.l >= sr || r.b <= tp || r.t >= bt); });
+    const hit = seats.find(s => { const b = stageRect(s); return !(r.r <= b.l || r.l >= b.r || r.b <= b.t || r.t >= b.b); });
     if (!hit) break;
     by += 8;
   }
@@ -922,6 +922,12 @@ const local = e => {
   const x = e.clientX - viewOx, y = e.clientY - viewOy;
   return rot ? [y, H - x] : [x, y];
 };
+function stageRect(el) { // 畫面矩形轉成舞台座標；直拿時舞台轉了 90 度，不能直接減畫面位置
+  const r = el.getBoundingClientRect(), st = $('stage').getBoundingClientRect();
+  return rot
+    ? { l: r.top - st.top, r: r.bottom - st.top, t: st.right - r.right, b: st.right - r.left }
+    : { l: r.left - st.left, r: r.right - st.left, t: r.top - st.top, b: r.bottom - st.top };
+}
 function fit() { layout(); if (!ren) return; const mobile = isMobile(); ren.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2)); ren.setSize(W, H, false); cam.aspect = W/H; camT = 0; syncShadow(); }
 let shadowOn = null;
 function syncShadow() {
@@ -1263,8 +1269,7 @@ function placeSeats() {
   const rim = [[-38, -38], [38, -38], [38, 38], [-38, 38]].map(([x, z]) => { const v = new THREE.Vector3(x, 1, z).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; });
   const minX = Math.min(...rim.map(p => p[0])), maxX = Math.max(...rim.map(p => p[0])), minY = Math.min(...rim.map(p => p[1])), maxY = Math.max(...rim.map(p => p[1]));
   const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
-  const stageBox = $('stage').getBoundingClientRect();
-  const btnBox = id => { const r = $(id).getBoundingClientRect(); return { l: r.left - stageBox.left, r: r.right - stageBox.left, t: r.top - stageBox.top, b: r.bottom - stageBox.top }; };
+  const btnBox = id => stageRect($(id));
   for (let i = 0; i < 4; i++) { const a = i*Math.PI/2, rel = (i-mySeat()+4) % 4, el = $('seat'+i), w = el.offsetWidth/2 + 4, h = el.offsetHeight/2 + 3; let u = 0, o = 46;
     if (rel === 2) o = -48; else if (rel) { u = rel === 1 ? 48 : -48; o = -16; } // 名牌放在桌沿外側，讓開兩側按鈕
     const th = mySeat()*Math.PI/2, v = new THREE.Vector3(u*Math.cos(th) + o*Math.sin(th), 1, -u*Math.sin(th) + o*Math.cos(th)).project(cam); let x = (v.x+1)/2*W, y = (1-v.y)/2*H;
