@@ -28,6 +28,9 @@ const DT_NUM = 1, DT_DEN = 60;
 const CELL = Math.round(4.4 * ONE), GW = 20, GH = 20, G0 = -44 * ONE;
 const DAMP_NUM = 942, DAMP_DEN = 1000; // ~ exp(-3.55/60)
 const ADAMP_NUM = 869, ADAMP_DEN = 1000; // ~ exp(-8.4/60)
+const SLEEP_V = Math.round(0.42 * ONE);
+const SLEEP_VR = 2;
+const REST_VN = Math.round(1.6 * ONE);
 const EDGE_K = 54; // 桌緣回推，避免牌堆黏在木框
 const PALM_K = 410; // 掌推係數 /1000
 const RESTITUTION = 120; // /1000
@@ -426,7 +429,8 @@ export function makeWashSim() {
             const rvx = vx[j] - vx[i], rvz = vz[j] - vz[i];
             const vn = Math.trunc((rvx * nx + rvz * nz) / ONE);
             if (vn < 0) {
-              const imp = Math.trunc((-(1000 + RESTITUTION) * vn) / 2000);
+              const bounce = (-vn < REST_VN) ? 0 : RESTITUTION;
+              const imp = Math.trunc((-(1000 + bounce) * vn) / 2000);
               vx[i] -= Math.trunc(imp * nx / ONE); vz[i] -= Math.trunc(imp * nz / ONE);
               vx[j] += Math.trunc(imp * nx / ONE); vz[j] += Math.trunc(imp * nz / ONE);
               const tx = -nz, tz = nx;
@@ -462,7 +466,7 @@ export function makeWashSim() {
       vz[i] = Math.trunc(vz[i] * DAMP_NUM / DAMP_DEN);
       vr[i] = Math.trunc(vr[i] * ADAMP_NUM / ADAMP_DEN);
       vr[i] = clamp(vr[i], -VR_MAX, VR_MAX);
-      if (Math.abs(vr[i]) < 2) vr[i] = 0;
+      if (Math.abs(vr[i]) < SLEEP_VR) vr[i] = 0;
       const hs = hypotQSafe(vx[i], vz[i]);
       if (hs > VMAX) { vx[i] = Math.trunc(vx[i] * VMAX / hs); vz[i] = Math.trunc(vz[i] * VMAX / hs); }
       x[i] += Math.trunc(vx[i] / DT_DEN);
@@ -565,8 +569,28 @@ export function makeWashSim() {
     integrate();
     collide();
     collide();
+    settle();
     tick++;
     return tick;
+  }
+
+  function underAnyPalm(i) {
+    for (let p = 0; p < palms.length; p++) {
+      const h = palms[p]; if (!h.on) continue;
+      const dx = x[i] - h.x, dz = z[i] - h.z;
+      if (dx * dx + dz * dz <= RP2) return 1;
+    }
+    return 0;
+  }
+  function settle() {
+    for (let i = 0; i < N; i++) {
+      if (!live[i] || pinchBy[i] >= 0 || flipT[i] || air[i]) continue;
+      if (underAnyPalm(i)) continue;
+      const hs = hypotQSafe(vx[i], vz[i]);
+      if (hs < SLEEP_V && Math.abs(vr[i]) <= SLEEP_VR) {
+        vx[i] = 0; vz[i] = 0; vr[i] = 0;
+      }
+    }
   }
 
   function setTile(i, px, pz, extra) {
@@ -598,7 +622,7 @@ export function makeWashLockstep(sim) {
   const snaps = new Array(RING);
   const used = new Array(RING);
   const canon = new Array(RING);
-  let localTick = 0;
+  let localTick = 0, onStep = null;
   const predicted = [emptyInput(), emptyInput(), emptyInput(), emptyInput()];
 
   const slot = t => ((t % RING) + RING) % RING;
@@ -618,6 +642,7 @@ export function makeWashLockstep(sim) {
     remember(localTick, frame);
     sim.step(frame);
     localTick++;
+    if (onStep) onStep();
     return localTick;
   }
 
@@ -643,6 +668,7 @@ export function makeWashLockstep(sim) {
       remember(k, inp);
       sim.step(inp);
       localTick++;
+      if (onStep) onStep();
     }
     return now - t;
   }
@@ -650,6 +676,7 @@ export function makeWashLockstep(sim) {
   return {
     get tick() { return localTick; },
     set tick(v) { localTick = v | 0; },
+    set onStep(f) { onStep = f; },
     predicted, snaps, used, canon,
     step, applyCanonical, remember,
     reset(t) { localTick = t | 0; snaps.fill(null); used.fill(null); canon.fill(null); }

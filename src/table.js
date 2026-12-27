@@ -716,7 +716,8 @@ export class Table {
     return {
       tick: this.washTick, seed: this.washSeed0, gen: this.washGen, auto: this.washAuto,
       sum: this.washSum, frame: this.washCanon, start: snap,
-      check: this.washTick > 0 && this.washTick % WASH_CHECK_EVERY === 0 ? this.washSum : 0
+      check: this.washTick > 0 && this.washTick % WASH_CHECK_EVERY === 0 ? this.washSum : 0,
+      snap: this.washTick > 0 && this.washTick % WASH_CHECK_EVERY === 0 ? this.wash.packSnapshot() : null
     };
   }
   snapWalls() {

@@ -22,6 +22,9 @@ const poseGaps = new Float32Array(16);
 let pred = null, predOn = false, predHide = new Uint8Array(N), predSeeded = false;
 let washSim = null, washLock = null, washOn = false, washLocalTick = 0, washMeta = { seed: 1, gen: 0, auto: 0, synced: 0 }, washLastSend = 0, washPrev = [0, 0, 0, 0], washStartGen = -1;
 const washFaceHold = new Int8Array(N);
+const washSumHist = makeWashSumHist();
+const washPose = new Float32Array(N * 7), washErr = new Float32Array(N * 3), washPrevShown = new Float32Array(N * 7);
+let washErrAt = 0, washNeedBlend = 0, washPendingWc = null;
 const isMobile = () => matchMedia('(pointer:coarse)').matches || Math.min(innerWidth, innerHeight) <= 540;
 const washReach = () => !!(prac || (table && hot(table.G.ph)));
 const handLim = () => washReach() ? HALF - 0.4 : 33.5;
@@ -94,7 +97,8 @@ async function enter(code, create) {
   table = { code, room: room || solo(), name, G: newGame(), host: false, epoch: 0, seen: 0, t0: performance.now(), lost: performance.now(), rd: 0, note, noteT: performance.now(), me: window.claude?.me?.() || '' };
   if (!room) create = true;
   const kept = enter.kept; enter.kept = null;
-  target = freshLayout(); nb = null; mix = 0; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); poseCount = 0; poseHead = 0; poseArrAt = 0; poseBin = 0; poseGapN = 0; poseSeq = -1; predOn = false; predSeeded = false; predHide.fill(0); voiceReady = false; voicePrev = null; voiceQ.length = 0; phaseVoiceTrack.reset();
+  target = freshLayout(); nb = null; mix = 0; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); poseCount = 0; poseHead = 0; poseArrAt = 0; poseBin = 0; poseGapN = 0; poseSeq = -1; predOn = false; predSeeded = false; predHide.fill(0); voiceReady = false; voicePrev = null; voiceQ.length = 0; phaseVoiceTrack.reset(); roomVoiceTrack.reset();
+  queueRoomCues(roomVoiceTrack.enter(code, voiceMode === 'off' || !sound));
   table.unsub = () => {};
   const net = window.claude?.table;
   net?.onState(applyState);
@@ -120,7 +124,7 @@ function applyState(st) {
   else t.autoT0 = 0;
   if (st.tiles && !(st.g?.ph === PH.wash && washOn && washSim)) applyTiles(st.tiles, st.g?.ph);
   if (st.dice) t.G.dc = st.dice;
-  hud(); hearTable();
+  hud(); hearTable(); hearRoom();
 }
 function pushPoseSample() {
   const now = performance.now();
@@ -293,9 +297,9 @@ function applyTiles(tiles, ph) {
   predHide.fill(0);
   for (const tile of tiles) { const inst = instOf.get(tile.id); if (inst !== undefined) predHide[inst] = (tile.o || !tile.p) && !tileLooksFaceUp(inst) ? 1 : 0; }
   if (!tilesReady) { shown.set(target); tilesReady = true; }
-  if (remapped > 8 && !(table && hot(table.G.ph) && predOn) && table?.G.ph !== PH.dice) shown.set(target);
+  if (remapped > 8 && !(table && hot(table.G.ph)) && table?.G.ph !== PH.dice) shown.set(target);
   if (table?.G.ph === PH.dice) shown.set(target);
-  if (table && hot(table.G.ph)) glueWashY(shown, table.G.ph === PH.wash ? washSim : null);
+  if (table && hot(table.G.ph) && table.G.ph !== PH.wash) glueWashY(shown, null);
   if (remapped > 8 && pred) { pred.load(shown); predSeeded = true; }
   syncPredAuth();
   pushPoseSample();
@@ -346,10 +350,66 @@ function startWashLock() {
   washSim = makeWashSim();
   washSim.loadPose(shown);
   washLock = makeWashLockstep(washSim);
+  washLock.onStep = () => washSumHist.record(washSim.tick, washSim.checksum());
   washOn = true; washLocalTick = 0;
   washSim.setMeta(washMeta.seed, washMeta.gen, washAutoMask());
+  washSumHist.clear(); washErr.fill(0); washErrAt = 0; washNeedBlend = 0; washPendingWc = null;
+  washSumHist.record(washSim.tick, washSim.checksum());
 }
-function stopWashLock() { washOn = false; washSim = null; washLock = null; washStartGen = -1; }
+function stopWashLock() { washOn = false; washSim = null; washLock = null; washStartGen = -1; washPendingWc = null; washNeedBlend = 0; washErr.fill(0); }
+function markWashBlend() {
+  washPrevShown.set(shown);
+  washNeedBlend = 1;
+}
+function finishWashBlend() {
+  if (!washNeedBlend || !washSim) return;
+  washSim.writePose(washPose);
+  captureWashError(washPrevShown, washPose, washErr);
+  washErrAt = performance.now();
+  washNeedBlend = 0;
+}
+function replayWashFrom(tick) {
+  if (!washLock || !washSim) return;
+  const nowTick = washLock.tick;
+  if (tick >= nowTick) return;
+  washLock.tick = tick;
+  for (let k = tick; k < nowTick; k++) {
+    const inp = washLock.canon[k % 120] || washLock.used[k % 120];
+    if (!inp) break;
+    washLock.remember(k, inp);
+    washSim.step(inp);
+    washLock.tick = k + 1;
+    washSumHist.record(washSim.tick, washSim.checksum());
+  }
+}
+function applyWashCheck(m) {
+  if (!washSim || !washLock || !m || m.sum == null) return;
+  const tick = m.tick | 0;
+  const hit = washChecksumMatch(washSumHist, tick, m.sum);
+  if (!hit.known) {
+    if ((washSim.tick | 0) > tick + 8) return;
+    washPendingWc = m; return;
+  }
+  washPendingWc = null;
+  if (hit.match) return;
+  if (!m.snap || !m.snap.tiles) return;
+  markWashBlend();
+  const nowTick = washLock.tick;
+  const frames = [];
+  for (let k = m.snap.tick | 0; k < nowTick; k++) frames.push(washLock.canon[k % 120] || washLock.used[k % 120] || null);
+  washSim.loadSnapshot(m.snap);
+  washLock.reset(washSim.tick);
+  washSumHist.invalidateFrom(washSim.tick);
+  washSumHist.record(washSim.tick, washSim.checksum());
+  for (let i = 0; i < frames.length; i++) {
+    const src = frames[i];
+    if (!src) break;
+    const inp = washMeta.synced ? { ...src, autoMask: washAutoMask() } : src;
+    washLock.step(inp);
+    washSumHist.record(washSim.tick, washSim.checksum());
+  }
+  finishWashBlend();
+}
 function applyWashNet(m) {
   if (!m) return;
   const w = m.wash || m;
@@ -363,22 +423,24 @@ function applyWashNet(m) {
       washSim.loadSnapshot(w.start);
       washLock.reset(w.start.tick || 0);
       washLocalTick = washSim.tick;
+      washSumHist.clear();
+      washSumHist.record(washSim.tick, washSim.checksum());
       washSim.writePose(shown);
+      washErr.fill(0); washErrAt = 0;
       washStartGen = gen;
     }
   }
   if (m.t === 'wi' && washLock && Array.isArray(m.seats)) {
     const frame = { autoMask: m.auto | 0, seed: m.seed >>> 0, gen: m.gen | 0, seats: m.seats };
-    if ((m.tick | 0) < washLock.tick) washLock.applyCanonical(m.tick | 0, frame);
+    if ((m.tick | 0) < washLock.tick) {
+      markWashBlend();
+      washLock.applyCanonical(m.tick | 0, frame);
+      washSumHist.record(washSim.tick, washSim.checksum());
+      finishWashBlend();
+    } else washLock.canon[(m.tick | 0) % 120] = frame;
   }
-  if (m.t === 'wc' && washSim && m.sum && washSim.checksum() !== (m.sum >>> 0) && table) {
-    if (m.snap && m.snap.tiles) { // 用完整物理快照校正，保留速度與 tick，避免 loadPose 把牌瞬移、速度清零
-      washSim.loadSnapshot(m.snap);
-      washLock.reset(washSim.tick);
-      washLocalTick = washSim.tick;
-      washSim.writePose(shown);
-    }
-  }
+  if (m.t === 'wc') applyWashCheck(m);
+  if (washPendingWc && washSim) applyWashCheck(washPendingWc);
 }
 function localWashInput() {
   const inp = emptyInput();
@@ -415,6 +477,7 @@ function tickWash(now, dt) {
       if (last?.seats?.[s]) frame.seats[s] = last.seats[s];
     }
     washLock.step(frame);
+    washSumHist.record(washSim.tick, washSim.checksum());
     acc -= 1 / 60; n++;
     if (now - washLastSend > 12) {
       washLastSend = now;
@@ -423,7 +486,11 @@ function tickWash(now, dt) {
     }
   }
   tickWash.acc = acc;
-  washSim.writePose(shown);
+  if (washPendingWc) applyWashCheck(washPendingWc);
+  washSim.writePose(washPose);
+  const blend = washBlendWeight(performance.now() - washErrAt);
+  if (blend > 0.02) applyWashBlend(washPose, washErr, blend, shown);
+  else { shown.set(washPose); washErr.fill(0); }
   glueWashY(shown, washSim);
   for (let i = 0; i < N; i++) {
     const face = washSim.face[i] > 0 ? 1 : -1;
@@ -556,7 +623,7 @@ function exit() {
   if (!table) return; $('bye').hidden = true; if ($('kickask')) $('kickask').hidden = true; const t = table; table = null; ptr.clear(); t.unsub(); t.room.leave().catch(() => {});
   lobby?.presence({ t: null }).catch(() => {});
   try { history.replaceState(null, '', location.pathname + location.search); } catch {}
-  target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); predOn = false; predSeeded = false; if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; handOrder = []; handManual = false; handRound = ''; $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; phaseVoiceTrack.reset(); stopVoice(true);
+  target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); predOn = false; predSeeded = false; if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; handOrder = []; handManual = false; handRound = ''; $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; phaseVoiceTrack.reset(); roomVoiceTrack.reset(); stopVoice(true);
   $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; fit(); drawLobby();
 }
 function kickedOut(why) {
@@ -567,6 +634,7 @@ function kickedOut(why) {
   lobby?.presence({ t: null }).catch(() => {});
   try { history.replaceState(null, '', location.pathname + location.search); } catch {}
   target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); predOn = false; predSeeded = false; if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; handOrder = []; handManual = false; handRound = ''; $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; phaseVoiceTrack.reset(); stopVoice(true);
+  roomVoiceTrack.reset();
   $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; if ($('code')) $('code').value = ''; fit(); drawLobby();
 }
 const say = p => { const net = window.claude?.table; if (!table || !net) return; if (p.k) net.send(p); else if (p.h !== undefined) net.send({ k: 'h', h: p.h }); else if (p.n) net.send({ k: 'n', n: p.n }); else if (p.rd !== undefined) net.send({ k: 'rd', on: p.on ?? (p.rd ? 1 : 0) }); else if (p.fl) net.send({ k: 'fl', id: p.fl[1] }); else if (p.sl) net.send({ k: 'sl', x: p.sl[1], z: p.sl[2] }); else if (p.pt) net.send({ k: 'pt', w: p.pt[1] }); else if (p.ab) net.send({ k: 'ab', i: p.ab[1] }); else if (p.au !== undefined) net.send({ k: 'au', on: p.au }); else if (p.a) { const a = p.a; net.send({ k: 'a', q: a[1], a: a[2], v: a[3], x: a[4] }); } };
@@ -923,9 +991,9 @@ function grab(e) {
   const t = table, G = t.G, me = mySeat();
   if (G.ph === PH.dice && G.ds === me && !G.dv) { const [x, z] = at(e, 3); drag = { dice: 1, x, z, tr: [[x, z, e.timeStamp]] }; return true; }
   if (G.ph !== PH.play) return false; const E = t.E; if (!E) return false;
-  const [px, py] = local(e); let b = -1, bd = 1e9; for (const id of (t.view?.hid?.[me] || [])) { const i = instOf.get(id); if (i === undefined) continue; const v = new THREE.Vector3(visPos[i*3], visPos[i*3+1], visPos[i*3+2]).project(cam), dx = (v.x+1)/2*W-px, dy = (1-v.y)/2*H-py, d = Math.abs(dx) + Math.max(0, Math.abs(dy)-30)*3; if (d < bd) { bd = d; b = id; } }
-  if (bd > 36) b = -1;
-  if (handAreaHit(b)) { drag = { i: b, was: sel === b, px, py, moved: 0, tr: [], hand: 1, mode: '' }; sel = b; return true; }
+  const [px, py] = local(e); let b = -1, bd = 1e9; for (const id of (t.view?.hid?.[me] || [])) { const i = instOf.get(id); if (i === undefined) continue; const v = new THREE.Vector3(visPos[i*3], visPos[i*3+1], visPos[i*3+2]).project(cam), dx = (v.x+1)/2*W-px, dy = (1-v.y)/2*H-py, d = handTileDist(dx, dy); if (d < bd) { bd = d; b = id; } }
+  if (!handTileHit(bd, isMobile())) b = -1;
+  if (handAreaHit(b)) { drag = { i: b, was: sel === b, px, py, ly: py, moved: 0, tr: [], hand: 1, mode: '' }; sel = b; return true; }
   drag = { peek: 1, px, py, b }; return true;
 }
 function haul(e) {
@@ -934,11 +1002,12 @@ function haul(e) {
     if (peek) { peek.u = num((px/W - .5)*56, -25, 25); peek.o = num((py/H - .52)*60, -25, 25); } return; } // 手指在哪，就看桌面的哪裡
   const p = at(e, drag.dice ? 3 : 2.5); drag.x = p[0]; drag.z = p[1]; drag.tr.push([p[0], p[1], e.timeStamp]); if (drag.tr.length > 6) drag.tr.shift();
   if (!drag.dice) {
-    const [px, py] = local(e); if (Math.hypot(px-drag.px, py-drag.py) > 9) drag.moved = 1;
+    const [px, py] = local(e); drag.ly = py; if (Math.hypot(px-drag.px, py-drag.py) > 9) drag.moved = 1;
     if (drag.hand && drag.moved) {
-      const kind = handDragKind(px - drag.px, drag.py - py, 1);
+      const kind = handDragKind(px - drag.px, drag.py - py, 1, autoSort);
       if (!drag.mode || drag.mode === 'other') drag.mode = kind;
-      if (drag.mode === 'up' && kind === 'horiz' && Math.abs(px - drag.px) > (drag.py - py) + 8) drag.mode = 'horiz';
+      if (!autoSort && drag.mode === 'up' && kind === 'horiz' && Math.abs(px - drag.px) > (drag.py - py) * 1.4 && (drag.py - py) < 16) drag.mode = 'horiz';
+      if (autoSort && drag.mode === 'horiz') drag.mode = 'up';
       if (drag.mode === 'horiz') {
         if (!autoSort) {
           const [u] = seatUO(mySeat(), p[0], p[1]);
@@ -957,8 +1026,8 @@ function release(e) {
   if (!myTurn()) return; const s = mySeat(), out = d.moved ? d.x*Math.sin(s*Math.PI/2) + d.z*Math.cos(s*Math.PI/2) : 99, fwd = -(vx*Math.sin(s*Math.PI/2) + vz*Math.cos(s*Math.PI/2));
   const dk = kindAt[instOf.get(d.i)] ?? kOf(d.i);
   if (dk === table.E.nd) { table.note = '剛吃進來的同一張不能馬上打出去。'; table.noteT = performance.now(); return; }
-  const up = d.mode === 'up' || (!d.mode && d.moved);
-  if (d.moved && up && (out < 27 || fwd > 45)) { sel = -1; send1('d', d.i, [d.x, d.z, vx, vz]); } else if (!d.moved && d.was) { sel = -1; send1('d', d.i); }
+  const [, py] = local(e), upPx = d.py - (Number.isFinite(py) ? py : (d.ly ?? d.py));
+  if (handSwipeDiscard({ moved: d.moved, mode: d.mode, upPx, out, fwd, was: d.was, tap: !d.moved })) { sel = -1; if (d.moved) send1('d', d.i, [d.x, d.z, vx, vz]); else send1('d', d.i); }
 }
 
 /* ---------- 打牌的介面 ---------- */
@@ -1463,6 +1532,7 @@ window.__mjVoice = voiceMode;
 let voiceReady = false, voicePrev = null, voiceBusy = false, vSrc = null, vGain = null, vHtml = null, vWarm = 0, vClip = '';
 const voiceQ = [], vBuf = new Map(), vWait = new Map();
 const phaseVoiceTrack = makePhaseVoiceTracker();
+const roomVoiceTrack = makeRoomVoiceTracker();
 const tileClip = k => k < 0 || k > 33 ? '' : k < 9 ? 'm' + (k + 1) : k < 18 ? 'p' + (k - 8) : k < 27 ? 's' + (k - 17) : 'z' + (k - 26);
 function localSeat() { return table ? table.G.seats.indexOf(table.me) : -1; }
 function myVoicePack() {
@@ -1505,7 +1575,7 @@ function setVoiceMode(id, preview) {
 function warmVoices() {
   if (vWarm || voiceMode === 'off') return; vWarm = 1;
   const packs = voiceMode === 'auto' ? VOICE_IDS : [voiceMode];
-  for (const p of packs) for (const c of ['m1', 'pon', 'hu', 'zimo', 'chi', 'kong', 'bh_manguan', 'bh_dasanyuan', 'bh_qingyise', 'ph_seat', 'ph_wash', 'ph_gather', 'ph_dice', 'ph_deal', 'ph_draw_game', 'ph_next_round']) loadVoice(p, c);
+  for (const p of packs) for (const c of ['m1', 'pon', 'hu', 'zimo', 'chi', 'kong', 'bh_manguan', 'bh_dasanyuan', 'bh_qingyise', 'ph_seat', 'ph_wash', 'ph_gather', 'ph_dice', 'ph_deal', 'ph_draw_game', 'ph_next_round', 'ph_add_bot', 'ph_start_seat', 'ph_stir_winds', 'ph_tap_wash']) loadVoice(p, c);
 }
 function loadVoice(pack, clip) {
   const key = pack + '/' + clip;
@@ -1524,17 +1594,32 @@ function stopVoice(hard) {
   try { vSrc?.disconnect(); vGain?.disconnect(); } catch {}
   vSrc = vGain = null;
   if (vHtml) { try { vHtml.pause(); } catch {} vHtml = null; }
+  try { speechSynthesis.cancel(); } catch {}
   voiceBusy = false; vClip = '';
 }
-async function playVoiceClip(pack, clip, preview) {
-  if (!pack || !clip) return;
+function speakZh(text) {
+  if (!text || !sound || voiceMode === 'off') { voiceBusy = false; vClip = ''; drainVoice(); return; }
+  try {
+    const u = new SpeechSynthesisUtterance(String(text));
+    u.lang = 'zh-TW'; u.rate = 1.02;
+    voiceBusy = true; vClip = 'tts';
+    u.onend = u.onerror = () => { voiceBusy = false; vClip = ''; drainVoice(); };
+    speechSynthesis.speak(u);
+  } catch { voiceBusy = false; vClip = ''; drainVoice(); }
+}
+async function playVoiceClip(pack, clip, preview, fallback) {
+  if (!pack && !fallback) return;
   if (!preview && (!sound || voiceMode === 'off')) return;
   if (preview && !sound) return;
   audio();
   stopVoice(false);
-  voiceBusy = true; vClip = clip;
-  const data = await loadVoice(pack, clip);
-  if (!data || (!preview && (!sound || voiceMode === 'off'))) { voiceBusy = false; vClip = ''; drainVoice(); return; }
+  voiceBusy = true; vClip = clip || 'tts';
+  const data = pack && clip ? await loadVoice(pack, clip) : null;
+  if (!data) {
+    if (fallback) { speakZh(fallback); return; }
+    voiceBusy = false; vClip = ''; drainVoice(); return;
+  }
+  if (!preview && (!sound || voiceMode === 'off')) { voiceBusy = false; vClip = ''; drainVoice(); return; }
   if (data.duration && ac) {
     try {
       const src = ac.createBufferSource(), g = ac.createGain();
@@ -1550,21 +1635,49 @@ async function playVoiceClip(pack, clip, preview) {
 }
 function drainVoice() {
   if (voiceBusy || !voiceQ.length) return;
-  const [pack, clip] = voiceQ.shift(); playVoiceClip(pack, clip, false);
+  const item = voiceQ.shift();
+  if (Array.isArray(item)) playVoiceClip(item[0], item[1], false, item[2]);
+  else if (item && item.text) { stopVoice(false); speakZh(item.text); }
+  else if (item) playVoiceClip(item.pack, item.clip, false, item.fallback);
 }
 function cueVoice(cues, seat, clip) {
   const pack = packForSeat(seat); if (pack && clip) cues.push([pack, clip]);
 }
 function meldSig(E) { return (E?.m || [[], [], [], []]).map(ms => ms.map(m => m.t).join('')); }
+function queueRoomCues(cues) {
+  if (!cues || !cues.length) return;
+  if (voiceMode === 'off' || !sound) return;
+  const pack = myVoicePack();
+  for (const c of cues) {
+    if (c.clip) voiceQ.push([pack, c.clip, c.text || ROOM_VOICE_FALLBACK[c.clip] || '']);
+    else if (c.text) voiceQ.push({ text: c.text });
+  }
+  if (voiceQ.length > 8) voiceQ.splice(0, voiceQ.length - 8);
+  drainVoice();
+}
+function roomSeatSnap() {
+  const t = table, G = t?.G; if (!t || !G) return null;
+  const humans = [], bots = [];
+  (G.seats || []).forEach((id, i) => {
+    if (!id) return;
+    if (isBot(id)) bots.push(id);
+    else if (!isAuto(id)) humans.push({ id, name: id === t.me ? t.name : nick(G.names?.[i] || '牌友') });
+  });
+  return { me: t.me, humans, bots };
+}
+function hearRoom() {
+  const t = table; if (!t) return;
+  queueRoomCues(roomVoiceTrack.step(roomSeatSnap(), voiceMode === 'off' || !sound));
+}
 function hearPhase() {
   const t = table, G = t?.G; if (!t || !G) return;
   const clips = phaseVoiceTrack.step(phaseVoiceSnap(G, t.E, { picker: picker(G), mySeat: localSeat() }), voiceMode === 'off' || !sound);
   if (!clips.length) return;
   const cues = [], pack = myVoicePack();
-  for (const clip of clips) if (pack && clip) cues.push([pack, clip]);
+  for (const clip of clips) if (clip) cues.push([pack, clip, ROOM_VOICE_FALLBACK[clip] || '']);
   if (!cues.length) return;
-  if (voiceBusy && isUrgentVoice(vClip)) { voiceQ.push(...cues); if (voiceQ.length > 4) voiceQ.splice(0, voiceQ.length - 4); return; }
-  voiceQ.push(...cues); if (voiceQ.length > 4) voiceQ.splice(0, voiceQ.length - 4);
+  if (voiceBusy && isUrgentVoice(vClip)) { voiceQ.push(...cues); if (voiceQ.length > 8) voiceQ.splice(0, voiceQ.length - 8); return; }
+  voiceQ.push(...cues); if (voiceQ.length > 8) voiceQ.splice(0, voiceQ.length - 8);
   drainVoice();
 }
 function hearTable() {

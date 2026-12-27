@@ -1,4 +1,4 @@
-// 流程語音：六家都有 68 段，階段切換只播一次，洗牌與下一把不重疊，靜音與重載不重播
+// 流程語音：六家都有 72 段，階段切換只播一次，洗牌與下一把不重疊，靜音與重載不重播
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,15 +18,16 @@ const CLIPS = [
   'bh_tianhu', 'bh_dihu', 'bh_dasixi', 'bh_xiaosixi', 'bh_dasanyuan', 'bh_xiaosanyuan',
   'bh_ziyise', 'bh_qingyise', 'bh_hunyise', 'bh_pengpenghu', 'bh_gangshang', 'bh_qianggang',
   'bh_haidi', 'bh_menqing_zimo', 'bh_yipaoduoxiang', 'bh_manguan',
-  'ph_seat', 'ph_wash', 'ph_gather', 'ph_dice', 'ph_deal', 'ph_draw_game', 'ph_next_round'
+  'ph_seat', 'ph_wash', 'ph_gather', 'ph_dice', 'ph_deal', 'ph_draw_game', 'ph_next_round',
+  'ph_add_bot', 'ph_start_seat', 'ph_stir_winds', 'ph_tap_wash'
 ];
 
-assert.equal(CLIPS.length, 68);
+assert.equal(CLIPS.length, 72);
 assert.deepEqual(M.PHASE_VOICE_KEYS, ['ph_seat', 'ph_wash', 'ph_gather', 'ph_dice', 'ph_deal', 'ph_draw_game', 'ph_next_round']);
 for (const pack of PACKS) {
   const dir = path.join(ROOT, 'public/voices', pack);
   const files = fs.readdirSync(dir).filter(f => f.endsWith('.mp3'));
-  assert.equal(files.length, 68, pack + ' 應有 68 段');
+  assert.equal(files.length, 72, pack + ' 應有 72 段');
   for (const clip of CLIPS) {
     const f = path.join(dir, clip + '.mp3');
     assert.equal(fs.existsSync(f), true, pack + '/' + clip + '.mp3');
@@ -48,6 +49,9 @@ assert.deepEqual(M.phaseVoiceCues(snap(7), snap(8, 0, { picker: 1, mySeat: 0 }))
 assert.deepEqual(M.phaseVoiceCues(snap(8, 0, { picker: 1, mySeat: 0 }), snap(8, 0, { picker: 0, mySeat: 0 })), ['ph_seat']);
 assert.deepEqual(M.phaseVoiceCues(snap(7), snap(8, 0, { picker: 0, mySeat: 0 })), ['ph_seat']);
 assert.deepEqual(M.phaseVoiceCues(snap(6), snap(8, 0, { picker: 0, mySeat: 0 })), ['ph_seat']);
+assert.deepEqual(M.phaseVoiceCues(snap(0), snap(5)), ['ph_start_seat']);
+assert.deepEqual(M.phaseVoiceCues(snap(5), snap(6)), ['ph_stir_winds']);
+assert.deepEqual(M.phaseVoiceCues(snap(9), snap(10)), ['ph_tap_wash']);
 assert.deepEqual(M.phaseVoiceCues(snap(1), snap(2)), ['ph_wash']);
 assert.deepEqual(M.phaseVoiceCues(snap(14), snap(2)), ['ph_next_round']);
 assert.deepEqual(M.phaseVoiceCues(snap(2), snap(3)), ['ph_gather']);
@@ -70,13 +74,17 @@ const step = (ph, extra = {}) => play.push(...track.step(M.phaseVoiceSnap({ ph, 
 
 step(0);
 assert.deepEqual(play, []);
-step(5); step(6); step(7);
-step(11, { ds: 1, mySeat: 0 }); assert.deepEqual(play, []);
-step(11, { ds: 0, mySeat: 0 }); assert.deepEqual(play, ['ph_dice']);
+step(5); assert.deepEqual(play, ['ph_start_seat']);
+step(6); assert.deepEqual(play, ['ph_start_seat', 'ph_stir_winds']);
+step(7);
+step(11, { ds: 1, mySeat: 0 }); assert.deepEqual(play, ['ph_start_seat', 'ph_stir_winds']);
+step(11, { ds: 0, mySeat: 0 }); assert.deepEqual(play, ['ph_start_seat', 'ph_stir_winds', 'ph_dice']);
 step(11, { ds: 0, mySeat: 0 });
-step(8, { picker: 1, mySeat: 0 }); assert.deepEqual(play, ['ph_dice']);
-step(8, { picker: 0, mySeat: 0 }); assert.deepEqual(play, ['ph_dice', 'ph_seat']);
-step(8, { picker: 0, mySeat: 0 }); step(9); step(10); step(1);
+step(8, { picker: 1, mySeat: 0 }); assert.deepEqual(play, ['ph_start_seat', 'ph_stir_winds', 'ph_dice']);
+step(8, { picker: 0, mySeat: 0 }); assert.deepEqual(play, ['ph_start_seat', 'ph_stir_winds', 'ph_dice', 'ph_seat']);
+step(8, { picker: 0, mySeat: 0 }); assert.deepEqual(play.at(-1), 'ph_seat');
+step(9); step(10); assert.deepEqual(play.at(-1), 'ph_tap_wash');
+step(1);
 step(2); assert.deepEqual(play.at(-1), 'ph_wash');
 step(2); step(2);
 step(3); assert.deepEqual(play.at(-1), 'ph_gather');
@@ -107,6 +115,13 @@ assert.deepEqual(muted.step(M.phaseVoiceSnap({ ph: 3 }), false), ['ph_gather']);
 
 const app = fs.readFileSync(path.join(ROOT, 'src/app.js'), 'utf8');
 assert.match(app, /hearPhase\(/);
+assert.match(app, /ph_start_seat/);
+assert.match(app, /ph_stir_winds/);
+assert.match(app, /ph_tap_wash/);
+assert.match(app, /ph_add_bot/);
+assert.match(app, /roomVoiceTrack\.enter/);
+assert.match(app, /hearRoom\(/);
+assert.match(app, /zh-TW/);
 assert.match(app, /ph_next_round/);
 assert.match(app, /isUrgentVoice\(vClip\)/);
 assert.match(app, /phaseVoiceTrack\.reset\(\)/);
@@ -114,4 +129,6 @@ const built = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
 assert.match(built, /function phaseVoiceCues/);
 assert.match(built, /function hearPhase/);
 assert.match(built, /ph_next_round/);
+assert.match(built, /進入房間/);
+assert.match(built, /已加入/);
 console.log('phase-voice ok');

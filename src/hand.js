@@ -32,11 +32,23 @@ function slotFromU(u, slots) {
   for (let i = 0; i < slots.length; i++) { const d = Math.abs(slots[i] - u); if (d < bd) { bd = d; best = i; } }
   return best;
 }
-function handDragKind(dx, dyUp, moved) {
+function handDragKind(dx, dyUp, moved, autoSort) {
   if (!moved) return 'tap';
   const ax = Math.abs(dx), ay = Math.abs(dyUp);
-  if (dyUp > 12 && dyUp > ax * 1.05) return 'up';
-  if (ax >= ay) return 'horiz';
-  return dyUp > 0 ? 'up' : 'other';
+  if (autoSort) return (dyUp < -12 && ay >= ax) ? 'other' : 'up';
+  if (dyUp > 10 && dyUp > ax * 0.72) return 'up';
+  if (ax > ay * 1.4 && dyUp < 16) return 'horiz';
+  if (dyUp > 0) return 'up';
+  return ax >= ay ? 'horiz' : 'other';
 }
 function handAreaHit(b) { return b >= 0; }
+function handTileDist(dx, dy) { return Math.hypot(dx, dy); }
+function handTileHit(dist, mobile) { return dist <= (mobile ? 78 : 68); }
+function handSwipeDiscard(opt) {
+  const o = opt || {};
+  if (!o.moved) return !!(o.was && o.tap !== false);
+  if (o.mode === 'horiz') return false;
+  const up = o.mode === 'up' || (!o.mode && o.moved);
+  if (!up) return false;
+  return (o.upPx >= 34) || (o.out < 31) || (o.fwd > 22);
+}
