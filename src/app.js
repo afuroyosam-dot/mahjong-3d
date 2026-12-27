@@ -166,7 +166,7 @@ function exit() {
   target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; $('res').hidden = true; mine.hands = [0, 0];
   $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; fit(); drawLobby();
 }
-const say = p => { const net = window.claude?.table; if (!table || !net) return; if (p.k) net.send(p); else if (p.h !== undefined) net.send({ k: 'h', h: p.h }); else if (p.n) net.send({ k: 'n', n: p.n }); else if (p.rd !== undefined) net.send({ k: 'rd' }); else if (p.fl) net.send({ k: 'fl', id: p.fl[1] }); else if (p.sl) net.send({ k: 'sl', x: p.sl[1], z: p.sl[2] }); else if (p.pt) net.send({ k: 'pt', w: p.pt[1] }); else if (p.ab) net.send({ k: 'ab', i: p.ab[1] }); else if (p.a) { const a = p.a; net.send({ k: 'a', q: a[1], a: a[2], v: a[3], x: a[4] }); } };
+const say = p => { const net = window.claude?.table; if (!table || !net) return; if (p.k) net.send(p); else if (p.h !== undefined) net.send({ k: 'h', h: p.h }); else if (p.n) net.send({ k: 'n', n: p.n }); else if (p.rd !== undefined) net.send({ k: 'rd' }); else if (p.fl) net.send({ k: 'fl', id: p.fl[1] }); else if (p.sl) net.send({ k: 'sl', x: p.sl[1], z: p.sl[2] }); else if (p.pt) net.send({ k: 'pt', w: p.pt[1] }); else if (p.ab) net.send({ k: 'ab', i: p.ab[1] }); else if (p.au !== undefined) net.send({ k: 'au', on: p.au }); else if (p.a) { const a = p.a; net.send({ k: 'a', q: a[1], a: a[2], v: a[3], x: a[4] }); } };
 
 /* 一桌只有一台裝置算物理（主機）；主機離開，下一位接著最後的牌位算 */
 let simOn = false;
@@ -281,29 +281,22 @@ function autoAt(list, seat, dice, el) { // el：開始後幾秒；回傳兩隻�
 }
 const world = (s, [u, o]) => { const c = Math.cos(s*Math.PI/2), n = Math.sin(s*Math.PI/2); return [num(u*c + o*n, -33.5, 33.5), num(-u*n + o*c, -33.5, 33.5)].map(v => Math.round(v*50)/50); };
 const mineOf = (s, x, z) => { const c = Math.cos(s*Math.PI/2), n = Math.sin(s*Math.PI/2); return [Math.round((x*c - z*n)*10)/10, Math.round((x*n + z*c)*10)/10]; };
-let autoOn = store('mj-auto') === '1', autoLive = false, prac = null; // prac：洗牌預設頁，只在自己的畫面
+let autoLive = false, prac = null; // prac：洗牌預設頁，只在自己的畫面
 
-function washTick(now) { // 每個玩家自己的畫面：播自己的手勢、錄手勢
-  const t = table; if (!t || t.G.ph !== PH.wash || t.G.seats[mySeat()] !== t.me) { if (autoLive) { autoLive = false; mine.hands = [0, 0]; } return; }
-  const s = mySeat(), done = t.rd === t.G.k;
-  if (autoOn && !done) { t.autoT ||= now + 900; const h = now < t.autoT ? [0, 0] : autoAt(recs(), s, t.G.dv, (now-t.autoT)/1000);
-    if (h) { autoLive = now >= t.autoT; for (const i of [0, 1]) if (![...ptr.values()].some(p => p.slot === i)) mine.hands[i] = h[i] ? [...world(s, h[i]), 0] : 0; send(); } // 自己的手指優先，隨時可以插手
-    else { autoLive = false; mine.hands = [0, 0]; send(); t.rd = t.G.k; say({ rd: t.rd }); } }
-  else if (autoLive) { autoLive = false; for (const i of [0, 1]) if (![...ptr.values()].some(p => p.slot === i)) mine.hands[i] = 0; send(); }
+function washTick() { // 代搓改由伺服器驅動；離開洗牌／搓風就停
+  const t = table; if (!t || !hot(t.G.ph) || t.G.seats[mySeat()] !== t.me) autoLive = false;
 }
-function hostAuto(now, alive) { // 主機：替電腦、和 20 秒沒動作的人洗
-  const t = table, G = t.G, bh = {}; if (!hot(G.ph)) { t.bh = null; return; } t.idle ||= {}; G.ar ||= []; const winds = G.ph === PH.stir;
-  for (let s = 0; s < 4; s++) { const id = G.seats[s]; if (!id) continue; const robot = isBot(id), p = peers.find(p => p.peer === id), h = p && (p.sameTab ? mine.hands : p.presence.h);
-    if (!robot) { const busy = Array.isArray(h) && h.some(Boolean); if (busy || !winds && rdOf(id) === G.k && !G.ar.includes(id)) { t.idle[id] = now; continue; } if (now - Math.max(t.idle[id] || 0, t.washT) < 20000 || G.ar.includes(id)) continue; }
-    let el = (now - (robot ? t.washT + 1200 : Math.max(t.idle[id] || 0, t.washT) + 20000))/1000; if (el < 0) continue; if (winds) el %= SEG*2; const a = autoAt(null, s, winds ? [1 + s, 6 - s, 2 + Math.floor(now/977) % 4] : G.dv, el);
-    if (!a) { if (!robot) { G.ar.push(id); pushGame(); } continue; }
-    const [x, z] = world(s, winds ? a[0].map(v => v*.5) : a[0]), k = 'auto' + s; alive.add(k); let o = sim.hands.get(k); if (!o) sim.hands.set(k, o = { m: 0, id: 0 }); o.tx = x; o.tz = z; bh[s] = [x, z]; }
-  t.bh = bh;
+function hostAuto(now, alive) { // 電腦不再自動搓牌；代搓只在玩家按下「自動代搓」後由伺服器驅動
+  const t = table; if (!t || !hot(t.G.ph)) { if (t) t.bh = null; return; }
+  void now; void alive;
 }
-const canAuto = () => table && table.G.ph === PH.wash && table.G.seats[mySeat()] === table.me;
-$('autob').onclick = () => { audio(); autoOn = !autoOn; store('mj-auto', autoOn ? '1' : '0'); if (table) table.autoT = 0; hud(); };
+const canAuto = () => table && hot(table.G.ph) && table.G.seats[mySeat()] === table.me;
+const autoActive = () => !!(table?.G?.as && table.G.as[mySeat()]);
+$('autob').onclick = () => { audio(); if (!canAuto()) return; say({ au: autoActive() ? 0 : 1 }); };
 function hudWash() {
-  const on = canAuto(), n = recs().length; $('auto').hidden = !on; if (on) { $('autob').setAttribute('aria-pressed', autoOn); set($('autob').lastChild, n ? `用我的 ${n} 段` : '內建動作'); }
+  const on = canAuto(), n = recs().length, active = autoActive();
+  $('auto').hidden = !on;
+  if (on) { $('autob').setAttribute('aria-pressed', active); set($('autob'), active ? '停止代搓' : '自動代搓'); autoLive = active; }
   if (prac && table.G.ph !== 0) closePrac(); $('preset').hidden = table.G.ph !== 0 || !sim || !!prac; set($('preset').lastChild, n ? `已錄 ${n} 段` : '還沒錄');
 }
 
@@ -683,7 +676,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.05, (now-last)/1000); last = now; const t = table;
   if (t && now - syncT > 120) { syncT = now; sync(); }
-  washTick(now);
+  washTick();
   const hw = !!t && (!!prac || hot(t.G.ph)); document.body.classList.toggle('hotw', hw); document.body.classList.toggle('rub', hw && !prac && ptr.size > 0); // 手還在牌上時，另一隻手碰到按鈕不算
   if (gatherAnim && t?.G.ph === PH.build) {
     gatherAnim.t += dt; const plan = gatherAnim.plan, P0 = gatherAnim.P;
