@@ -104,7 +104,9 @@ try {
   // 超過寬限、電腦接手後仍可坐回
   back.w.close();
   await nap(1200);
-  await waitFor(cs[0], s => /^bot/.test(s.g.seats[seat]), 5000, 'bot takeover');
+  await waitFor(cs[0], s => /^ap/.test(s.g.seats[seat]), 5000, 'autopilot takeover');
+  assert.equal(cs[0].last.g.names[seat], '託管中');
+  assert.equal(cs[0].last.g.ap[seat], 1);
   const back2 = await client(tok);
   back2.send({ t: 'join', r: 'table-2468', n: 'P1' });
   await waitFor(back2, s => s.g.seats[seat] === back2.id, 5000, 'reclaim after bot');

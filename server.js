@@ -73,8 +73,17 @@ wss.on('connection', ws => {
       send(u, { t: 'hi', id: u.id, token: u.token });
       if (u.table && tables.has(u.table)) {
         const tb = tables.get(u.table);
-        tb.join(u, u.name);
-        send(u, tb.snapshot(u.id));
+        if (tb.isKicked(u)) {
+          u.table = null; lobby.add(u.id);
+          send(u, { t: 'kick', why: '你已被房主移出牌桌' });
+          send(u, lobbyState());
+        } else {
+          if (!tb.join(u, u.name)) {
+            u.table = null; lobby.add(u.id);
+            send(u, { t: 'kick', why: '你已被房主移出牌桌' });
+            send(u, lobbyState());
+          } else send(u, tb.snapshot(u.id));
+        }
       }
       return;
     }
@@ -84,8 +93,20 @@ wss.on('connection', ws => {
       const code = m.r;
       if (u.table && u.table !== code) { tables.get(u.table)?.leave(u.id, true); }
       const tb = ensureTable(code);
-      u.table = code; u.name = nick(m.n || u.name);
-      tb.join(u, u.name);
+      u.name = nick(m.n || u.name);
+      if (tb.isKicked(u)) {
+        u.table = null; lobby.add(u.id);
+        send(u, { t: 'kick', why: '你已被房主移出牌桌', code });
+        send(u, lobbyState());
+        return;
+      }
+      u.table = code;
+      if (!tb.join(u, u.name)) {
+        u.table = null; lobby.add(u.id);
+        send(u, { t: 'kick', why: '你已被房主移出牌桌', code });
+        send(u, lobbyState());
+        return;
+      }
       lobby.delete(u.id);
       send(u, tb.snapshot(u.id));
       castLobby();
@@ -94,6 +115,26 @@ wss.on('connection', ws => {
     if (m.t === 'leave') {
       if (u.table) { tables.get(u.table)?.leave(u.id, true); u.table = null; castLobby(); }
       lobby.add(u.id); send(u, lobbyState());
+      return;
+    }
+    if ((m.t === 'kick' || (m.t === 'in' && m.k === 'kick')) && u.table) {
+      const tb = tables.get(u.table); if (!tb) return;
+      const r = tb.kick(u.id, m);
+      if (!r.ok) send(u, { t: 'no', why: r.why || '不行' });
+      else {
+        if (r.id && !r.bot) {
+          const victim = byId.get(r.id);
+          if (victim) {
+            send(victim, { t: 'kick', why: '你已被房主移出牌桌', code: tb.code });
+            victim.table = null;
+            lobby.add(victim.id);
+            send(victim, lobbyState());
+          }
+        }
+        tb.dirty = true; tb.forcePush = true;
+        pushTable(tb); castLobby();
+        if (u.table) send(u, tb.snapshot(u.id));
+      }
       return;
     }
     if (m.t === 'in' && u.table) {

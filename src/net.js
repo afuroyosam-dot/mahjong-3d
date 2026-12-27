@@ -5,7 +5,7 @@ window.claude = (() => {
   let ws = null, me = '', token = '', up = false, wait = 500, ready;
   const first = new Promise(r => ready = r);
   const conn = new Set(), lobbySubs = new Set();
-  let lobbyTables = [], tableHandler = null, rejectHandler = null, tableCode = '';
+  let lobbyTables = [], tableHandler = null, rejectHandler = null, kickHandler = null, tableCode = '';
   try { token = sessionStorage.getItem('mj-token') || ''; } catch {}
   const post = m => { if (up) ws.send(JSON.stringify(m)); };
   function open() {
@@ -23,6 +23,7 @@ window.claude = (() => {
       if (m.t === 'lb') { lobbyTables = m.tables || []; lobbySubs.forEach(f => f(lobbyTables)); return; }
       if (m.t === 'st') { tableHandler?.(m); return; }
       if (m.t === 'no') { rejectHandler?.(m); return; }
+      if (m.t === 'kick') { tableCode = ''; tableHandler = null; kickHandler?.(m); post({ t: 'join', r: 'lobby' }); return; }
     };
     ws.onclose = e => {
       if (e.code === 4000) { up = false; conn.forEach(f => f(false)); return; }
@@ -53,8 +54,10 @@ window.claude = (() => {
     onConnection(f) { conn.add(f); setTimeout(() => f(up)); return () => conn.delete(f); },
     async leave() { post({ t: 'leave' }); tableCode = ''; tableHandler = null; },
     send(intent) { post({ t: 'in', ...intent }); },
+    kick(target) { post({ t: 'kick', ...(target && typeof target === 'object' ? target : { id: target }) }); },
     onState(f) { tableHandler = f; },
-    onReject(f) { rejectHandler = f; }
+    onReject(f) { rejectHandler = f; },
+    onKick(f) { kickHandler = f; }
   };
   return {
     use: async n => n === 'room' ? (await Promise.race([first, new Promise(r => setTimeout(() => r(false), 8000))])) && lobbyApi : null,
