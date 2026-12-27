@@ -1,4 +1,4 @@
-// 語音包：270 段 MP3 與 manifest 都在，伺服器以 audio/mpeg 送出並長期快取
+// 語音包：366 段 MP3（含大牌語音）與 manifest 都在，伺服器以 audio/mpeg 送出並長期快取
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,7 +13,10 @@ const CLIPS = [
   'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9',
   's1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9',
   'z1', 'z2', 'z3', 'z4', 'z5', 'z6', 'z7',
-  'chi', 'pon', 'kong', 'ankong', 'addkong', 'flower', 'ting', 'hu', 'zimo', 'pass', 'draw'
+  'chi', 'pon', 'kong', 'ankong', 'addkong', 'flower', 'ting', 'hu', 'zimo', 'pass', 'draw',
+  'bh_tianhu', 'bh_dihu', 'bh_dasixi', 'bh_xiaosixi', 'bh_dasanyuan', 'bh_xiaosanyuan',
+  'bh_ziyise', 'bh_qingyise', 'bh_hunyise', 'bh_pengpenghu', 'bh_gangshang', 'bh_qianggang',
+  'bh_haidi', 'bh_menqing_zimo', 'bh_yipaoduoxiang', 'bh_manguan'
 ];
 
 assert.equal(fs.existsSync(path.join(VOICES, 'manifest.json')), true, 'manifest.json');
@@ -28,7 +31,9 @@ for (const pack of PACKS) {
     n++;
   }
 }
-assert.equal(n, 270);
+assert.equal(n, 366);
+assert.equal(man.packs.every(p => p.clip_count === 61), true);
+assert.equal(Array.isArray(man.bigHand?.keys) && man.bigHand.keys.length === 16, true);
 
 const PORT = 3917;
 const sv = spawn(process.execPath, [path.join(ROOT, 'server.js')], { env: { ...process.env, PORT, MJ_FAST: '1' } });

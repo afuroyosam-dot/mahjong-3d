@@ -211,7 +211,7 @@ function makeSim(R) {
     if (bowl && stir > 8) for (const i of WINDS) { const r = Math.hypot(T[i].x, T[i].z), k = Math.max(0, r - 5); if (k && r) { const v = B[i].linvel(), f = Math.min(420, k*55)*h; B[i].applyImpulse({ x: -T[i].x/r*f - v.x*1.2*h, y: 0, z: -T[i].z/r*f - v.z*1.2*h }, true); } }
     for (const o of hands.values()) {
       if (o.x === undefined) { o.x = o.tx; o.z = o.tz; }
-      const f = 1 - Math.exp(-28*h); let dx = (o.tx-o.x)*f, dz = (o.tz-o.z)*f; const m = Math.hypot(dx, dz), cap = 190*h;
+      const f = 1 - Math.exp(-28*h); let dx = (o.tx-o.x)*f, dz = (o.tz-o.z)*f; const m = Math.hypot(dx, dz), cap = 128*h;
       if (m > cap) { dx *= cap/m; dz *= cap/m; }
       o.x += dx; o.z += dz; const vx = dx/h, vz = dz/h, sp = Math.hypot(vx, vz); o.sp = sp;
       if (o.m === 1) { // 捏著一張
@@ -233,12 +233,14 @@ function makeSim(R) {
         if (!Col[i].isEnabled() || B[i].isFixed()) continue;
         const dx = T[i].x-o.x, dz = T[i].z-o.z, d2 = (dx*dx + dz*dz)/(RP*RP);
         if (d2 > 1 || T[i].y > 7 || sp < 1.5) continue;
-        const w = 1 - d2, v = B[i].linvel(), k = Math.min(1, 30*h*(.35 + w));
+        const w = 1 - d2, v = B[i].linvel(), k = Math.min(1, 19.5*h*(.35 + w)); // 掌推比舊值軟約 35%，牌比較像被手掌帶著滑
         const lead = Math.max(0, (dx*vx + dz*vz)/(sp*RP)); // 1＝手前緣
         const lift = !part && sp > 45 && !lifted[i] ? lead*lead*(Math.min(sp, K.top)-45)*K.lift*h : 0; if (lift) lifted[i] = 1;
+        const capH = (ix, iz) => { const nx = v.x + ix, nz = v.z + iz, hs = Math.hypot(nx, nz), vmax = 68; if (hs > vmax) { const s = vmax / hs; return [nx*s - v.x, nz*s - v.z]; } return [ix, iz]; };
         if (bowl) { // 抽位：掌心轉動，四張牌在掌下互相繞開，不會整團平移
-          const l = Math.hypot(dx, dz) || 1, g = K.pull*(.35 + .65*w), c = K.spin*sp*Math.min(1, l/3); B[i].applyImpulse({ x: (vx*g - dz/l*c - v.x)*k, y: -w*4*h, z: (vz*g + dx/l*c - v.z)*k }, true); continue; }
-        B[i].applyImpulse({ x: (vx-v.x)*k, y: lift - w*4*h, z: (vz-v.z)*k }, true);
+          const l = Math.hypot(dx, dz) || 1, g = K.pull*(.35 + .65*w), c = K.spin*sp*Math.min(1, l/3), [ix, iz] = capH((vx*g - dz/l*c - v.x)*k, (vz*g + dx/l*c - v.z)*k); B[i].applyImpulse({ x: ix, y: -w*4*h, z: iz }, true); continue; }
+        const [ix, iz] = capH((vx-v.x)*k, (vz-v.z)*k);
+        B[i].applyImpulse({ x: ix, y: lift - w*4*h, z: iz }, true);
         if (lift) B[i].applyTorqueImpulse({ x: vz/sp*lift*K.tq, y: 0, z: -vx/sp*lift*K.tq }, true);
         else B[i].applyTorqueImpulse({ x: 0, y: (dx*vz - dz*vx)*.0009, z: 0 }, true);
       }
@@ -254,6 +256,12 @@ function makeSim(R) {
       }
     }
     world.step(ev);
+    if (live && (!part || bowl)) { // 洗牌／搓風：限制掌推後的水平速度，避免兩次姿勢快照之間瞬移
+      for (let i = 0; i < N; i++) {
+        if (B[i].isKinematic() || B[i].isFixed() || !Col[i].isEnabled()) continue;
+        const v = B[i].linvel(), hs = Math.hypot(v.x, v.z); if (hs > 78) { const s = 78 / hs; B[i].setLinvel({ x: v.x * s, y: v.y, z: v.z * s }, true); }
+      }
+    }
     ev.drainCollisionEvents((a, b, on) => {
       if (!on) return; const i = C.get(a), j = C.get(b); if (i === undefined || j === undefined) return;
       const p = B[i].linvel(), q = B[j].linvel(), s = Math.hypot(p.x-q.x, p.y-q.y, p.z-q.z);
