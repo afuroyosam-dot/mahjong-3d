@@ -8,7 +8,7 @@
   "channels": 1,
   "bitrate_kbps": 64
  },
- "processing": "silence trim (energy bounds) + 15 ms fade in/out + gain to -15 LUFS + 4x-oversampled alimiter (limit 0.70, attack 1 ms, release 30 ms, level off) + resample 44.1 kHz + MP3 64 kbps; post-encode true-peak check with attenuation retry",
+ "processing": "active-speech RMS normalized to -16.0 dBFS (range -16.33 to -15.91) with max true peak -1.42 dBTP; 45 base + 16 big-hand + 7 phase cues per actor",
  "packs": [
   {
    "id": "xiaobao",
@@ -16,8 +16,8 @@
    "elevenlabs_voice_id": "H5cwfyNzXJCflQ525hPa",
    "model": "eleven_v3",
    "dir": "xiaobao/",
-   "clip_count": 61,
-   "size_mb": 0.512,
+   "clip_count": 68,
+   "size_mb": 0.622,
    "files": {
     "m1": "xiaobao/m1.mp3",
     "p1": "xiaobao/p1.mp3",
@@ -79,7 +79,14 @@
     "bh_gangshang": "xiaobao/bh_gangshang.mp3",
     "bh_haidi": "xiaobao/bh_haidi.mp3",
     "bh_qianggang": "xiaobao/bh_qianggang.mp3",
-    "bh_yipaoduoxiang": "xiaobao/bh_yipaoduoxiang.mp3"
+    "bh_yipaoduoxiang": "xiaobao/bh_yipaoduoxiang.mp3",
+    "ph_seat": "xiaobao/ph_seat.mp3",
+    "ph_wash": "xiaobao/ph_wash.mp3",
+    "ph_gather": "xiaobao/ph_gather.mp3",
+    "ph_dice": "xiaobao/ph_dice.mp3",
+    "ph_deal": "xiaobao/ph_deal.mp3",
+    "ph_draw_game": "xiaobao/ph_draw_game.mp3",
+    "ph_next_round": "xiaobao/ph_next_round.mp3"
    },
    "bigHand": {
     "bh_manguan": "xiaobao/bh_manguan.mp3",
@@ -98,6 +105,15 @@
     "bh_haidi": "xiaobao/bh_haidi.mp3",
     "bh_qianggang": "xiaobao/bh_qianggang.mp3",
     "bh_yipaoduoxiang": "xiaobao/bh_yipaoduoxiang.mp3"
+   },
+   "phase": {
+    "ph_seat": "xiaobao/ph_seat.mp3",
+    "ph_wash": "xiaobao/ph_wash.mp3",
+    "ph_gather": "xiaobao/ph_gather.mp3",
+    "ph_dice": "xiaobao/ph_dice.mp3",
+    "ph_deal": "xiaobao/ph_deal.mp3",
+    "ph_draw_game": "xiaobao/ph_draw_game.mp3",
+    "ph_next_round": "xiaobao/ph_next_round.mp3"
    }
   },
   {
@@ -106,8 +122,8 @@
    "elevenlabs_voice_id": "r4thHOi5MAZw256OxDPJ",
    "model": "eleven_v3",
    "dir": "lucy/",
-   "clip_count": 61,
-   "size_mb": 0.666,
+   "clip_count": 68,
+   "size_mb": 0.784,
    "files": {
     "m1": "lucy/m1.mp3",
     "p1": "lucy/p1.mp3",
@@ -169,7 +185,14 @@
     "bh_gangshang": "lucy/bh_gangshang.mp3",
     "bh_haidi": "lucy/bh_haidi.mp3",
     "bh_qianggang": "lucy/bh_qianggang.mp3",
-    "bh_yipaoduoxiang": "lucy/bh_yipaoduoxiang.mp3"
+    "bh_yipaoduoxiang": "lucy/bh_yipaoduoxiang.mp3",
+    "ph_seat": "lucy/ph_seat.mp3",
+    "ph_wash": "lucy/ph_wash.mp3",
+    "ph_gather": "lucy/ph_gather.mp3",
+    "ph_dice": "lucy/ph_dice.mp3",
+    "ph_deal": "lucy/ph_deal.mp3",
+    "ph_draw_game": "lucy/ph_draw_game.mp3",
+    "ph_next_round": "lucy/ph_next_round.mp3"
    },
    "bigHand": {
     "bh_manguan": "lucy/bh_manguan.mp3",
@@ -188,6 +211,15 @@
     "bh_haidi": "lucy/bh_haidi.mp3",
     "bh_qianggang": "lucy/bh_qianggang.mp3",
     "bh_yipaoduoxiang": "lucy/bh_yipaoduoxiang.mp3"
+   },
+   "phase": {
+    "ph_seat": "lucy/ph_seat.mp3",
+    "ph_wash": "lucy/ph_wash.mp3",
+    "ph_gather": "lucy/ph_gather.mp3",
+    "ph_dice": "lucy/ph_dice.mp3",
+    "ph_deal": "lucy/ph_deal.mp3",
+    "ph_draw_game": "lucy/ph_draw_game.mp3",
+    "ph_next_round": "lucy/ph_next_round.mp3"
    }
   },
   {
@@ -196,8 +228,8 @@
    "elevenlabs_voice_id": "1AKkSX7KMPHIWuz76m0n",
    "model": "eleven_v3",
    "dir": "tiffy/",
-   "clip_count": 61,
-   "size_mb": 0.564,
+   "clip_count": 68,
+   "size_mb": 0.668,
    "files": {
     "m1": "tiffy/m1.mp3",
     "p1": "tiffy/p1.mp3",
@@ -259,7 +291,14 @@
     "bh_gangshang": "tiffy/bh_gangshang.mp3",
     "bh_haidi": "tiffy/bh_haidi.mp3",
     "bh_qianggang": "tiffy/bh_qianggang.mp3",
-    "bh_yipaoduoxiang": "tiffy/bh_yipaoduoxiang.mp3"
+    "bh_yipaoduoxiang": "tiffy/bh_yipaoduoxiang.mp3",
+    "ph_seat": "tiffy/ph_seat.mp3",
+    "ph_wash": "tiffy/ph_wash.mp3",
+    "ph_gather": "tiffy/ph_gather.mp3",
+    "ph_dice": "tiffy/ph_dice.mp3",
+    "ph_deal": "tiffy/ph_deal.mp3",
+    "ph_draw_game": "tiffy/ph_draw_game.mp3",
+    "ph_next_round": "tiffy/ph_next_round.mp3"
    },
    "bigHand": {
     "bh_manguan": "tiffy/bh_manguan.mp3",
@@ -278,6 +317,15 @@
     "bh_haidi": "tiffy/bh_haidi.mp3",
     "bh_qianggang": "tiffy/bh_qianggang.mp3",
     "bh_yipaoduoxiang": "tiffy/bh_yipaoduoxiang.mp3"
+   },
+   "phase": {
+    "ph_seat": "tiffy/ph_seat.mp3",
+    "ph_wash": "tiffy/ph_wash.mp3",
+    "ph_gather": "tiffy/ph_gather.mp3",
+    "ph_dice": "tiffy/ph_dice.mp3",
+    "ph_deal": "tiffy/ph_deal.mp3",
+    "ph_draw_game": "tiffy/ph_draw_game.mp3",
+    "ph_next_round": "tiffy/ph_next_round.mp3"
    }
   },
   {
@@ -286,8 +334,8 @@
    "elevenlabs_voice_id": "FS8UtxyDrvYcNCxVaziq",
    "model": "eleven_v3",
    "dir": "hardy/",
-   "clip_count": 61,
-   "size_mb": 0.631,
+   "clip_count": 68,
+   "size_mb": 0.749,
    "files": {
     "m1": "hardy/m1.mp3",
     "p1": "hardy/p1.mp3",
@@ -349,7 +397,14 @@
     "bh_gangshang": "hardy/bh_gangshang.mp3",
     "bh_haidi": "hardy/bh_haidi.mp3",
     "bh_qianggang": "hardy/bh_qianggang.mp3",
-    "bh_yipaoduoxiang": "hardy/bh_yipaoduoxiang.mp3"
+    "bh_yipaoduoxiang": "hardy/bh_yipaoduoxiang.mp3",
+    "ph_seat": "hardy/ph_seat.mp3",
+    "ph_wash": "hardy/ph_wash.mp3",
+    "ph_gather": "hardy/ph_gather.mp3",
+    "ph_dice": "hardy/ph_dice.mp3",
+    "ph_deal": "hardy/ph_deal.mp3",
+    "ph_draw_game": "hardy/ph_draw_game.mp3",
+    "ph_next_round": "hardy/ph_next_round.mp3"
    },
    "bigHand": {
     "bh_manguan": "hardy/bh_manguan.mp3",
@@ -368,6 +423,15 @@
     "bh_haidi": "hardy/bh_haidi.mp3",
     "bh_qianggang": "hardy/bh_qianggang.mp3",
     "bh_yipaoduoxiang": "hardy/bh_yipaoduoxiang.mp3"
+   },
+   "phase": {
+    "ph_seat": "hardy/ph_seat.mp3",
+    "ph_wash": "hardy/ph_wash.mp3",
+    "ph_gather": "hardy/ph_gather.mp3",
+    "ph_dice": "hardy/ph_dice.mp3",
+    "ph_deal": "hardy/ph_deal.mp3",
+    "ph_draw_game": "hardy/ph_draw_game.mp3",
+    "ph_next_round": "hardy/ph_next_round.mp3"
    }
   },
   {
@@ -376,8 +440,8 @@
    "elevenlabs_voice_id": "YaHyfWIwVxVEIhSTnKOi",
    "model": "eleven_v3",
    "dir": "xiaobai/",
-   "clip_count": 61,
-   "size_mb": 0.468,
+   "clip_count": 68,
+   "size_mb": 0.578,
    "files": {
     "m1": "xiaobai/m1.mp3",
     "p1": "xiaobai/p1.mp3",
@@ -439,7 +503,14 @@
     "bh_gangshang": "xiaobai/bh_gangshang.mp3",
     "bh_haidi": "xiaobai/bh_haidi.mp3",
     "bh_qianggang": "xiaobai/bh_qianggang.mp3",
-    "bh_yipaoduoxiang": "xiaobai/bh_yipaoduoxiang.mp3"
+    "bh_yipaoduoxiang": "xiaobai/bh_yipaoduoxiang.mp3",
+    "ph_seat": "xiaobai/ph_seat.mp3",
+    "ph_wash": "xiaobai/ph_wash.mp3",
+    "ph_gather": "xiaobai/ph_gather.mp3",
+    "ph_dice": "xiaobai/ph_dice.mp3",
+    "ph_deal": "xiaobai/ph_deal.mp3",
+    "ph_draw_game": "xiaobai/ph_draw_game.mp3",
+    "ph_next_round": "xiaobai/ph_next_round.mp3"
    },
    "bigHand": {
     "bh_manguan": "xiaobai/bh_manguan.mp3",
@@ -458,6 +529,15 @@
     "bh_haidi": "xiaobai/bh_haidi.mp3",
     "bh_qianggang": "xiaobai/bh_qianggang.mp3",
     "bh_yipaoduoxiang": "xiaobai/bh_yipaoduoxiang.mp3"
+   },
+   "phase": {
+    "ph_seat": "xiaobai/ph_seat.mp3",
+    "ph_wash": "xiaobai/ph_wash.mp3",
+    "ph_gather": "xiaobai/ph_gather.mp3",
+    "ph_dice": "xiaobai/ph_dice.mp3",
+    "ph_deal": "xiaobai/ph_deal.mp3",
+    "ph_draw_game": "xiaobai/ph_draw_game.mp3",
+    "ph_next_round": "xiaobai/ph_next_round.mp3"
    }
   },
   {
@@ -466,8 +546,8 @@
    "elevenlabs_voice_id": "lcRaSg5QsH61bfHjo8qM",
    "model": "eleven_v3",
    "dir": "djallen/",
-   "clip_count": 61,
-   "size_mb": 0.54,
+   "clip_count": 68,
+   "size_mb": 0.641,
    "files": {
     "m1": "djallen/m1.mp3",
     "p1": "djallen/p1.mp3",
@@ -529,7 +609,14 @@
     "bh_gangshang": "djallen/bh_gangshang.mp3",
     "bh_haidi": "djallen/bh_haidi.mp3",
     "bh_qianggang": "djallen/bh_qianggang.mp3",
-    "bh_yipaoduoxiang": "djallen/bh_yipaoduoxiang.mp3"
+    "bh_yipaoduoxiang": "djallen/bh_yipaoduoxiang.mp3",
+    "ph_seat": "djallen/ph_seat.mp3",
+    "ph_wash": "djallen/ph_wash.mp3",
+    "ph_gather": "djallen/ph_gather.mp3",
+    "ph_dice": "djallen/ph_dice.mp3",
+    "ph_deal": "djallen/ph_deal.mp3",
+    "ph_draw_game": "djallen/ph_draw_game.mp3",
+    "ph_next_round": "djallen/ph_next_round.mp3"
    },
    "bigHand": {
     "bh_manguan": "djallen/bh_manguan.mp3",
@@ -548,6 +635,15 @@
     "bh_haidi": "djallen/bh_haidi.mp3",
     "bh_qianggang": "djallen/bh_qianggang.mp3",
     "bh_yipaoduoxiang": "djallen/bh_yipaoduoxiang.mp3"
+   },
+   "phase": {
+    "ph_seat": "djallen/ph_seat.mp3",
+    "ph_wash": "djallen/ph_wash.mp3",
+    "ph_gather": "djallen/ph_gather.mp3",
+    "ph_dice": "djallen/ph_dice.mp3",
+    "ph_deal": "djallen/ph_deal.mp3",
+    "ph_draw_game": "djallen/ph_draw_game.mp3",
+    "ph_next_round": "djallen/ph_next_round.mp3"
    }
   }
  ],
@@ -596,7 +692,14 @@
   "hu",
   "zimo",
   "pass",
-  "draw"
+  "draw",
+  "ph_seat",
+  "ph_wash",
+  "ph_gather",
+  "ph_dice",
+  "ph_deal",
+  "ph_draw_game",
+  "ph_next_round"
  ],
  "clip_labels": {
   "m1": "一萬",
@@ -643,13 +746,20 @@
   "hu": "胡了",
   "zimo": "自摸",
   "pass": "過",
-  "draw": "流局"
+  "draw": "流局",
+  "ph_seat": "抽位",
+  "ph_wash": "洗牌",
+  "ph_gather": "砌牌",
+  "ph_dice": "擲骰",
+  "ph_deal": "發牌",
+  "ph_draw_game": "流局",
+  "ph_next_round": "下一把"
  },
- "total_files": 270,
- "total_size_mb": 2.263,
- "total_size_bytes": 2262862,
+ "total_files": 408,
+ "total_size_mb": 4.042,
+ "total_size_bytes": 4042335,
  "qc": {
-  "files_ok": 270,
+  "files_ok": 408,
   "duration_s": {
    "min": 0.344,
    "max": 2
@@ -1822,6 +1932,29 @@
    "bh_yipaoduoxiang"
   ],
   "source": "mahjong-3d big-hand celebration voice clips",
+  "generated": "2026-12-27"
+ },
+ "phase": {
+  "clip_count": 7,
+  "keys": [
+   "ph_seat",
+   "ph_wash",
+   "ph_gather",
+   "ph_dice",
+   "ph_deal",
+   "ph_draw_game",
+   "ph_next_round"
+  ],
+  "labels": {
+   "ph_seat": "抽位",
+   "ph_wash": "洗牌",
+   "ph_gather": "砌牌",
+   "ph_dice": "擲骰",
+   "ph_deal": "發牌",
+   "ph_draw_game": "流局",
+   "ph_next_round": "下一把"
+  },
+  "source": "mahjong-3d game-flow phase voice cues",
   "generated": "2026-12-27"
  }
 }

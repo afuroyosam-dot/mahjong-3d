@@ -90,7 +90,7 @@ async function enter(code, create) {
   table = { code, room: room || solo(), name, G: newGame(), host: false, epoch: 0, seen: 0, t0: performance.now(), lost: performance.now(), rd: 0, note, noteT: performance.now(), me: window.claude?.me?.() || '' };
   if (!room) create = true;
   const kept = enter.kept; enter.kept = null;
-  target = freshLayout(); nb = null; mix = 0; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); poseCount = 0; poseHead = 0; poseArrAt = 0; poseBin = 0; poseGapN = 0; poseSeq = -1; predOn = false; predSeeded = false; predHide.fill(0); voiceReady = false; voicePrev = null; voiceQ.length = 0;
+  target = freshLayout(); nb = null; mix = 0; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); poseCount = 0; poseHead = 0; poseArrAt = 0; poseBin = 0; poseGapN = 0; poseSeq = -1; predOn = false; predSeeded = false; predHide.fill(0); voiceReady = false; voicePrev = null; voiceQ.length = 0; phaseVoiceTrack.reset();
   table.unsub = () => {};
   const net = window.claude?.table;
   net?.onState(applyState);
@@ -363,7 +363,7 @@ function exit() {
   if (!table) return; $('bye').hidden = true; if ($('kickask')) $('kickask').hidden = true; const t = table; table = null; ptr.clear(); t.unsub(); t.room.leave().catch(() => {});
   lobby?.presence({ t: null }).catch(() => {});
   try { history.replaceState(null, '', location.pathname + location.search); } catch {}
-  target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); predOn = false; predSeeded = false; if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; handOrder = []; handManual = false; handRound = ''; $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; stopVoice(true);
+  target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); predOn = false; predSeeded = false; if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; handOrder = []; handManual = false; handRound = ''; $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; phaseVoiceTrack.reset(); stopVoice(true);
   $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; fit(); drawLobby();
 }
 function kickedOut(why) {
@@ -373,7 +373,7 @@ function kickedOut(why) {
   const t = table; table = null; ptr.clear(); t.unsub?.();
   lobby?.presence({ t: null }).catch(() => {});
   try { history.replaceState(null, '', location.pathname + location.search); } catch {}
-  target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); predOn = false; predSeeded = false; if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; handOrder = []; handManual = false; handRound = ''; $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; stopVoice(true);
+  target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); predOn = false; predSeeded = false; if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; handOrder = []; handManual = false; handRound = ''; $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; phaseVoiceTrack.reset(); stopVoice(true);
   $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; if ($('code')) $('code').value = ''; fit(); drawLobby();
 }
 const say = p => { const net = window.claude?.table; if (!table || !net) return; if (p.k) net.send(p); else if (p.h !== undefined) net.send({ k: 'h', h: p.h }); else if (p.n) net.send({ k: 'n', n: p.n }); else if (p.rd !== undefined) net.send({ k: 'rd' }); else if (p.fl) net.send({ k: 'fl', id: p.fl[1] }); else if (p.sl) net.send({ k: 'sl', x: p.sl[1], z: p.sl[2] }); else if (p.pt) net.send({ k: 'pt', w: p.pt[1] }); else if (p.ab) net.send({ k: 'ab', i: p.ab[1] }); else if (p.au !== undefined) net.send({ k: 'au', on: p.au }); else if (p.a) { const a = p.a; net.send({ k: 'a', q: a[1], a: a[2], v: a[3], x: a[4] }); } };
@@ -1207,8 +1207,9 @@ const VOICE_IDS = ['xiaobao', 'lucy', 'tiffy', 'hardy', 'xiaobai', 'djallen'];
 const VOICE_SHORT = { auto: '各家聲', xiaobao: '小寶', lucy: 'Lucy', tiffy: 'Tiffy', hardy: 'Hardy', xiaobai: '小白', djallen: 'DJ', off: '語音關' };
 const MELD_SAY = { c: 'chi', p: 'pon', k: 'kong', a: 'ankong', j: 'addkong' };
 let voiceMode = VOICE_PACKS.some(x => x[0] === store('mj-voice')) ? store('mj-voice') : 'auto';
-let voiceReady = false, voicePrev = null, voiceBusy = false, vSrc = null, vGain = null, vHtml = null, vWarm = 0;
+let voiceReady = false, voicePrev = null, voiceBusy = false, vSrc = null, vGain = null, vHtml = null, vWarm = 0, vClip = '';
 const voiceQ = [], vBuf = new Map(), vWait = new Map();
+const phaseVoiceTrack = makePhaseVoiceTracker();
 const tileClip = k => k < 0 || k > 33 ? '' : k < 9 ? 'm' + (k + 1) : k < 18 ? 'p' + (k - 8) : k < 27 ? 's' + (k - 17) : 'z' + (k - 26);
 function packForSeat(seat) {
   if (voiceMode === 'off') return '';
@@ -1238,7 +1239,7 @@ function setVoiceMode(id, preview) {
 function warmVoices() {
   if (vWarm || voiceMode === 'off') return; vWarm = 1;
   const packs = voiceMode === 'auto' ? VOICE_IDS : [voiceMode];
-  for (const p of packs) for (const c of ['m1', 'pon', 'hu', 'zimo', 'chi', 'kong', 'bh_manguan', 'bh_dasanyuan', 'bh_qingyise']) loadVoice(p, c);
+  for (const p of packs) for (const c of ['m1', 'pon', 'hu', 'zimo', 'chi', 'kong', 'bh_manguan', 'bh_dasanyuan', 'bh_qingyise', 'ph_seat', 'ph_wash', 'ph_gather', 'ph_dice', 'ph_deal', 'ph_draw_game', 'ph_next_round']) loadVoice(p, c);
 }
 function loadVoice(pack, clip) {
   const key = pack + '/' + clip;
@@ -1257,7 +1258,7 @@ function stopVoice(hard) {
   try { vSrc?.disconnect(); vGain?.disconnect(); } catch {}
   vSrc = vGain = null;
   if (vHtml) { try { vHtml.pause(); } catch {} vHtml = null; }
-  voiceBusy = false;
+  voiceBusy = false; vClip = '';
 }
 async function playVoiceClip(pack, clip, preview) {
   if (!pack || !clip) return;
@@ -1265,21 +1266,21 @@ async function playVoiceClip(pack, clip, preview) {
   if (preview && !sound) return;
   audio();
   stopVoice(false);
-  voiceBusy = true;
+  voiceBusy = true; vClip = clip;
   const data = await loadVoice(pack, clip);
-  if (!data || (!preview && (!sound || voiceMode === 'off'))) { voiceBusy = false; drainVoice(); return; }
+  if (!data || (!preview && (!sound || voiceMode === 'off'))) { voiceBusy = false; vClip = ''; drainVoice(); return; }
   if (data.duration && ac) {
     try {
       const src = ac.createBufferSource(), g = ac.createGain();
       src.buffer = data; g.gain.value = 1; src.connect(g).connect(ac.destination); src.start();
       vSrc = src; vGain = g;
-      src.onended = () => { if (vSrc === src) { vSrc = vGain = null; voiceBusy = false; drainVoice(); } };
+      src.onended = () => { if (vSrc === src) { vSrc = vGain = null; voiceBusy = false; vClip = ''; drainVoice(); } };
       return;
     } catch {}
   }
   const url = typeof data === 'string' ? data : '/voices/' + pack + '/' + clip + '.mp3';
-  try { const a = new Audio(url); vHtml = a; a.onended = () => { if (vHtml === a) { vHtml = null; voiceBusy = false; drainVoice(); } }; await a.play(); }
-  catch { voiceBusy = false; drainVoice(); }
+  try { const a = new Audio(url); vHtml = a; a.onended = () => { if (vHtml === a) { vHtml = null; voiceBusy = false; vClip = ''; drainVoice(); } }; await a.play(); }
+  catch { voiceBusy = false; vClip = ''; drainVoice(); }
 }
 function drainVoice() {
   if (voiceBusy || !voiceQ.length) return;
@@ -1289,8 +1290,20 @@ function cueVoice(cues, seat, clip) {
   const pack = packForSeat(seat); if (pack && clip) cues.push([pack, clip]);
 }
 function meldSig(E) { return (E?.m || [[], [], [], []]).map(ms => ms.map(m => m.t).join('')); }
+function hearPhase() {
+  const t = table, G = t?.G; if (!t || !G) return;
+  const clips = phaseVoiceTrack.step(phaseVoiceSnap(G, t.E), voiceMode === 'off' || !sound);
+  if (!clips.length) return;
+  const cues = [], seat = mySeat() >= 0 ? mySeat() : 0;
+  for (const clip of clips) cueVoice(cues, seat, clip);
+  if (!cues.length) return;
+  if (voiceBusy && isUrgentVoice(vClip)) { voiceQ.push(...cues); if (voiceQ.length > 4) voiceQ.splice(0, voiceQ.length - 4); return; }
+  voiceQ.push(...cues); if (voiceQ.length > 4) voiceQ.splice(0, voiceQ.length - 4);
+  drainVoice();
+}
 function hearTable() {
   const t = table, E = t?.E, G = t?.G; if (!t) return;
+  hearPhase();
   if (!E) { voiceReady = false; voicePrev = null; return; }
   const snap = { dlen: E.d?.length || 0, lk: E.l >= 0 ? kOf(E.l) : -1, lf: E.lf ?? -1, melds: meldSig(E), fx: Array.isArray(G?.fx) ? G.fx[0] : 0, fxSeat: Array.isArray(G?.fx) ? G.fx[1] : 0, win: E.r ? E.q + E.r.k + E.r.w.map(x => x.s + ':' + x.f).join() : '' };
   if (!voiceReady) { voicePrev = snap; voiceReady = true; return; }

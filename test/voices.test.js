@@ -1,4 +1,4 @@
-// 語音包：366 段 MP3（含大牌語音）與 manifest 都在，伺服器以 audio/mpeg 送出並長期快取
+// 語音包：408 段 MP3（含大牌語音與流程提示）與 manifest 都在，伺服器以 audio/mpeg 送出並長期快取
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,7 +16,8 @@ const CLIPS = [
   'chi', 'pon', 'kong', 'ankong', 'addkong', 'flower', 'ting', 'hu', 'zimo', 'pass', 'draw',
   'bh_tianhu', 'bh_dihu', 'bh_dasixi', 'bh_xiaosixi', 'bh_dasanyuan', 'bh_xiaosanyuan',
   'bh_ziyise', 'bh_qingyise', 'bh_hunyise', 'bh_pengpenghu', 'bh_gangshang', 'bh_qianggang',
-  'bh_haidi', 'bh_menqing_zimo', 'bh_yipaoduoxiang', 'bh_manguan'
+  'bh_haidi', 'bh_menqing_zimo', 'bh_yipaoduoxiang', 'bh_manguan',
+  'ph_seat', 'ph_wash', 'ph_gather', 'ph_dice', 'ph_deal', 'ph_draw_game', 'ph_next_round'
 ];
 
 assert.equal(fs.existsSync(path.join(VOICES, 'manifest.json')), true, 'manifest.json');
@@ -31,9 +32,16 @@ for (const pack of PACKS) {
     n++;
   }
 }
-assert.equal(n, 366);
-assert.equal(man.packs.every(p => p.clip_count === 61), true);
+assert.equal(n, 408);
+assert.equal(man.packs.every(p => p.clip_count === 68), true);
 assert.equal(Array.isArray(man.bigHand?.keys) && man.bigHand.keys.length === 16, true);
+assert.equal(Array.isArray(man.phase?.keys) && man.phase.keys.length === 7, true);
+assert.equal(man.total_files, 408);
+for (const pack of PACKS) {
+  const listed = Object.keys(man.packs.find(p => p.id === pack).files);
+  assert.equal(listed.length, 68, pack + ' manifest files');
+  for (const clip of CLIPS) assert.equal(man.packs.find(p => p.id === pack).files[clip], pack + '/' + clip + '.mp3');
+}
 
 const PORT = 3917;
 const sv = spawn(process.execPath, [path.join(ROOT, 'server.js')], { env: { ...process.env, PORT, MJ_FAST: '1' } });
@@ -53,6 +61,10 @@ try {
   assert.equal(mp3.headers.get('cache-control'), 'public, max-age=31536000, immutable');
   const buf = Buffer.from(await mp3.arrayBuffer());
   assert.ok(buf.length > 200);
+  const phase = await fetch(`http://localhost:${PORT}/voices/lucy/ph_next_round.mp3`);
+  assert.equal(phase.status, 200);
+  assert.equal(phase.headers.get('content-type'), 'audio/mpeg');
+  assert.ok((await phase.arrayBuffer()).byteLength > 200);
   const home = await fetch(`http://localhost:${PORT}/`);
   assert.equal(home.headers.get('cache-control'), 'no-cache');
   console.log('voices ok');
