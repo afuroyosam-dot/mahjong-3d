@@ -19,6 +19,7 @@ const poseById = new Map();
 const POSE_RING = 10, poseRing = Array.from({ length: POSE_RING }, () => new Float32Array(N * 7)), poseStamp = new Float64Array(POSE_RING);
 let poseHead = 0, poseCount = 0, poseDelay = 64, poseArrAt = 0, poseGapN = 0, poseGapI = 0, poseBin = 0, poseSlotIds = new Uint16Array(N);
 const poseGaps = new Float32Array(16);
+let pred = null, predOn = false, predHide = new Uint8Array(N), predSeeded = false;
 const isMobile = () => matchMedia('(pointer:coarse)').matches || Math.min(innerWidth, innerHeight) <= 540;
 const washReach = () => !!(prac || (table && hot(table.G.ph)));
 const handLim = () => washReach() ? HALF - 0.4 : 33.5;
@@ -89,7 +90,7 @@ async function enter(code, create) {
   table = { code, room: room || solo(), name, G: newGame(), host: false, epoch: 0, seen: 0, t0: performance.now(), lost: performance.now(), rd: 0, note, noteT: performance.now(), me: window.claude?.me?.() || '' };
   if (!room) create = true;
   const kept = enter.kept; enter.kept = null;
-  target = freshLayout(); nb = null; mix = 0; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); poseCount = 0; poseHead = 0; poseArrAt = 0; poseBin = 0; poseGapN = 0; poseSeq = -1; voiceReady = false; voicePrev = null; voiceQ.length = 0;
+  target = freshLayout(); nb = null; mix = 0; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); poseCount = 0; poseHead = 0; poseArrAt = 0; poseBin = 0; poseGapN = 0; poseSeq = -1; predOn = false; predSeeded = false; predHide.fill(0); voiceReady = false; voicePrev = null; voiceQ.length = 0;
   table.unsub = () => {};
   const net = window.claude?.table;
   net?.onState(applyState);
@@ -107,6 +108,8 @@ function applyState(st) {
   const was = t.G.ph; t.me = st.me || t.me; t.G = st.g || t.G; t.view = st.view; t.hash = st.hash; t.proof = st.proof; t.bh = st.bh;
   t.E = inflateView(st.view, t.G.rule);
   if (was !== t.G.ph) phase(was);
+  if (autoActive()) { if (!t.autoT0) t.autoT0 = performance.now(); }
+  else t.autoT0 = 0;
   if (st.tiles) applyTiles(st.tiles, st.g?.ph);
   if (st.dice) t.G.dc = st.dice;
   hud(); hearTable();
@@ -176,6 +179,12 @@ function applyPose(buf) {
     else if (poseById.has(id)) target.set(poseById.get(id), inst * 7);
   }
   if (!tilesReady) { shown.set(target); tilesReady = true; }
+  for (const ch of f.changes) {
+    const id = poseSlotIds[ch.slot]; if (!id) continue;
+    const inst = instOf.get(id); if (inst === undefined) continue;
+    if (ch.o) predHide[inst] = 1; else if (ch.p) predHide[inst] = 0;
+  }
+  syncPredAuth();
   pushPoseSample();
 }
 function inflateView(v, rule) {
@@ -257,19 +266,96 @@ function applyTiles(tiles, ph) {
     }
   }
   for (const id of [...poseById.keys()]) if (!live.has(id)) poseById.delete(id);
+  predHide.fill(0);
+  for (const tile of tiles) { const inst = instOf.get(tile.id); if (inst !== undefined) predHide[inst] = tile.o || !tile.p ? 1 : 0; }
   if (!tilesReady) { shown.set(target); tilesReady = true; }
-  if (remapped > 8) shown.set(target);
+  if (remapped > 8 && !(table && hot(table.G.ph) && predOn)) shown.set(target);
+  if (remapped > 8 && pred) { pred.load(shown); predSeeded = true; }
+  syncPredAuth();
   pushPoseSample();
   if (ph === PH.wash && !nb) nb = neighbours(target);
 }
 function startGatherAnim() {
+  stopPredict(true);
   const P = target.slice(); gatherAnim = { t: 0, P, plan: wallPlan(P) };
+}
+function syncPredAuth() {
+  if (!pred || !predOn) return;
+  pred.setAuth(target, predHide);
+}
+function localPalmHands() {
+  const out = [0, 0];
+  for (let i = 0; i < 2; i++) {
+    const h = mine.hands[i];
+    if (Array.isArray(h) && h[2] !== 1) out[i] = h;
+  }
+  return out;
+}
+function localAutoHands(now) {
+  if (!autoActive() || !table) return [];
+  if (!table.autoT0) table.autoT0 = now;
+  const seat = mySeat(), seed = washSeed(table.autoT0, table.G.k, seat);
+  const el = Math.max(0, (now - table.autoT0) / 1000);
+  return autoHandsFor(table.G.ph === PH.wash, seat, seed, el);
+}
+function startPredict() {
+  if (prac || !tilesReady) return;
+  pred ||= makePredict();
+  pred.load(shown);
+  predSeeded = true; predOn = true;
+  pred.setStir(table?.G.ph === PH.stir);
+  pred.setConverge(false);
+  syncPredAuth();
+}
+function stopPredict(snap) {
+  if (pred && predOn && snap) {
+    pred.setFinger(0); pred.setConverge(true);
+    for (let n = 0; n < 10; n++) pred.step(1 / 60);
+    pred.write(shown);
+    shown.set(target);
+  }
+  predOn = false; predSeeded = false;
+}
+function tickPredict(now, dt) {
+  if (!table || !hot(table.G.ph) || prac || gatherAnim || !tilesReady) {
+    if (predOn) stopPredict(true);
+    return false;
+  }
+  if (!predOn || !predSeeded) startPredict();
+  if (!predOn) return false;
+  pred.setNow(now);
+  pred.setStir(table.G.ph === PH.stir);
+  pred.setConverge(false);
+  const palms = localPalmHands();
+  const finger = ptr.size > 0 || autoActive();
+  pred.setFinger(finger);
+  for (let i = 0; i < 2; i++) {
+    if (Array.isArray(palms[i])) pred.setPalm(i, palms[i][0], palms[i][1], 1);
+    else pred.setPalm(i, 0, 0, 0);
+  }
+  const autos = localAutoHands(now);
+  for (let i = 0; i < 2; i++) {
+    if (autos[i]) pred.setPalm(2 + i, autos[i][0], autos[i][1], 1);
+    else pred.setPalm(2 + i, 0, 0, 0);
+  }
+  let remote = 4;
+  for (let s = 0; s < 4; s++) {
+    if (s === mySeat()) continue;
+    const hs = bhHands(table.bh?.[s]);
+    for (let i = 0; i < 2; i++, remote++) {
+      if (hs[i]) pred.setPalm(remote, hs[i][0], hs[i][1], 1);
+      else pred.setPalm(remote, 0, 0, 0);
+    }
+  }
+  pred.step(dt);
+  pred.write(shown);
+  return true;
 }
 function exit() {
   if (!table) return; $('bye').hidden = true; if ($('kickask')) $('kickask').hidden = true; const t = table; table = null; ptr.clear(); t.unsub(); t.room.leave().catch(() => {});
   lobby?.presence({ t: null }).catch(() => {});
   try { history.replaceState(null, '', location.pathname + location.search); } catch {}
-  target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; handOrder = []; handManual = false; handRound = ''; $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; stopVoice(true);
+  target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); predOn = false; predSeeded = false; if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; handOrder = []; handManual = false; handRound = ''; $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; stopVoice(true);
   $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; fit(); drawLobby();
 }
 function kickedOut(why) {
@@ -279,7 +365,7 @@ function kickedOut(why) {
   const t = table; table = null; ptr.clear(); t.unsub?.();
   lobby?.presence({ t: null }).catch(() => {});
   try { history.replaceState(null, '', location.pathname + location.search); } catch {}
-  target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; handOrder = []; handManual = false; handRound = ''; $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; stopVoice(true);
+  target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); predOn = false; predSeeded = false; if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; handOrder = []; handManual = false; handRound = ''; $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; stopVoice(true);
   $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; if ($('code')) $('code').value = ''; fit(); drawLobby();
 }
 const say = p => { const net = window.claude?.table; if (!table || !net) return; if (p.k) net.send(p); else if (p.h !== undefined) net.send({ k: 'h', h: p.h }); else if (p.n) net.send({ k: 'n', n: p.n }); else if (p.rd !== undefined) net.send({ k: 'rd' }); else if (p.fl) net.send({ k: 'fl', id: p.fl[1] }); else if (p.sl) net.send({ k: 'sl', x: p.sl[1], z: p.sl[2] }); else if (p.pt) net.send({ k: 'pt', w: p.pt[1] }); else if (p.ab) net.send({ k: 'ab', i: p.ab[1] }); else if (p.au !== undefined) net.send({ k: 'au', on: p.au }); else if (p.a) { const a = p.a; net.send({ k: 'a', q: a[1], a: a[2], v: a[3], x: a[4] }); } };
@@ -357,7 +443,7 @@ function startSim() { // 從目前牌位接手
   if (G.ph === PH.turn) sim.turnOver(); if (G.ph === PH.build) sim.buildWalls();
   if (G.ph === PH.wash) { nb ||= neighbours(target); sim.resume(G.st); }
 }
-function phase(was) { const p = table.G.ph; if (hot(p) && was !== p) { table.washT = performance.now(); table.autoT = 0; table.idle = {}; if (table.host) table.G.ar = []; } else if (!hot(p) && table.host) table.G.ar = []; if (p === PH.end && was !== p) { table.endT = performance.now(); resHide = false; } if (p !== PH.play) { sel = -1; if (!drag?.peek) drag = null; } if (p === PH.deal && was !== PH.deal) { handOrder = []; handManual = false; handRound = ''; } if (p !== PH.play && p !== PH.deal && p !== PH.end) { handOrder = []; handManual = false; } if (p === PH.wash && was !== PH.wash) { nb = was === PH.look ? null : neighbours(target); mix = 0; } if (!hot(p)) mine.hands = [0, 0]; }
+function phase(was) { const p = table.G.ph; if (hot(p) && was !== p) { table.washT = performance.now(); table.autoT = 0; table.idle = {}; if (table.host) table.G.ar = []; startPredict(); } else if (!hot(p) && table.host) table.G.ar = []; if (p === PH.wash && was !== p) { table.G.as ||= [0, 0, 0, 0]; table.G.as[mySeat()] = 1; table.autoT0 = performance.now(); } if (!hot(p)) table.autoT0 = 0; if (!hot(p) && hot(was)) stopPredict(true); if (p === PH.end && was !== p) { table.endT = performance.now(); resHide = false; } if (p !== PH.play) { sel = -1; if (!drag?.peek) drag = null; } if (p === PH.deal && was !== PH.deal) { handOrder = []; handManual = false; handRound = ''; } if (p !== PH.play && p !== PH.deal && p !== PH.end) { handOrder = []; handManual = false; } if (p === PH.wash && was !== PH.wash) { nb = was === PH.look ? null : neighbours(target); mix = 0; } if (!hot(p)) mine.hands = [0, 0]; }
 function stats() { if (P5(table.G.ph)) { table.G.st = [0, sim.S.hits, 0]; table.G.h = sim.S.loud; return; } table.G.st = [Math.round(sim.S.secs*10)/10, sim.S.hits, sim.S.flips]; }
 
 const seenActs = {};
@@ -1047,7 +1133,7 @@ function frame(now) {
       target.set([...p, ...q], i*7); kindAt[i] = -1; }
   }
   const src = prac ? prac.P : gatherAnim ? target : null, M = body.instanceMatrix.array;
-  if (src) shown.set(src); else sampleShown(now);
+  if (src) shown.set(src); else if (!tickPredict(now, dt)) sampleShown(now);
   const f = prac || gatherAnim ? 1 : 1 - Math.exp(-dt*18);
   syncShadow();
   for (let i = 0; i < N; i++) { const o = i*7, x = shown[o+3], y = shown[o+4], z = shown[o+5], w = shown[o+6], m = i*16;
@@ -1076,9 +1162,11 @@ function frame(now) {
   handM.forEach(h => h.visible = false); if (prac) pracTick(now, dt);
   if (t && hot(t.G.ph)) {
     { const s = mySeat(), lim = handLim(); for (let i = 0; i < 2; i++) { const h = mine.hands[i]; if (!Array.isArray(h)) continue; const m = handM[s*2+i], x = num(h[0], -lim, lim), z = num(h[1], -lim, lim), y = h[2] === 1 ? 10 : 3.4;
-        m.visible = true; m.rotation.y = s*Math.PI/2; m.position.set(x, y, z); } }
-    if (t.bh) for (const q in t.bh) { const s = q & 3, h = t.bh[q], m = handM[s*2]; if (!Array.isArray(h) || m.visible) continue; const k = m.userData.on ? 1-Math.exp(-dt*18) : 1, lim = handLim(); m.visible = true; m.rotation.y = s*Math.PI/2; m.position.set(m.position.x+(num(h[0], -lim, lim)-m.position.x)*k, 3.4, m.position.z+(num(h[1], -lim, lim)-m.position.z)*k); }
-    if (t.G.ph === PH.wash && nb && now - mixT > 500) { mixT = now; mix = mixed(target, nb); hudMix(); }
+        m.visible = true; m.rotation.y = s*Math.PI/2; m.position.set(x, y, z); }
+      const autos = localAutoHands(now); let slot = 0;
+      for (const h of autos) { while (slot < 2 && handM[s*2+slot].visible) slot++; if (slot >= 2) break; const m = handM[s*2+slot++], x = num(h[0], -lim, lim), z = num(h[1], -lim, lim); m.visible = true; m.rotation.y = s*Math.PI/2; m.position.set(x, 3.4, z); } }
+    if (t.bh) for (const q in t.bh) { const s = q & 3; if (s === mySeat()) continue; const hs = bhHands(t.bh[q]); hs.forEach((h, i) => { const m = handM[s*2+i]; if (!m || m.visible) return; const k = m.userData.on ? 1-Math.exp(-dt*18) : 1, lim = handLim(); m.visible = true; m.rotation.y = s*Math.PI/2; m.position.set(m.position.x+(num(h[0], -lim, lim)-m.position.x)*k, 3.4, m.position.z+(num(h[1], -lim, lim)-m.position.z)*k); }); }
+    if (t.G.ph === PH.wash && nb && now - mixT > 500) { mixT = now; mix = mixed(predOn ? shown : target, nb); hudMix(); }
   }
   if (t && (hot(t.G.ph) || P5(t.G.ph))) {
     if (t.G.st[1] !== hitSeen) { const d = t.G.st[1]-hitSeen; hitSeen = t.G.st[1]; if (d > 0 && d < 400) clack(d, t.G.h); }
@@ -1416,5 +1504,5 @@ import(CDN + 'three@0.170.0/build/three.module.min.js').then(m => { THREE = m; s
   return import(CDN + '@dimforge/rapier3d-compat@0.14.0/rapier.es.js'); })
   .then(async m => { R = m.default?.init ? m.default : m; await R.init(); sim = makeSim(R); hud(); })
   .catch(e => { console.error(e); $('net').textContent = '3D 牌桌載入失敗，請重新整理再試一次。'; if (table) { table.note = '3D 牌桌載入失敗，請重新整理再試一次。'; table.noteT = performance.now() + 1e9; hud(); } });
-window.mj = { faces: () => { const E = table.E, F = face.instanceMatrix.array; return E.h.map(h => h.filter(i => F[i*16] || F[i*16+5] || F[i*16+9]).length); }, options, bot, get table() { return table; }, get sim() { return sim; }, get target() { return target; }, shown, get peers() { return peers; }, get poseBin() { return poseBin; }, get poseDelay() { return poseDelay; }, get poseCount() { return poseCount; }, get hands() { return mine.hands; }, get handOrder() { return handOrder.slice(); }, sortHand: sortHandNow, huTier, huVoiceKey, huTags, hud, ico, paintCry, handLim, at: p => { const v = new THREE.Vector3(...p).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; }, client: p => { const [x, y] = mj.at(p); return rot ? [H-y, x] : [x, y]; } };
+window.mj = { faces: () => { const E = table.E, F = face.instanceMatrix.array; return E.h.map(h => h.filter(i => F[i*16] || F[i*16+5] || F[i*16+9]).length); }, options, bot, get table() { return table; }, get sim() { return sim; }, get target() { return target; }, shown, get peers() { return peers; }, get poseBin() { return poseBin; }, get poseDelay() { return poseDelay; }, get poseCount() { return poseCount; }, get predOn() { return predOn; }, get pred() { return pred; }, get hands() { return mine.hands; }, get handOrder() { return handOrder.slice(); }, sortHand: sortHandNow, huTier, huVoiceKey, huTags, hud, ico, paintCry, handLim, at: p => { const v = new THREE.Vector3(...p).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; }, client: p => { const [x, y] = mj.at(p); return rot ? [H-y, x] : [x, y]; } };
 }
