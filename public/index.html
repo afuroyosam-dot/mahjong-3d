@@ -1107,6 +1107,394 @@ function makePoseBuf() {
   return { key: new Uint8Array(KEY_MAX), delta: new Uint8Array(DELTA_MAX) };
 }
 
+/* 洗牌客戶端預測：60 FPS 平面物理，規則對齊伺服器掌推／桌緣／摩擦。伺服器仍是權威。 */
+const PRED_N = 144, PRED_HZ = 60, PRED_DT = 1 / 60;
+const PRED_TW = 2.7, PRED_TL = 3.6, PRED_TH = 2.0, PRED_HALF = 35;
+const PRED_RP = 7.2, PRED_RP_STIR = 11;
+const PRED_PUSH_MS = 250;
+const PRED_RATE_PALM = 1.55, PRED_RATE_REMOTE = 9.2, PRED_RATE_UP = 16, PRED_RATE_END = 22;
+
+const CELL = 4.4, GW = 20, GH = 20, G0 = -44;
+const RAD = 1.62, REST = 0.18, DAMP = 3.55, ADAMP = 4.1;
+const DOWNX = 0, DOWNY = 0, DOWNZ = 1, DOWNW = 0;
+
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const hypot2 = (x, z) => Math.hypot(x, z);
+
+function yawFromQuat(qx, qy, qz, qw) {
+  return Math.atan2(2 * (qw * qy + qx * qz), 1 - 2 * (qx * qx + qy * qy));
+}
+function upFromQuat(qx, qz) {
+  return 1 - 2 * (qx * qx + qz * qz);
+}
+function quatFromYaw(yaw, up, out) {
+  const hy = Math.sin(yaw / 2), hw = Math.cos(yaw / 2);
+  if (up >= 0) { out[0] = 0; out[1] = hy; out[2] = 0; out[3] = hw; return out; }
+  out[0] = hw * DOWNX + hy * DOWNZ;
+  out[1] = hw * DOWNY + hy * DOWNW;
+  out[2] = hw * DOWNZ - hy * DOWNX;
+  out[3] = hw * DOWNW - hy * DOWNY;
+  return out;
+}
+
+function makePredict() {
+  const N = PRED_N;
+  const x = new Float32Array(N), y = new Float32Array(N), z = new Float32Array(N);
+  const vx = new Float32Array(N), vz = new Float32Array(N);
+  const ry = new Float32Array(N), vr = new Float32Array(N);
+  const up = new Float32Array(N);
+  const ax = new Float32Array(N), ay = new Float32Array(N), az = new Float32Array(N);
+  const ary = new Float32Array(N), aup = new Float32Array(N);
+  const aqx = new Float32Array(N), aqy = new Float32Array(N), aqz = new Float32Array(N), aqw = new Float32Array(N);
+  const hasAuth = new Uint8Array(N), hidden = new Uint8Array(N), frozen = new Uint8Array(N), live = new Uint8Array(N);
+  const pushedAt = new Float64Array(N);
+  const qtmp = [0, 0, 0, 1];
+  const head = new Int16Array(GW * GH), next = new Int16Array(N);
+  const palms = Array.from({ length: 10 }, () => ({ on: 0, x: 0, z: 0, tx: 0, tz: 0, sp: 0, placed: 0 }));
+  let acc = 0, finger = 0, stir = 0, converge = 0, seeded = 0, nowMs = 0, hits = 0;
+
+  const cellOf = (px, pz) => {
+    const cx = clamp(((px - G0) / CELL) | 0, 0, GW - 1);
+    const cz = clamp(((pz - G0) / CELL) | 0, 0, GH - 1);
+    return cz * GW + cx;
+  };
+  const rebuildGrid = () => {
+    head.fill(-1);
+    for (let i = 0; i < N; i++) {
+      if (!live[i] || frozen[i]) { next[i] = -1; continue; }
+      const c = cellOf(x[i], z[i]);
+      next[i] = head[c]; head[c] = i;
+    }
+  };
+
+  const loadPose = (P, i) => {
+    const o = i * 7;
+    x[i] = P[o]; y[i] = P[o + 1]; z[i] = P[o + 2];
+    ry[i] = yawFromQuat(P[o + 3], P[o + 4], P[o + 5], P[o + 6]);
+    up[i] = upFromQuat(P[o + 3], P[o + 5]) >= -0.15 ? 1 : -1;
+    live[i] = P[o + 1] > 0.2 ? 1 : 0;
+  };
+  const writePose = (P, i) => {
+    const o = i * 7;
+    P[o] = x[i]; P[o + 1] = y[i]; P[o + 2] = z[i];
+    quatFromYaw(ry[i], up[i], qtmp);
+    P[o + 3] = qtmp[0]; P[o + 4] = qtmp[1]; P[o + 5] = qtmp[2]; P[o + 6] = qtmp[3];
+  };
+
+  const underPalm = i => {
+    const RP = stir ? PRED_RP_STIR : PRED_RP, R2 = RP * RP;
+    for (let p = 0; p < palms.length; p++) {
+      const h = palms[p]; if (!h.on) continue;
+      const dx = x[i] - h.x, dz = z[i] - h.z;
+      if (dx * dx + dz * dz <= R2) return 1;
+    }
+    return 0;
+  };
+  const recentlyPushed = i => finger && (nowMs - pushedAt[i]) <= PRED_PUSH_MS;
+
+  function applyPalms(h) {
+    const RP = stir ? PRED_RP_STIR : PRED_RP, R2 = RP * RP;
+    for (let p = 0; p < palms.length; p++) {
+      const o = palms[p];
+      if (!o.on) { o.placed = 0; o.sp = 0; continue; }
+      if (!o.placed) { o.x = o.tx; o.z = o.tz; o.placed = 1; o.sp = 0; }
+      const f = 1 - Math.exp(-28 * h);
+      let dx = (o.tx - o.x) * f, dz = (o.tz - o.z) * f;
+      const m = hypot2(dx, dz), cap = 128 * h;
+      if (m > cap) { dx *= cap / m; dz *= cap / m; }
+      o.x += dx; o.z += dz;
+      const pvx = dx / h, pvz = dz / h, sp = hypot2(pvx, pvz);
+      o.sp = sp;
+      if (sp < 1.5) continue;
+      for (let i = 0; i < N; i++) {
+        if (!live[i] || frozen[i] || y[i] > 7) continue;
+        const ddx = x[i] - o.x, ddz = z[i] - o.z, d2 = (ddx * ddx + ddz * ddz) / R2;
+        if (d2 > 1) continue;
+        const w = 1 - d2, k = Math.min(1, 19.5 * h * (0.35 + w));
+        let ix = (pvx - vx[i]) * k, iz = (pvz - vz[i]) * k;
+        const nx = vx[i] + ix, nz = vz[i] + iz, hs = hypot2(nx, nz), vmax = 68;
+        if (hs > vmax) { const s = vmax / hs; ix = nx * s - vx[i]; iz = nz * s - vz[i]; }
+        vx[i] += ix; vz[i] += iz;
+        vr[i] += (ddx * pvz - ddz * pvx) * 0.0009 * 18;
+        pushedAt[i] = nowMs;
+      }
+    }
+  }
+
+  function collide() {
+    rebuildGrid();
+    const minD = RAD * 2, minD2 = minD * minD;
+    for (let i = 0; i < N; i++) {
+      if (!live[i] || frozen[i]) continue;
+      const cx = clamp(((x[i] - G0) / CELL) | 0, 0, GW - 1);
+      const cz = clamp(((z[i] - G0) / CELL) | 0, 0, GH - 1);
+      for (let oz = -1; oz <= 1; oz++) {
+        const gz = cz + oz; if (gz < 0 || gz >= GH) continue;
+        for (let ox = -1; ox <= 1; ox++) {
+          const gx = cx + ox; if (gx < 0 || gx >= GW) continue;
+          for (let j = head[gz * GW + gx]; j >= 0; j = next[j]) {
+            if (j <= i || frozen[j] || !live[j]) continue;
+            let dx = x[j] - x[i], dz = z[j] - z[i], d2 = dx * dx + dz * dz;
+            if (d2 >= minD2) continue;
+            let d = Math.sqrt(d2);
+            if (d < 1e-5) { dx = 0.01; dz = 0; d = 0.01; }
+            const nx = dx / d, nz = dz / d, pen = minD - d;
+            const wi = frozen[i] ? 0 : 1, wj = frozen[j] ? 0 : 1, ws = wi + wj || 1;
+            x[i] -= nx * pen * (wi / ws); z[i] -= nz * pen * (wi / ws);
+            x[j] += nx * pen * (wj / ws); z[j] += nz * pen * (wj / ws);
+            const rvx = vx[j] - vx[i], rvz = vz[j] - vz[i], vn = rvx * nx + rvz * nz;
+            if (vn < 0) {
+              const imp = -(1 + REST) * vn / ws;
+              vx[i] -= imp * nx * wi; vz[i] -= imp * nz * wi;
+              vx[j] += imp * nx * wj; vz[j] += imp * nz * wj;
+              const tx = -nz, tz = nx, vt = rvx * tx + rvz * tz, fr = clamp(vt * 0.18, -2.4, 2.4);
+              vx[i] += fr * tx * wi; vz[i] += fr * tz * wi;
+              vx[j] -= fr * tx * wj; vz[j] -= fr * tz * wj;
+              vr[i] -= vt * 0.08; vr[j] += vt * 0.08;
+              if (-vn > 9) hits++;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  function integrate(h) {
+    const damp = Math.exp(-DAMP * h), adamp = Math.exp(-ADAMP * h);
+    const lim = PRED_HALF - 4, ek = 420 * h;
+    for (let i = 0; i < N; i++) {
+      if (!live[i]) continue;
+      if (frozen[i]) { vx[i] = 0; vz[i] = 0; vr[i] = 0; continue; }
+      if (x[i] > lim) vx[i] -= (x[i] - lim) * ek;
+      else if (x[i] < -lim) vx[i] += (-lim - x[i]) * ek;
+      if (z[i] > lim) vz[i] -= (z[i] - lim) * ek;
+      else if (z[i] < -lim) vz[i] += (-lim - z[i]) * ek;
+      vx[i] *= damp; vz[i] *= damp; vr[i] *= adamp;
+      const hs = hypot2(vx[i], vz[i]);
+      if (hs > 78) { const s = 78 / hs; vx[i] *= s; vz[i] *= s; }
+      x[i] += vx[i] * h; z[i] += vz[i] * h; ry[i] += vr[i] * h;
+      if (x[i] > PRED_HALF + 1 || x[i] < -PRED_HALF - 1 || z[i] > PRED_HALF + 1 || z[i] < -PRED_HALF - 1) {
+        x[i] = clamp(x[i], -32, 32); z[i] = clamp(z[i], -32, 32); vx[i] = 0; vz[i] = 0;
+      }
+      const wall = PRED_HALF - 0.35;
+      if (x[i] > wall) { x[i] = wall; if (vx[i] > 0) vx[i] *= -0.28; }
+      else if (x[i] < -wall) { x[i] = -wall; if (vx[i] < 0) vx[i] *= -0.28; }
+      if (z[i] > wall) { z[i] = wall; if (vz[i] > 0) vz[i] *= -0.28; }
+      else if (z[i] < -wall) { z[i] = -wall; if (vz[i] < 0) vz[i] *= -0.28; }
+    }
+  }
+
+  function reconcile(h) {
+    for (let i = 0; i < N; i++) {
+      if (!live[i] || !hasAuth[i] || hidden[i]) continue;
+      let rate = PRED_RATE_REMOTE;
+      if (converge) rate = PRED_RATE_END;
+      else if (!finger) rate = PRED_RATE_UP;
+      else if (underPalm(i) || recentlyPushed(i)) rate = PRED_RATE_PALM;
+      const dx = ax[i] - x[i], dz = az[i] - z[i];
+      if (!converge && finger && (underPalm(i) || recentlyPushed(i))) {
+        const along = dx * vx[i] + dz * vz[i];
+        if (along < 0) rate *= 0.22;
+      }
+      const err = hypot2(dx, dz);
+      if (!converge && err > 14 && !(finger && (underPalm(i) || recentlyPushed(i)))) rate = Math.max(rate, 14);
+      const a = 1 - Math.exp(-rate * h);
+      x[i] += dx * a; z[i] += dz * a;
+      y[i] += (ay[i] - y[i]) * Math.min(1, a * 1.15);
+      let dyaw = ary[i] - ry[i];
+      if (dyaw > Math.PI) dyaw -= Math.PI * 2; else if (dyaw < -Math.PI) dyaw += Math.PI * 2;
+      ry[i] += dyaw * a;
+      up[i] += (aup[i] - up[i]) * a;
+      if (!converge) {
+        vx[i] += dx * a * 0.35; vz[i] += dz * a * 0.35;
+      } else {
+        vx[i] *= 1 - a * 0.65; vz[i] *= 1 - a * 0.65; vr[i] *= 1 - a * 0.65;
+      }
+      if (converge && err < 0.04 && Math.abs(dyaw) < 0.02) {
+        x[i] = ax[i]; y[i] = ay[i]; z[i] = az[i]; ry[i] = ary[i]; up[i] = aup[i];
+        vx[i] = 0; vz[i] = 0; vr[i] = 0;
+      }
+    }
+  }
+
+  function markFrozen() {
+    if (!stir) { frozen.fill(0); return; }
+    for (let i = 0; i < N; i++) {
+      const px = hasAuth[i] ? ax[i] : x[i], pz = hasAuth[i] ? az[i] : z[i];
+      frozen[i] = hypot2(px, pz) > 22.5 && !underPalm(i) ? 1 : 0;
+    }
+  }
+
+  function tick(h) {
+    markFrozen();
+    applyPalms(h);
+    integrate(h);
+    collide();
+    collide();
+    reconcile(h);
+  }
+
+  const api = {
+    x, y, z, vx, vz, ry, vr, up, live, frozen, hidden, hasAuth, palms,
+    get seeded() { return seeded; },
+    get hits() { return hits; },
+    load(P) {
+      for (let i = 0; i < N; i++) {
+        loadPose(P, i);
+        vx[i] = 0; vz[i] = 0; vr[i] = 0;
+        ax[i] = x[i]; ay[i] = y[i]; az[i] = z[i]; ary[i] = ry[i]; aup[i] = up[i];
+        hasAuth[i] = live[i]; hidden[i] = 0; frozen[i] = 0; pushedAt[i] = 0;
+      }
+      acc = 0; seeded = 1; hits = 0;
+    },
+    write(P) { for (let i = 0; i < N; i++) if (live[i]) writePose(P, i); return P; },
+    setPalm(slot, tx, tz, on) {
+      const o = palms[slot | 0]; if (!o) return;
+      if (!on) { o.on = 0; o.placed = 0; o.sp = 0; return; }
+      o.on = 1; o.tx = tx; o.tz = tz;
+    },
+    clearPalms() { for (let p = 0; p < palms.length; p++) { palms[p].on = 0; palms[p].placed = 0; palms[p].sp = 0; } },
+    setFinger(on) { finger = on ? 1 : 0; },
+    setStir(on) { stir = on ? 1 : 0; },
+    setConverge(on) { converge = on ? 1 : 0; },
+    setNow(ms) { nowMs = ms; },
+    setHidden(i, on) { hidden[i] = on ? 1 : 0; if (on) hasAuth[i] = 0; },
+    setAuthPose(i, p) {
+      if (!p) { hasAuth[i] = 0; return; }
+      ax[i] = p[0]; ay[i] = p[1]; az[i] = p[2];
+      aqx[i] = p[3]; aqy[i] = p[4]; aqz[i] = p[5]; aqw[i] = p[6];
+      ary[i] = yawFromQuat(p[3], p[4], p[5], p[6]);
+      aup[i] = upFromQuat(p[3], p[5]) >= -0.15 ? 1 : -1;
+      hasAuth[i] = 1; hidden[i] = 0;
+      if (!live[i] && p[1] > 0.2) { loadPoseFromAuth(i); live[i] = 1; }
+    },
+    setAuth(P, hide) {
+      for (let i = 0; i < N; i++) {
+        const o = i * 7;
+        if (hide && hide[i]) { hidden[i] = 1; hasAuth[i] = 0; continue; }
+        hidden[i] = 0;
+        if (P[o + 1] <= 0.2) { live[i] = 0; hasAuth[i] = 0; continue; }
+        ax[i] = P[o]; ay[i] = P[o + 1]; az[i] = P[o + 2];
+        ary[i] = yawFromQuat(P[o + 3], P[o + 4], P[o + 5], P[o + 6]);
+        aup[i] = upFromQuat(P[o + 3], P[o + 5]) >= -0.15 ? 1 : -1;
+        hasAuth[i] = 1;
+        if (!live[i]) { loadPose(P, i); vx[i] = vz[i] = vr[i] = 0; }
+      }
+    },
+    step(dt) {
+      dt = clamp(dt, 0, 0.05);
+      acc = Math.min(acc + dt, 0.05);
+      let n = 0;
+      while (acc >= PRED_DT && n < 3) { tick(PRED_DT); acc -= PRED_DT; n++; }
+      if (!n && dt > 0) tick(Math.min(dt, PRED_DT));
+      return n;
+    },
+    tick
+  };
+
+  function loadPoseFromAuth(i) {
+    x[i] = ax[i]; y[i] = ay[i]; z[i] = az[i]; ry[i] = ary[i]; up[i] = aup[i];
+    vx[i] = 0; vz[i] = 0; vr[i] = 0;
+  }
+
+  return api;
+}
+
+function benchPredict(steps = 180) {
+  const pred = makePredict();
+  const P = new Float32Array(PRED_N * 7);
+  for (let i = 0; i < PRED_N; i++) {
+    const b = Math.floor(i / 36), n = i % 36, c = n % 4;
+    const col = 2 * (n >> 2) + (c & 1), row = 2 * b + (c >> 1);
+    P.set([(col - 8.5) * 2.95, PRED_TH / 2, (row - 3.5) * 3.95, 0, 0, 0, 1], i * 7);
+  }
+  pred.load(P);
+  pred.setAuth(P);
+  pred.setFinger(1);
+  pred.setPalm(0, 0, 0, 1);
+  for (let i = 0; i < 20; i++) { pred.setPalm(0, Math.sin(i / 4) * 12, Math.cos(i / 5) * 10, 1); pred.step(PRED_DT); }
+  const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  for (let i = 0; i < steps; i++) {
+    pred.setNow(t0 + i * 16);
+    pred.setPalm(0, Math.sin(i / 7) * 14, Math.cos(i / 6) * 12, 1);
+    pred.step(PRED_DT);
+  }
+  const t1 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  return { ms: (t1 - t0) / steps, total: t1 - t0, steps };
+}
+
+/* 洗牌代搓軌跡：只決定手怎麼走。牌序仍只由物理碰撞決定，相位由局況推得。 */
+const LIM = 32.4;
+const CORNERS = [[-26.5, -26.5], [26.5, -26.5], [26.5, 26.5], [-26.5, 26.5]];
+
+const u01 = n => {
+  n = Math.imul((n >>> 0) ^ 0x9e3779b9, 0x85ebca6b) >>> 0;
+  n ^= n >>> 13;
+  return (n >>> 0) / 4294967296;
+};
+const clampHand = (x, z) => {
+  const m = Math.hypot(x, z);
+  if (m > LIM) { x *= LIM / m; z *= LIM / m; }
+  return [Math.round(x * 50) / 50, Math.round(z * 50) / 50];
+};
+
+function washSeed(t0, k, seat) {
+  return ((Math.floor(Number(t0) || 1) + (k | 0) * 17 + (seat | 0) * 31) >>> 0) || 1;
+}
+
+function track(kind, t, ph, spin) {
+  const a = t * (2.35 + (kind % 3) * 0.42) * spin + ph;
+  if (kind === 0) {
+    const r = 12 + 14 * (0.5 + 0.5 * Math.sin(t * 0.81 + ph));
+    return [Math.cos(a) * r, Math.sin(a) * r * 0.88];
+  }
+  if (kind === 1) return [Math.sin(a) * 24.5, Math.sin(a * 2 + ph * 0.7) * 17.5];
+  if (kind === 2) {
+    const u = (t * 0.62 + ph) % 4, i = u | 0, f = u - i;
+    const c0 = CORNERS[i], c1 = CORNERS[(i + 1) & 3];
+    const inward = 0.42 + 0.5 * (0.5 + 0.5 * Math.sin(t * 3.05 + ph));
+    const x = c0[0] + (c1[0] - c0[0]) * f, z = c0[1] + (c1[1] - c0[1]) * f;
+    return [x * (1 - inward * 0.78), z * (1 - inward * 0.78)];
+  }
+  const side = ((t * 0.48 + ph) | 0) & 3;
+  const along = Math.sin(t * 2.55 + ph) * 25;
+  const depth = 16 + 12 * Math.sin(t * 1.65 + ph * 1.27);
+  if (side === 0) return [along, depth];
+  if (side === 1) return [depth, -along];
+  if (side === 2) return [-along, -depth];
+  return [-depth, along];
+}
+
+function washAutoHands(seat, seed, el) {
+  el = Math.max(0, el);
+  const ph0 = u01(seed + seat * 13) * Math.PI * 2;
+  const ph1 = u01(seed + seat * 29 + 7) * Math.PI * 2;
+  const spin0 = u01(seed + 3) > 0.5 ? 1 : -1;
+  const cycle = 3.4;
+  const k0 = Math.floor((el + u01(seed + 11) * cycle) / cycle) & 3;
+  const k1 = (k0 + 2) & 3;
+  const h0 = track(k0, el, ph0, spin0);
+  const h1 = track(k1, el + 1.18, ph1, -spin0);
+  return [clampHand(h0[0], h0[1]), clampHand(h1[0], h1[1])];
+}
+
+function stirAutoHand(seat, seed, el) {
+  el = Math.max(0, el);
+  const ph = u01(seed + seat * 9) * Math.PI * 2;
+  const a = el * 5.6 + ph, r = 4.2 + 3.4 * Math.sin(el * 1.85 + ph);
+  return clampHand(Math.cos(a) * r, Math.sin(a * 1.12) * r * 0.92);
+}
+
+function autoHandsFor(wash, seat, seed, el) {
+  return wash ? washAutoHands(seat, seed, el) : [stirAutoHand(seat, seed, el)];
+}
+
+function bhHands(h) {
+  if (!Array.isArray(h) || !h.length) return [];
+  if (Array.isArray(h[0])) return h.filter(p => Array.isArray(p) && p.length >= 2);
+  return h.length >= 2 && Number.isFinite(h[0]) ? [h] : [];
+}
+
 {
 const $ = i => document.getElementById(i), WIND = '東南西北', COL = ['#ffd24a', '#64b8ff', '#ff94bd', '#86e0b4'];
 const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2;
@@ -1128,6 +1516,7 @@ const poseById = new Map();
 const POSE_RING = 10, poseRing = Array.from({ length: POSE_RING }, () => new Float32Array(N * 7)), poseStamp = new Float64Array(POSE_RING);
 let poseHead = 0, poseCount = 0, poseDelay = 64, poseArrAt = 0, poseGapN = 0, poseGapI = 0, poseBin = 0, poseSlotIds = new Uint16Array(N);
 const poseGaps = new Float32Array(16);
+let pred = null, predOn = false, predHide = new Uint8Array(N), predSeeded = false;
 const isMobile = () => matchMedia('(pointer:coarse)').matches || Math.min(innerWidth, innerHeight) <= 540;
 const washReach = () => !!(prac || (table && hot(table.G.ph)));
 const handLim = () => washReach() ? HALF - 0.4 : 33.5;
@@ -1198,7 +1587,7 @@ async function enter(code, create) {
   table = { code, room: room || solo(), name, G: newGame(), host: false, epoch: 0, seen: 0, t0: performance.now(), lost: performance.now(), rd: 0, note, noteT: performance.now(), me: window.claude?.me?.() || '' };
   if (!room) create = true;
   const kept = enter.kept; enter.kept = null;
-  target = freshLayout(); nb = null; mix = 0; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); poseCount = 0; poseHead = 0; poseArrAt = 0; poseBin = 0; poseGapN = 0; poseSeq = -1; voiceReady = false; voicePrev = null; voiceQ.length = 0;
+  target = freshLayout(); nb = null; mix = 0; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); poseCount = 0; poseHead = 0; poseArrAt = 0; poseBin = 0; poseGapN = 0; poseSeq = -1; predOn = false; predSeeded = false; predHide.fill(0); voiceReady = false; voicePrev = null; voiceQ.length = 0;
   table.unsub = () => {};
   const net = window.claude?.table;
   net?.onState(applyState);
@@ -1216,6 +1605,8 @@ function applyState(st) {
   const was = t.G.ph; t.me = st.me || t.me; t.G = st.g || t.G; t.view = st.view; t.hash = st.hash; t.proof = st.proof; t.bh = st.bh;
   t.E = inflateView(st.view, t.G.rule);
   if (was !== t.G.ph) phase(was);
+  if (autoActive()) { if (!t.autoT0) t.autoT0 = performance.now(); }
+  else t.autoT0 = 0;
   if (st.tiles) applyTiles(st.tiles, st.g?.ph);
   if (st.dice) t.G.dc = st.dice;
   hud(); hearTable();
@@ -1285,6 +1676,12 @@ function applyPose(buf) {
     else if (poseById.has(id)) target.set(poseById.get(id), inst * 7);
   }
   if (!tilesReady) { shown.set(target); tilesReady = true; }
+  for (const ch of f.changes) {
+    const id = poseSlotIds[ch.slot]; if (!id) continue;
+    const inst = instOf.get(id); if (inst === undefined) continue;
+    if (ch.o) predHide[inst] = 1; else if (ch.p) predHide[inst] = 0;
+  }
+  syncPredAuth();
   pushPoseSample();
 }
 function inflateView(v, rule) {
@@ -1366,19 +1763,96 @@ function applyTiles(tiles, ph) {
     }
   }
   for (const id of [...poseById.keys()]) if (!live.has(id)) poseById.delete(id);
+  predHide.fill(0);
+  for (const tile of tiles) { const inst = instOf.get(tile.id); if (inst !== undefined) predHide[inst] = tile.o || !tile.p ? 1 : 0; }
   if (!tilesReady) { shown.set(target); tilesReady = true; }
-  if (remapped > 8) shown.set(target);
+  if (remapped > 8 && !(table && hot(table.G.ph) && predOn)) shown.set(target);
+  if (remapped > 8 && pred) { pred.load(shown); predSeeded = true; }
+  syncPredAuth();
   pushPoseSample();
   if (ph === PH.wash && !nb) nb = neighbours(target);
 }
 function startGatherAnim() {
+  stopPredict(true);
   const P = target.slice(); gatherAnim = { t: 0, P, plan: wallPlan(P) };
+}
+function syncPredAuth() {
+  if (!pred || !predOn) return;
+  pred.setAuth(target, predHide);
+}
+function localPalmHands() {
+  const out = [0, 0];
+  for (let i = 0; i < 2; i++) {
+    const h = mine.hands[i];
+    if (Array.isArray(h) && h[2] !== 1) out[i] = h;
+  }
+  return out;
+}
+function localAutoHands(now) {
+  if (!autoActive() || !table) return [];
+  if (!table.autoT0) table.autoT0 = now;
+  const seat = mySeat(), seed = washSeed(table.autoT0, table.G.k, seat);
+  const el = Math.max(0, (now - table.autoT0) / 1000);
+  return autoHandsFor(table.G.ph === PH.wash, seat, seed, el);
+}
+function startPredict() {
+  if (prac || !tilesReady) return;
+  pred ||= makePredict();
+  pred.load(shown);
+  predSeeded = true; predOn = true;
+  pred.setStir(table?.G.ph === PH.stir);
+  pred.setConverge(false);
+  syncPredAuth();
+}
+function stopPredict(snap) {
+  if (pred && predOn && snap) {
+    pred.setFinger(0); pred.setConverge(true);
+    for (let n = 0; n < 10; n++) pred.step(1 / 60);
+    pred.write(shown);
+    shown.set(target);
+  }
+  predOn = false; predSeeded = false;
+}
+function tickPredict(now, dt) {
+  if (!table || !hot(table.G.ph) || prac || gatherAnim || !tilesReady) {
+    if (predOn) stopPredict(true);
+    return false;
+  }
+  if (!predOn || !predSeeded) startPredict();
+  if (!predOn) return false;
+  pred.setNow(now);
+  pred.setStir(table.G.ph === PH.stir);
+  pred.setConverge(false);
+  const palms = localPalmHands();
+  const finger = ptr.size > 0 || autoActive();
+  pred.setFinger(finger);
+  for (let i = 0; i < 2; i++) {
+    if (Array.isArray(palms[i])) pred.setPalm(i, palms[i][0], palms[i][1], 1);
+    else pred.setPalm(i, 0, 0, 0);
+  }
+  const autos = localAutoHands(now);
+  for (let i = 0; i < 2; i++) {
+    if (autos[i]) pred.setPalm(2 + i, autos[i][0], autos[i][1], 1);
+    else pred.setPalm(2 + i, 0, 0, 0);
+  }
+  let remote = 4;
+  for (let s = 0; s < 4; s++) {
+    if (s === mySeat()) continue;
+    const hs = bhHands(table.bh?.[s]);
+    for (let i = 0; i < 2; i++, remote++) {
+      if (hs[i]) pred.setPalm(remote, hs[i][0], hs[i][1], 1);
+      else pred.setPalm(remote, 0, 0, 0);
+    }
+  }
+  pred.step(dt);
+  pred.write(shown);
+  return true;
 }
 function exit() {
   if (!table) return; $('bye').hidden = true; if ($('kickask')) $('kickask').hidden = true; const t = table; table = null; ptr.clear(); t.unsub(); t.room.leave().catch(() => {});
   lobby?.presence({ t: null }).catch(() => {});
   try { history.replaceState(null, '', location.pathname + location.search); } catch {}
-  target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; handOrder = []; handManual = false; handRound = ''; $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; stopVoice(true);
+  target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); predOn = false; predSeeded = false; if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; handOrder = []; handManual = false; handRound = ''; $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; stopVoice(true);
   $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; fit(); drawLobby();
 }
 function kickedOut(why) {
@@ -1388,7 +1862,7 @@ function kickedOut(why) {
   const t = table; table = null; ptr.clear(); t.unsub?.();
   lobby?.presence({ t: null }).catch(() => {});
   try { history.replaceState(null, '', location.pathname + location.search); } catch {}
-  target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; handOrder = []; handManual = false; handRound = ''; $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; stopVoice(true);
+  target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); predOn = false; predSeeded = false; if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; handOrder = []; handManual = false; handRound = ''; $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; stopVoice(true);
   $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; if ($('code')) $('code').value = ''; fit(); drawLobby();
 }
 const say = p => { const net = window.claude?.table; if (!table || !net) return; if (p.k) net.send(p); else if (p.h !== undefined) net.send({ k: 'h', h: p.h }); else if (p.n) net.send({ k: 'n', n: p.n }); else if (p.rd !== undefined) net.send({ k: 'rd' }); else if (p.fl) net.send({ k: 'fl', id: p.fl[1] }); else if (p.sl) net.send({ k: 'sl', x: p.sl[1], z: p.sl[2] }); else if (p.pt) net.send({ k: 'pt', w: p.pt[1] }); else if (p.ab) net.send({ k: 'ab', i: p.ab[1] }); else if (p.au !== undefined) net.send({ k: 'au', on: p.au }); else if (p.a) { const a = p.a; net.send({ k: 'a', q: a[1], a: a[2], v: a[3], x: a[4] }); } };
@@ -1466,7 +1940,7 @@ function startSim() { // 從目前牌位接手
   if (G.ph === PH.turn) sim.turnOver(); if (G.ph === PH.build) sim.buildWalls();
   if (G.ph === PH.wash) { nb ||= neighbours(target); sim.resume(G.st); }
 }
-function phase(was) { const p = table.G.ph; if (hot(p) && was !== p) { table.washT = performance.now(); table.autoT = 0; table.idle = {}; if (table.host) table.G.ar = []; } else if (!hot(p) && table.host) table.G.ar = []; if (p === PH.end && was !== p) { table.endT = performance.now(); resHide = false; } if (p !== PH.play) { sel = -1; if (!drag?.peek) drag = null; } if (p === PH.deal && was !== PH.deal) { handOrder = []; handManual = false; handRound = ''; } if (p !== PH.play && p !== PH.deal && p !== PH.end) { handOrder = []; handManual = false; } if (p === PH.wash && was !== PH.wash) { nb = was === PH.look ? null : neighbours(target); mix = 0; } if (!hot(p)) mine.hands = [0, 0]; }
+function phase(was) { const p = table.G.ph; if (hot(p) && was !== p) { table.washT = performance.now(); table.autoT = 0; table.idle = {}; if (table.host) table.G.ar = []; startPredict(); } else if (!hot(p) && table.host) table.G.ar = []; if (p === PH.wash && was !== p) { table.G.as ||= [0, 0, 0, 0]; table.G.as[mySeat()] = 1; table.autoT0 = performance.now(); } if (!hot(p)) table.autoT0 = 0; if (!hot(p) && hot(was)) stopPredict(true); if (p === PH.end && was !== p) { table.endT = performance.now(); resHide = false; } if (p !== PH.play) { sel = -1; if (!drag?.peek) drag = null; } if (p === PH.deal && was !== PH.deal) { handOrder = []; handManual = false; handRound = ''; } if (p !== PH.play && p !== PH.deal && p !== PH.end) { handOrder = []; handManual = false; } if (p === PH.wash && was !== PH.wash) { nb = was === PH.look ? null : neighbours(target); mix = 0; } if (!hot(p)) mine.hands = [0, 0]; }
 function stats() { if (P5(table.G.ph)) { table.G.st = [0, sim.S.hits, 0]; table.G.h = sim.S.loud; return; } table.G.st = [Math.round(sim.S.secs*10)/10, sim.S.hits, sim.S.flips]; }
 
 const seenActs = {};
@@ -2162,7 +2636,7 @@ function frame(now) {
       target.set([...p, ...q], i*7); kindAt[i] = -1; }
   }
   const src = prac ? prac.P : gatherAnim ? target : null, M = body.instanceMatrix.array;
-  if (src) shown.set(src); else sampleShown(now);
+  if (src) shown.set(src); else if (!tickPredict(now, dt)) sampleShown(now);
   const f = prac || gatherAnim ? 1 : 1 - Math.exp(-dt*18);
   syncShadow();
   for (let i = 0; i < N; i++) { const o = i*7, x = shown[o+3], y = shown[o+4], z = shown[o+5], w = shown[o+6], m = i*16;
@@ -2191,9 +2665,11 @@ function frame(now) {
   handM.forEach(h => h.visible = false); if (prac) pracTick(now, dt);
   if (t && hot(t.G.ph)) {
     { const s = mySeat(), lim = handLim(); for (let i = 0; i < 2; i++) { const h = mine.hands[i]; if (!Array.isArray(h)) continue; const m = handM[s*2+i], x = num(h[0], -lim, lim), z = num(h[1], -lim, lim), y = h[2] === 1 ? 10 : 3.4;
-        m.visible = true; m.rotation.y = s*Math.PI/2; m.position.set(x, y, z); } }
-    if (t.bh) for (const q in t.bh) { const s = q & 3, h = t.bh[q], m = handM[s*2]; if (!Array.isArray(h) || m.visible) continue; const k = m.userData.on ? 1-Math.exp(-dt*18) : 1, lim = handLim(); m.visible = true; m.rotation.y = s*Math.PI/2; m.position.set(m.position.x+(num(h[0], -lim, lim)-m.position.x)*k, 3.4, m.position.z+(num(h[1], -lim, lim)-m.position.z)*k); }
-    if (t.G.ph === PH.wash && nb && now - mixT > 500) { mixT = now; mix = mixed(target, nb); hudMix(); }
+        m.visible = true; m.rotation.y = s*Math.PI/2; m.position.set(x, y, z); }
+      const autos = localAutoHands(now); let slot = 0;
+      for (const h of autos) { while (slot < 2 && handM[s*2+slot].visible) slot++; if (slot >= 2) break; const m = handM[s*2+slot++], x = num(h[0], -lim, lim), z = num(h[1], -lim, lim); m.visible = true; m.rotation.y = s*Math.PI/2; m.position.set(x, 3.4, z); } }
+    if (t.bh) for (const q in t.bh) { const s = q & 3; if (s === mySeat()) continue; const hs = bhHands(t.bh[q]); hs.forEach((h, i) => { const m = handM[s*2+i]; if (!m || m.visible) return; const k = m.userData.on ? 1-Math.exp(-dt*18) : 1, lim = handLim(); m.visible = true; m.rotation.y = s*Math.PI/2; m.position.set(m.position.x+(num(h[0], -lim, lim)-m.position.x)*k, 3.4, m.position.z+(num(h[1], -lim, lim)-m.position.z)*k); }); }
+    if (t.G.ph === PH.wash && nb && now - mixT > 500) { mixT = now; mix = mixed(predOn ? shown : target, nb); hudMix(); }
   }
   if (t && (hot(t.G.ph) || P5(t.G.ph))) {
     if (t.G.st[1] !== hitSeen) { const d = t.G.st[1]-hitSeen; hitSeen = t.G.st[1]; if (d > 0 && d < 400) clack(d, t.G.h); }
@@ -2530,7 +3006,7 @@ import(CDN + 'three@0.170.0/build/three.module.min.js').then(m => { THREE = m; s
   return import(CDN + '@dimforge/rapier3d-compat@0.14.0/rapier.es.js'); })
   .then(async m => { R = m.default?.init ? m.default : m; await R.init(); sim = makeSim(R); hud(); })
   .catch(e => { console.error(e); $('net').textContent = '3D 牌桌載入失敗，請重新整理再試一次。'; if (table) { table.note = '3D 牌桌載入失敗，請重新整理再試一次。'; table.noteT = performance.now() + 1e9; hud(); } });
-window.mj = { faces: () => { const E = table.E, F = face.instanceMatrix.array; return E.h.map(h => h.filter(i => F[i*16] || F[i*16+5] || F[i*16+9]).length); }, options, bot, get table() { return table; }, get sim() { return sim; }, get target() { return target; }, shown, get peers() { return peers; }, get poseBin() { return poseBin; }, get poseDelay() { return poseDelay; }, get poseCount() { return poseCount; }, get hands() { return mine.hands; }, get handOrder() { return handOrder.slice(); }, sortHand: sortHandNow, huTier, huVoiceKey, huTags, hud, ico, paintCry, handLim, at: p => { const v = new THREE.Vector3(...p).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; }, client: p => { const [x, y] = mj.at(p); return rot ? [H-y, x] : [x, y]; } };
+window.mj = { faces: () => { const E = table.E, F = face.instanceMatrix.array; return E.h.map(h => h.filter(i => F[i*16] || F[i*16+5] || F[i*16+9]).length); }, options, bot, get table() { return table; }, get sim() { return sim; }, get target() { return target; }, shown, get peers() { return peers; }, get poseBin() { return poseBin; }, get poseDelay() { return poseDelay; }, get poseCount() { return poseCount; }, get predOn() { return predOn; }, get pred() { return pred; }, get hands() { return mine.hands; }, get handOrder() { return handOrder.slice(); }, sortHand: sortHandNow, huTier, huVoiceKey, huTags, hud, ico, paintCry, handLim, at: p => { const v = new THREE.Vector3(...p).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; }, client: p => { const [x, y] = mj.at(p); return rot ? [H-y, x] : [x, y]; } };
 }
 
 </script>

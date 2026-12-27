@@ -1,10 +1,33 @@
-// 電腦不再自動搓牌；玩家按下自動代搓後，伺服器用物理手推動牌，關掉就停
+// 洗牌開始自動代搓；軌跡覆蓋全桌；玩家仍可隨時插手；關掉就停
 import assert from 'node:assert';
 import { loadEngine } from '../src/engine.js';
 import { Table } from '../src/table.js';
+import { washAutoHands, washSeed, stirAutoHand, bhHands } from '../src/autoshuffle.js';
 
 const X = await loadEngine();
 const PH = { look: 0, turn: 1, wash: 2, clear: 5, stir: 6, seated: 10 };
+
+{
+  const seed = washSeed(123456, 3, 1);
+  const a = washAutoHands(1, seed, 1.25), b = washAutoHands(1, seed, 1.25);
+  assert.deepEqual(a, b, '同一局同一時刻的代搓軌跡應可重現');
+  const c = washAutoHands(1, washSeed(123456, 4, 1), 1.25);
+  assert.ok(Math.hypot(a[0][0] - c[0][0], a[0][1] - c[0][1]) > 0.4, '不同局相位應錯開');
+  let minC = [99, 99, 99, 99], maxR = 0, minR = 99;
+  const corners = [[-26, -26], [26, -26], [26, 26], [-26, 26]];
+  for (let t = 0; t < 16; t += 0.05) {
+    for (const h of washAutoHands(0, seed, t)) {
+      maxR = Math.max(maxR, Math.hypot(h[0], h[1]));
+      minR = Math.min(minR, Math.hypot(h[0], h[1]));
+      corners.forEach((c0, i) => { minC[i] = Math.min(minC[i], Math.hypot(h[0] - c0[0], h[1] - c0[1])); });
+    }
+  }
+  assert.ok(maxR > 24, '代搓應掃到桌緣，最遠 ' + maxR);
+  assert.ok(minR < 8, '代搓應回到桌心，最近 ' + minR);
+  assert.ok(minC.every(d => d < 11), '代搓應耙過四角，最近距離 ' + minC.map(d => d.toFixed(1)).join(','));
+  const stir = stirAutoHand(0, seed, 0.8);
+  assert.ok(Math.hypot(stir[0], stir[1]) < 12, '搓風代搓應留在桌心');
+}
 
 let clock = 4_000_000;
 const table = new Table(X, '9753', { fast: true, now: () => clock });
@@ -43,6 +66,7 @@ const moved = (A, B) => {
   }
   return { n, max };
 };
+const bh0 = () => bhHands(table.bh?.[table.G.seats.indexOf(human.id)])[0];
 
 table.intent(human.id, { k: 'rd' });
 for (let n = 0; n < 400 && table.G.ph !== PH.stir; n++) step();
@@ -57,14 +81,14 @@ assert.equal(auOn.ok, true, auOn.why || '現在不能代搓');
 step(1);
 assert.equal(table.G.ph, PH.stir, '代搓期間仍應在搓風');
 assert.ok(autoHands().length >= 1, '按下自動代搓後應出現伺服器手');
-assert.ok(table.bh && table.bh[table.G.seats.indexOf(human.id)], '代搓手位置應送給客戶端');
+assert.ok(bh0(), '代搓手位置應送給客戶端');
 const stir0 = table.P.slice();
-const hand0 = table.bh[table.G.seats.indexOf(human.id)].slice();
+const hand0 = bh0().slice();
 let stir1 = { n: 0, max: 0 }, hand1 = hand0;
 for (let i = 0; i < 6 && table.G.ph === PH.stir; i++) {
   step();
   stir1 = moved(stir0, table.P);
-  if (table.bh?.[table.G.seats.indexOf(human.id)]) hand1 = table.bh[table.G.seats.indexOf(human.id)];
+  if (bh0()) hand1 = bh0();
   if (stir1.max > 0.2) break;
 }
 assert.ok(stir1.n >= 1 && stir1.max > 0.2, '代搓應以物理推動風牌，位移 ' + stir1.max);
@@ -92,29 +116,41 @@ table.intent(human.id, { k: 'rd' });
 for (let n = 0; n < 400 && table.G.ph !== PH.wash; n++) step();
 assert.equal(table.G.ph, PH.wash, '應進入洗牌');
 
-step(30);
-assert.deepEqual(autoHands(), [], '洗牌時電腦不該自己出手');
+step(2);
+assert.equal(table.players.get(human.id).autoStir, true, '進入洗牌應自動開始代搓');
+assert.ok(autoHands().length >= 2, '洗牌代搓應同時出兩隻手');
+assert.equal(table.snapshot(human.id).g.as[table.G.seats.indexOf(human.id)], 1);
 assert.equal(table.rdOf('bot1') === table.G.k || table.G.seats.filter(id => String(id).startsWith('bot')).every(id => table.rdOf(id) === table.G.k), true, '電腦應自動準備，不擋住流程');
 
 const wash0 = table.P.slice();
-assert.equal(table.intent(human.id, { k: 'au', on: 1 }).ok, true);
-step(36);
-assert.ok(autoHands().length >= 1, '洗牌代搓應出手');
+const nb = X.neighbours(wash0);
+const mix0 = X.mixed(wash0, nb);
+step(80);
 const wash1 = moved(wash0, table.P);
-assert.ok(wash1.n >= 3 && wash1.max > 0.4, '洗牌代搓應推動桌上的牌，移動張數 ' + wash1.n);
-assert.equal(table.snapshot(human.id).g.as[table.G.seats.indexOf(human.id)], 1);
+const mix1 = X.mixed(table.P, nb);
+assert.ok(wash1.n >= 40 && wash1.max > 1.2, '自動洗牌應推動大部分牌，移動張數 ' + wash1.n);
+assert.ok(mix1 > mix0 + 0.08, `自動洗牌應提高洗勻度，${mix0.toFixed(3)} -> ${mix1.toFixed(3)}`);
+let outer = 0; for (let i = 0; i < 144; i++) if (Math.hypot(table.P[i * 7], table.P[i * 7 + 2]) > 16) outer++;
+assert.ok(outer >= 8, '自動洗牌應把牌帶到外圈，外圈張數 ' + outer);
+
+table.intent(human.id, { k: 'h', h: [[9, 7, 0]] });
+step(2);
+assert.ok(autoHands().length >= 2, '玩家插手時自動代搓應繼續');
+assert.ok([...table.sim.hands.keys()].some(k => String(k).startsWith(human.id)), '玩家自己的手也應同時在桌上');
 
 assert.equal(table.intent(human.id, { k: 'au', on: 0 }).ok, true);
+table.intent(human.id, { k: 'h', h: 0 });
 step(3);
 assert.deepEqual(autoHands(), [], '洗牌關掉代搓後應停手');
 assert.equal(table.snapshot(human.id).g.as[table.G.seats.indexOf(human.id)], 0);
 
 assert.equal(table.intent(human.id, { k: 'au', on: 1 }).ok, true);
 step(4);
+assert.ok(autoHands().length >= 2, '重新打開代搓應再出手');
 table.intent(human.id, { k: 'rd' });
 for (let n = 0; n < 400 && table.G.ph === PH.wash; n++) step();
 assert.notEqual(table.G.ph, PH.wash, '準備後應離開洗牌');
 assert.equal(table.players.get(human.id).autoStir, false, '離開洗牌後代搓應自動關閉');
 assert.deepEqual(autoHands(), [], '離開洗牌後不該留下自動手');
 
-console.log('auto stir ok', { stirMove: +stir1.max.toFixed(2), washMoved: wash1.n, washMax: +wash1.max.toFixed(2) });
+console.log('auto stir ok', { stirMove: +stir1.max.toFixed(2), washMoved: wash1.n, washMax: +wash1.max.toFixed(2), mix0: +mix0.toFixed(3), mix1: +mix1.toFixed(3), outer });

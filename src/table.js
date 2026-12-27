@@ -1,6 +1,7 @@
 /* 伺服器權威牌桌：物理、規則、計時、電腦都在這裡跑。瀏覽器只送意圖。 */
 import { Fog, commitWall, visibleKinds, occluded, wallSlots, filterGame, packTiles, synthId, shuffleOrder } from './fog.js';
 import { poseStreaming, poseMoved, encodeKeyframe, encodeDelta, makePoseBuf, qPos, qQuat } from './pose.js';
+import { washSeed, autoHandsFor } from './autoshuffle.js';
 
 export const PH = { look: 0, turn: 1, wash: 2, build: 3, done: 4, clear: 5, stir: 6, line: 7, pick: 8, open: 9, seated: 10, dice: 11, deal: 12, play: 13, end: 14 };
 const STIR = 5, BTN = [PH.look, PH.seated, PH.wash, PH.end];
@@ -21,23 +22,8 @@ export const cleanRule = x => {
 const newGame = () => ({ rule: { ...RDEF }, ph: 0, k: 1, seats: [0, 0, 0, 0], st: [0, 0, 0], h: 0, pk: [-1, -1, -1, -1], sr: 0, m: 0, e: 0, dc: 0 });
 const nick = v => String(v || '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, '').trim().slice(0, 10) || '牌友';
 const num = (v, a, b) => Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : 0;
-const SEG = 10;
-const MOVES = [t => [14 * Math.cos(t * 6.1) + 9 * Math.sin(t * .9), 14 * Math.sin(t * 6.1) + 11 * Math.cos(t * .7)], t => [25 * Math.sin(t * 1.1), 21 * Math.sin(t * 5.9) + 5], t => [22 * Math.sin(t * 3.7), 15 * Math.sin(t * 7.4) + 13 * Math.cos(t * .8)], t => [22 * Math.sin(t * .63) + 8 * Math.cos(t * 8), 20 * Math.cos(t * .9) + 8 * Math.sin(t * 8)]];
-function autoAt(seat, dice, el) {
-  el = ((el % (SEG * 2)) + SEG * 2) % (SEG * 2);
-  const d = Array.isArray(dice) ? dice : [1, 2, 3], sum = d[0] + d[1] + d[2], k = el < SEG ? 0 : 1;
-  const off = (d[(seat + k) % 3] * 1.63 + sum * .71 + seat * 2.37 + k * 3.1) % SEG;
-  const mi = Math.abs(sum + seat * 3 + k * (1 + ((d[1] % 3) + 3) % 3)) % 4;
-  const [u, o] = MOVES[mi](el + off * 3);
-  return [[u, o], 0];
-}
-function autoDice(seed, seat, k) {
-  const n = Math.abs(Math.floor(Number(seed) || 1)) % 1000003 || 1;
-  return [1 + (n + seat * 3 + k) % 6, 1 + (Math.floor(n / 8) + seat + k * 2) % 6, 1 + (Math.floor(n / 64) + k + 1) % 6];
-}
 const HAND_WASH = 34.6, HAND_PLAY = 33.5;
 const handLim = ph => (ph === PH.wash || ph === PH.stir) ? HAND_WASH : HAND_PLAY;
-const world = (s, [u, o], lim = HAND_PLAY) => { const c = Math.cos(s * Math.PI / 2), n = Math.sin(s * Math.PI / 2); return [num(u * c + o * n, -lim, lim), num(-u * n + o * c, -lim, lim)]; };
 
 export class Table {
   constructor(X, code, opts = {}) {
@@ -374,10 +360,19 @@ export class Table {
     G.k++; this.clearReady(); this.phase(was); this.dirty = true;
   }
   startSim() { this.simOn = true; }
+  armWashAuto() {
+    const now = this.t();
+    for (const p of this.players.values()) {
+      if (p.gone || p.seat < 0) continue;
+      p.autoStir = true; p.autoT0 = now;
+    }
+    this.dirty = true;
+  }
   phase(was) {
     const p = this.G.ph;
     if (hot(p) && was !== p) { this.washT = this.t(); this.idle = {}; this.G.ar = []; this.fog.remapAll(); }
     else if (!hot(p)) this.G.ar = [];
+    if (p === PH.wash && was !== p) this.armWashAuto();
     if (p === PH.end && was !== p) this.endT = this.t();
   }
   stats() { if (P5(this.G.ph)) { this.G.st = [0, this.sim.S.hits, 0]; this.G.h = this.sim.S.loud; return; } this.G.st = [Math.round(this.sim.S.secs * 10) / 10, this.sim.S.hits, this.sim.S.flips]; }
@@ -488,14 +483,15 @@ export class Table {
     for (let s = 0; s < 4; s++) {
       const id = G.seats[s]; if (!id || isCpu(id)) continue;
       const p = this.players.get(id); if (!p || p.gone || !p.autoStir) continue;
-      const busy = Array.isArray(p.hands) && p.hands.some(Boolean);
-      if (busy) continue;
-      const seed = (p.autoT0 || this.washT || now) + G.k * 17 + s * 31;
+      const seed = washSeed(p.autoT0 || this.washT || now, G.k, s);
       const el = Math.max(0, (now - (p.autoT0 || now)) / 1000);
-      const a = autoAt(s, autoDice(seed, s, G.k), el);
-      const [x, z] = world(s, winds ? a[0].map(v => v * .5) : a[0], handLim(G.ph)), key = 'auto' + s;
-      alive.add(key); let o = this.sim.hands.get(key); if (!o) this.sim.hands.set(key, o = { m: 0, id: 0 });
-      o.tx = x; o.tz = z; bh[s] = [x, z];
+      const hs = autoHandsFor(!winds, s, seed, el);
+      hs.forEach((h, i) => {
+        const key = 'auto' + s + (i ? 'b' : '');
+        alive.add(key); let o = this.sim.hands.get(key); if (!o) this.sim.hands.set(key, o = { m: 0, id: 0 });
+        o.tx = h[0]; o.tz = h[1];
+      });
+      bh[s] = hs.length === 1 ? hs[0] : hs;
     }
     this.bh = bh;
   }
