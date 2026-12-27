@@ -13,7 +13,9 @@ assert.match(app, /Noto Serif TC/);
 assert.doesNotMatch(app, /TileKai/);
 assert.match(app, /k < 3/);
 assert.match(app, /#fff8ea/);
-assert.match(app, /HAND_BOOST = 1\.24/);
+assert.match(app, /HAND_BOOST = 1\.29/);
+assert.match(head, /id="sayb"/);
+assert.doesNotMatch(app, /打出 /);
 assert.match(head, /id="da"/);
 assert.doesNotMatch(head, /TileKai/);
 

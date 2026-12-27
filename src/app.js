@@ -590,28 +590,77 @@ function release(e) {
 /* ---------- 打牌的介面 ---------- */
 const ico = k => `<i style="background-position:${(k % 8)/7*100}% ${Math.floor(k/8)/5*100}%"></i>`;
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-let actKey = '', resKey = '', resHide = false, fxSeen = null, fxT = 0, daKey = '', daT = 0;
-const TILE = [...'一二三四五六七八九'].map(n => n + '萬').concat([...'一二三四五六七八九'].map(n => n + '筒'), [...'一二三四五六七八九'].map(n => n + '條'), [...'東南西北中發白'], [...'春夏秋冬梅蘭竹菊']);
+let actKey = '', resKey = '', resHide = false, fxSeen = null, fxT = 0, daKey = '', daT = 0, meldSeen = null, winSeen = '', sayT = 0;
+const seatXY = [];
+const ACT = { c: '吃！', p: '碰！', k: '槓！', a: '暗槓！', j: '加槓！' };
 const cine = now => { const t = table, E = t?.E; return t && t.G.ph === PH.end && E?.r && now - t.endT < (E.r.k === 'hu' ? 4300 : 1900); };
 function hudPlay(who) {
   const t = table, G = t.G, on = P5(G.ph), me = mySeat(), seated = G.seats[me] === t.me, E = t.E, now = performance.now(); $('info').hidden = !(G.m && on); $('dtip').hidden = G.ph !== PH.dice;
-  const fx = Array.isArray(G.fx) ? G.fx : null, fk = fx ? fx.join() : ''; if (fxSeen === null || !on) fxSeen = fk; else if (fk !== fxSeen) { fxSeen = fk; fxT = now; if (fx) { $('hua').children[0].textContent = who(G.seats[fx[1]]); $('hua').children[2].innerHTML = fx.slice(2, 10).map(k => ico(num(k, 34, 41))).join(''); $('hua').hidden = true; } }
+  const fx = Array.isArray(G.fx) ? G.fx : null, fk = fx ? fx.join() : ''; if (fxSeen === null || !on) fxSeen = fk; else if (fk !== fxSeen) { fxSeen = fk; fxT = now; if (fx) { popAct(fx[1], '補花！'); $('hua').children[0].textContent = who(G.seats[fx[1]]); $('hua').children[2].innerHTML = fx.slice(2, 10).map(k => ico(num(k, 34, 41))).join(''); $('hua').hidden = true; } }
   const bl = cam && on && fk && now - fxT < 1500 && (G.ph === PH.deal || G.ph === PH.play); $('hua').hidden = !bl; if (bl) { const a = fx[1]*Math.PI/2, v = new THREE.Vector3(Math.sin(a)*13, 2, Math.cos(a)*13).project(cam); $('hua').style.transform = `translate(-50%,-50%) translate(${num((v.x+1)/2*W, 130, W-130)}px,${num((1-v.y)/2*H, 70, H-70)}px)`; }
-  const dk = E && G.ph === PH.play && E.l >= 0 && E.lf >= 0 ? E.q + ':' + E.l + ':' + E.lf : '';
-  if (dk && dk !== daKey) { daKey = dk; daT = now; const k = kOf(E.l); $('da').children[0].textContent = who(G.seats[E.lf]); $('da').children[1].textContent = '打出 ' + (TILE[k] || ''); $('da').children[2].style.backgroundPosition = `${(k % 8)/7*100}% ${Math.floor(k/8)/5*100}%`; }
-  $('da').hidden = !(dk && now - daT < 1650 && !cine(now));
-  if (G.m) set($('info'), `${WIND[(E?.wind ?? G.m.q) % 4]}風圈 ${G.m.dl >= 0 ? WIND[E ? E.dl : G.m.dl] + '家莊' : ''}${(E ? E.lian : G.m.n) ? ' 連' + (E ? E.lian : G.m.n) : ''}${E && G.ph === PH.play ? `\n還能摸 ${Math.max(0, (E.wlen ?? E.w.length) - limit(E))} 張` : ''}${table.hash ? `\n牌牆指紋 ${table.hash.slice(0, 12)}` : ''}`);
+  const meldKey = E ? E.m.map(ms => ms.map(m => m.t + ':' + m.i.map(kOf).join('.')).join(',')).join('|') : '';
+  if (!on) { meldSeen = null; winSeen = ''; }
+  else if (meldSeen === null) meldSeen = meldKey;
+  else if (meldKey !== meldSeen) {
+    const prev = meldSeen.split('|'), next = meldKey.split('|'); meldSeen = meldKey;
+    for (let s = 0; s < 4; s++) {
+      const a = prev[s] ? prev[s].split(',') : [], b = next[s] ? next[s].split(',') : [];
+      if (b.length > a.length) { const m = b[b.length - 1], t = m[0], ks = m.slice(2).split('.').map(Number); popAct(s, ACT[t] || '槓！'); if (t === 'c' || t === 'p') showCall('claim', s, ks); }
+      else if (b.some((m, i) => a[i] && m[0] !== a[i][0])) { const m = b.find((x, i) => a[i] && x[0] !== a[i][0]); popAct(s, ACT[m[0]] || '加槓！'); }
+    }
+  }
+  const winKey = E?.r ? E.q + ':' + E.r.w.map(x => x.s + (x.f < 0 ? 'z' : 'h')).join() : '';
+  if (winKey && winKey !== winSeen) { winSeen = winKey; for (const x of E.r.w) popAct(x.s, x.f < 0 ? '自摸！' : '胡！'); }
+  const dk = E && G.ph === PH.play && E.l >= 0 && E.lf >= 0 ? 'd:' + E.q + ':' + E.l + ':' + E.lf : '';
+  if (dk && dk !== daKey) { daKey = dk; showCall('discard', E.lf, [kOf(E.l)]); }
+  $('da').hidden = !(daT && now - daT < 1650 && !cine(now));
+  $('sayb').hidden = !(sayT && now - sayT < 1400 && (!cine(now) || /[胡自摸]/.test($('sayb').textContent)));
+  if (G.m) { const head = `${WIND[(E?.wind ?? G.m.q) % 4]}風圈 ${G.m.dl >= 0 ? WIND[E ? E.dl : G.m.dl] + '家莊' : ''}${(E ? E.lian : G.m.n) ? ' 連' + (E ? E.lian : G.m.n) : ''}`; const extra = `${E && G.ph === PH.play ? `還能摸 ${Math.max(0, (E.wlen ?? E.w.length) - limit(E))} 張` : ''}${table.hash ? `${E && G.ph === PH.play ? '\n' : ''}牌牆指紋 ${table.hash.slice(0, 12)}` : ''}`; set($('infob'), head + (infoOpen && extra ? ' ▴' : ' ▾')); set($('infod'), extra); $('infob').setAttribute('aria-expanded', infoOpen && extra ? 'true' : 'false'); $('infod').hidden = !(infoOpen && extra); }
   if (G.ph === PH.dice) set($('dtip'), G.dv ? `${G.dv.join('、')}，共 ${G.dv[0]+G.dv[1]+G.dv[2]} 點` : `${DP[G.dp] || ''}\n${seated && G.ds === me ? '往桌心甩出骰子' : '等 ' + who(G.seats[G.ds]) + ' 擲骰'}`);
   let o = null; try { o = seated && G.ph === PH.play && E && !E.r ? options(E, me) : null; } catch { o = null; } const key = o ? E.q + JSON.stringify(o) : '';
   if (key !== actKey) { actKey = key; t.optT = now; const b = []; const add = (h, ...c) => b.push([h, c]);
     if (o) { if (o.hu) add(E.s === 'act' ? '自摸' : '胡', 'hu'); if (o.kan) add('槓', 'kan'); for (const k of o.kong || []) add('槓' + ico(k), 'kong', k); if (o.pon) add('碰', 'pon'); (o.chi || []).forEach((c, i) => add('吃' + ico(c[0]) + ico(c[1]), 'chi', i)); if (E.s === 'claim' || E.s === 'rob') add('過', 'pass'); }
-    const card = document.createElement('div'); if (o && (E.s === 'claim' || E.s === 'rob')) { card.id = 'big'; card.innerHTML = ico(kOf(E.l)); const c = document.createElement('span'); c.textContent = who(G.seats[E.lf]) + (E.s === 'rob' ? ' 加槓' : ' 打出'); card.append(c); }
+    const card = document.createElement('div'); if (o && (E.s === 'claim' || E.s === 'rob')) { card.id = 'big'; card.innerHTML = ico(kOf(E.l)); const c = document.createElement('span'); c.textContent = who(G.seats[E.lf]); card.append(c); }
     $('acts').replaceChildren(...(card.id ? [card] : []), ...b.map(([h, c]) => { const x = document.createElement('button'); x.className = 'tile' + (c[0] === 'hu' ? ' big' : c[0] === 'pass' ? ' pass' : ''); x.innerHTML = h; x.onclick = () => { audio(); send1(...c); $('acts').replaceChildren(); }; return x; })); }
   const lim = !o || E.s === 'draw' ? 0 : E.s === 'act' ? G.rule.s : quick(G); $('clock').hidden = !lim; if (lim) $('clock').firstChild.style.width = Math.max(0, 100 - (now-t.optT)/lim/10) + '%';
   const end = G.ph === PH.end && G.m && E?.r, film = cine(now), show = end && !film && !resHide, w0 = end && E.r.w[0], cry = $('cry');
   cry.hidden = !film || (w0 && now - t.endT < 1900); if (!cry.hidden) { const ck = w0 ? kOf(w0.id) : -1; if (cry.dataset.k !== String(ck)) { cry.dataset.k = ck; cry.firstChild.innerHTML = ck < 0 ? '' : ico(ck); } set(cry.children[1], !w0 ? '流局' : w0.f < 0 ? '自摸' : E.r.w.length > 1 ? '一炮多響' : '胡'); set(cry.lastChild, w0 ? E.r.w.map(x => who(G.seats[x.s])).join('、') : ''); }
   $('back').hidden = !(end && !film && resHide); document.body.classList.toggle('cine', !!film);
   $('res').hidden = !show; const rk = end ? E.q + ok4() + (G.sh || '') : ''; if (show && resKey !== rk) { resKey = rk; drawResult(E, G, who, seated); } if (!show) resKey = '';
+}
+function showCall(kind, seat, kinds) {
+  const box = $('da'), id = table.G.seats[seat], name = seatName(seat);
+  box.classList.toggle('claim', kind === 'claim');
+  box.style.setProperty('--c', COL[seat] || COL[0]);
+  box.querySelector('.who b').textContent = [...name][0] || '';
+  box.querySelector('.who em').textContent = name;
+  box.querySelector('.tiles').innerHTML = kinds.map(k => ico(k)).join('');
+  box.hidden = false; daT = performance.now();
+  if (kind === 'claim') daKey = 'c:' + seat + ':' + kinds.join('.') + ':' + (table.E?.q || 0);
+  void id;
+}
+function seatName(seat) {
+  const t = table, G = t.G, id = G.seats[seat];
+  if (isAuto(id) || G.ap?.[seat]) return '託管中';
+  if (isBot(id)) return '電腦' + id[3];
+  if (id === t.me) return t.name;
+  if (G.names?.[seat]) return nick(G.names[seat]);
+  return nick(peers.find(p => p.peer === id)?.presence?.n);
+}
+function popAct(seat, text) {
+  const el = $('sayb'); el.textContent = text; el.dataset.seat = String(seat); el.hidden = false; sayT = performance.now(); placeBadge();
+}
+function placeBadge() {
+  const el = $('sayb'); if (el.hidden) return;
+  const seat = +el.dataset.seat, p = seatXY[seat]; if (!p) return;
+  const rel = (seat - mySeat() + 4) % 4;
+  let x = p[0], y = p[1];
+  if (rel === 0) y -= 46;
+  else if (rel === 2) y += 38;
+  else if (rel === 1) x -= 62;
+  else x += 62;
+  const half = Math.max(52, (el.offsetWidth || 96) / 2 + 8);
+  el.style.transform = `translate(-50%,-50%) translate(${num(x, half, W - half)}px,${num(y, 40, H - 28)}px)`;
 }
 $('back').onclick = () => { resHide = false; resKey = ''; hud(); };
 const ok4 = () => { const G = table.G, ids = G.seats.filter(Boolean); return [ids.filter(id => rdOf(id) === G.k).length, ids.length, table.rd === G.k].join(); };
@@ -631,18 +680,30 @@ function atlas() {
   const W = 144, H = 192, c = document.createElement('canvas'); c.width = W*8; c.height = H*6;
   const g = c.getContext('2d'), K = '#17263f', RD = '#b51f2a', GR = '#13754a', BL = '#1d4c9c';
   g.fillStyle = '#fbf3df'; g.fillRect(0, 0, c.width, c.height); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  let ink = null;
+  const paint = col => ink || col;
   const tx = (s, x, y, z, col, bold) => {
     g.font = `900 ${z}px "Noto Serif TC","Songti TC","PMingLiU","Noto Serif CJK TC",serif`;
-    g.fillStyle = '#3a2a22'; g.globalAlpha = .26; g.fillText(s, x-1.05, y-1.1);
-    g.fillStyle = '#fff8ea'; g.globalAlpha = .72; g.fillText(s, x+.85, y+1.0);
+    g.fillStyle = '#2c1c14'; g.globalAlpha = .55; g.fillText(s, x-1.85, y-1.95);
+    g.fillStyle = '#fff8ea'; g.globalAlpha = .95; g.fillText(s, x+1.55, y+1.7);
     g.globalAlpha = 1;
-    if (bold) { g.strokeStyle = col; g.lineWidth = Math.max(1.35, z*.032); g.strokeText(s, x, y); }
+    if (bold) { g.strokeStyle = col; g.lineWidth = Math.max(3.1, z*.062); g.strokeText(s, x, y); g.lineWidth = Math.max(1.6, z*.028); g.strokeText(s, x, y); }
     g.fillStyle = col; g.fillText(s, x, y);
   };
-  const relief = (draw) => { g.save(); g.translate(-.7, -.7); g.globalAlpha = .18; draw(); g.restore(); g.save(); g.translate(.55, .65); g.globalAlpha = .28; draw(); g.restore(); draw(); };
-  const dot = (x, y, r, col) => relief(() => { for (const [k, f] of [[1, col], [.72, '#fbf3df'], [.5, col], [.2, '#fbf3df']]) { g.fillStyle = f; g.beginPath(); g.arc(x, y, r*k, 0, 7); g.fill(); } });
-  const bam = (x, y, h, col, a = 0) => relief(() => { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = col; for (const s of [-1, 1]) { g.beginPath(); g.roundRect(-9, s > 0 ? 1.5 : -h/2, 18, h/2-1.5, 6); g.fill(); }
-    g.fillRect(-11.5, -4, 23, 8); g.fillStyle = '#fbf3df99'; g.fillRect(-1.5, -h/2+7, 3, h/2-13); g.fillRect(-1.5, 7, 3, h/2-13); g.restore(); });
+  const relief = draw => {
+    g.save(); g.translate(-1.55, -1.65); g.globalAlpha = .5; ink = '#3a2418'; draw(); ink = null; g.restore();
+    g.save(); g.translate(1.35, 1.45); g.globalAlpha = .88; ink = '#fff8ea'; draw(); ink = null; g.restore();
+    draw();
+  };
+  const dot = (x, y, r, col) => relief(() => { for (const [k, f] of [[1, paint(col)], [.72, paint('#fbf3df')], [.5, paint(col)], [.2, paint('#fbf3df')]]) { g.fillStyle = f; g.beginPath(); g.arc(x, y, r*k, 0, 7); g.fill(); } });
+  const bam = (x, y, h, col, a = 0) => relief(() => { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = paint(col); for (const s of [-1, 1]) { g.beginPath(); g.roundRect(-9, s > 0 ? 1.5 : -h/2, 18, h/2-1.5, 6); g.fill(); }
+    g.fillRect(-11.5, -4, 23, 8); g.fillStyle = paint('#fbf3df99'); g.fillRect(-1.5, -h/2+7, 3, h/2-13); g.fillRect(-1.5, 7, 3, h/2-13); g.restore(); });
+  const bird = () => relief(() => {
+    for (let i = -2; i < 3; i++) { g.save(); g.translate(66, 118); g.rotate(i*.3 + .15); g.fillStyle = paint(i % 2 ? BL : GR); g.beginPath(); g.ellipse(0, 34, 8, 34, 0, 0, 7); g.fill(); g.fillStyle = paint(RD); g.beginPath(); g.arc(0, 56, 5, 0, 7); g.fill(); g.restore(); }
+    g.fillStyle = paint(GR); g.beginPath(); g.ellipse(74, 96, 25, 33, .35, 0, 7); g.fill(); g.fillStyle = paint(BL); g.beginPath(); g.ellipse(66, 98, 11, 23, .5, 0, 7); g.fill();
+    g.fillStyle = paint(RD); g.beginPath(); g.arc(88, 50, 18, 0, 7); g.fill(); g.beginPath(); g.moveTo(103, 44); g.lineTo(124, 53); g.lineTo(102, 58); g.fill(); g.fillStyle = paint('#fbf3df'); g.beginPath(); g.arc(92, 47, 4.5, 0, 7); g.fill();
+  });
+  const bloom = (col) => relief(() => { for (let i = 0; i < 5; i++) { g.fillStyle = paint(col); g.beginPath(); g.ellipse(96+15*Math.cos(i*1.257-1.57), 42+15*Math.sin(i*1.257-1.57), 10, 10, 0, 0, 7); g.fill(); } g.fillStyle = paint('#f2c14e'); g.beginPath(); g.arc(96, 42, 7, 0, 7); g.fill(); });
   const X = [40, 72, 104], Y = [44, 96, 148];
   const pins = [[[72,96,46,RD]], [[72,52,27,GR],[72,140,27,BL]], [[36,42,24,BL],[72,96,24,RD],[108,150,24,GR]], [[42,52,25,BL],[102,52,25,GR],[42,140,25,GR],[102,140,25,BL]],
     [[38,46,23,BL],[106,46,23,GR],[72,96,23,RD],[38,146,23,GR],[106,146,23,BL]], [[42,40,22,GR],[102,40,22,GR],[42,100,22,RD],[102,100,22,RD],[42,150,22,RD],[102,150,22,RD]],
@@ -656,18 +717,13 @@ function atlas() {
   for (let k = 0; k < 42; k++) {
     g.save(); g.translate((k % 8)*W, Math.floor(k/8)*H); g.beginPath(); g.rect(0, 0, W, H); g.clip();
     if (k < 9) { tx(TXT[k][0], 72, 54, 82, K, k < 3); tx('萬', 72, 138, 84, RD); }
-    else if (k < 18) { pins[k-9].forEach(a => dot(...a)); if (k === 9) for (let i = 0; i < 8; i++) { g.fillStyle = GR; g.beginPath(); g.arc(72+30*Math.cos(i*.785), 96+30*Math.sin(i*.785), 5, 0, 7); g.fill(); } }
-    else if (k === 18) { // 一條：自己畫的小雀
-      for (let i = -2; i < 3; i++) { g.save(); g.translate(66, 118); g.rotate(i*.3 + .15); g.fillStyle = i % 2 ? BL : GR; g.beginPath(); g.ellipse(0, 34, 8, 34, 0, 0, 7); g.fill(); g.fillStyle = RD; g.beginPath(); g.arc(0, 56, 5, 0, 7); g.fill(); g.restore(); }
-      g.fillStyle = GR; g.beginPath(); g.ellipse(74, 96, 25, 33, .35, 0, 7); g.fill(); g.fillStyle = BL; g.beginPath(); g.ellipse(66, 98, 11, 23, .5, 0, 7); g.fill();
-      g.fillStyle = RD; g.beginPath(); g.arc(88, 50, 18, 0, 7); g.fill(); g.beginPath(); g.moveTo(103, 44); g.lineTo(124, 53); g.lineTo(102, 58); g.fill(); g.fillStyle = '#fbf3df'; g.beginPath(); g.arc(92, 47, 4.5, 0, 7); g.fill();
-    }
+    else if (k < 18) { pins[k-9].forEach(a => dot(...a)); if (k === 9) relief(() => { for (let i = 0; i < 8; i++) { g.fillStyle = paint(GR); g.beginPath(); g.arc(72+30*Math.cos(i*.785), 96+30*Math.sin(i*.785), 5, 0, 7); g.fill(); } }); }
+    else if (k === 18) bird();
     else if (k < 27) sou[k-18].forEach(a => bam(...a));
     else if (k < 31) tx('東南西北'[k-27], 72, 98, 118, K);
     else if (k === 31) tx('中', 72, 98, 124, RD); else if (k === 32) tx('發', 72, 98, 118, GR);
-    else if (k === 33) relief(() => { g.strokeStyle = BL; g.lineWidth = 9; g.strokeRect(24, 26, 96, 140); g.lineWidth = 3; g.strokeRect(36, 38, 72, 116); });
-    else { const f = k-34, col = f < 4 ? RD : GR, o = f < 4 ? GR : RD; tx(FL[f], 82, 122, 88, col); tx(String(f % 4 + 1), 28, 36, 44, o);
-      for (let i = 0; i < 5; i++) { g.fillStyle = o; g.beginPath(); g.ellipse(96+15*Math.cos(i*1.257-1.57), 42+15*Math.sin(i*1.257-1.57), 10, 10, 0, 0, 7); g.fill(); } g.fillStyle = '#f2c14e'; g.beginPath(); g.arc(96, 42, 7, 0, 7); g.fill(); }
+    else if (k === 33) relief(() => { g.strokeStyle = paint(BL); g.lineWidth = 9; g.strokeRect(24, 26, 96, 140); g.lineWidth = 3; g.strokeRect(36, 38, 72, 116); });
+    else { const f = k-34, col = f < 4 ? RD : GR, o = f < 4 ? GR : RD; tx(FL[f], 82, 122, 88, col); tx(String(f % 4 + 1), 28, 36, 44, o); bloom(o); }
     g.restore();
   }
   return c;
@@ -805,7 +861,7 @@ function aim(now, dt) {
 
 /* ---------- 每一格 ---------- */
 let last = performance.now(), sentT = 0, lastS = '', mixT = 0, hitSeen = 0, syncT = 0;
-const visPos = new Float32Array(N*3), HAND_BOOST = 1.24;
+const visPos = new Float32Array(N*3), HAND_BOOST = 1.29;
 const seatUO = (s, x, z) => { const c = Math.cos(s*Math.PI/2), n = Math.sin(s*Math.PI/2); return [x*c - z*n, x*n + z*c]; };
 const seatXZ = (s, u, o) => { const c = Math.cos(s*Math.PI/2), n = Math.sin(s*Math.PI/2); return [u*c + o*n, -u*n + o*c]; };
 function scaleInst(M, i, s) { const o = i*16; M[o] *= s; M[o+1] *= s; M[o+2] *= s; M[o+4] *= s; M[o+5] *= s; M[o+6] *= s; M[o+8] *= s; M[o+9] *= s; M[o+10] *= s; }
@@ -826,10 +882,12 @@ function boostOwnHand(M) { // 只放大自己看到的手牌，桌上真實位�
     let dL = 0, dR = 0; for (const e of side) { if (e.u < items[0].u) dL = Math.max(dL, e.u + 1.45 - (uL - .28)); if (e.u > items[items.length-1].u) dR = Math.max(dR, uR + .28 - (e.u - 1.45)); }
     const leftMost = side.filter(e => e.u < items[0].u).reduce((a, e) => Math.min(a, e.u - dL), uL);
     const rightMost = side.filter(e => e.u > items[items.length-1].u).reduce((a, e) => Math.max(a, e.u + dR), uR);
-    return { s, dL, dR, fit: leftMost >= -34.2 && rightMost <= 34.2 };
+    let fit = leftMost >= -34.2 && rightMost <= 34.2;
+    if (fit && cam) for (const u of [uL, uR]) { const [x, z] = seatXZ(me, u, items[0].o - .4*(s-1)); const v = new THREE.Vector3(x, .15, z).project(cam); const sx = (v.x+1)/2*W, sy = (1-v.y)/2*H; if (sx < 18 || sx > W-18 || sy > H-4) fit = false; }
+    return { s, dL, dR, fit };
   };
-  const p = [HAND_BOOST, 1.20, 1.16, 1.10, 1.04].map(plan).find(x => x.fit) || plan(1.04), lift = 1.15*(p.s-1);
-  for (const it of items) { const u2 = mid + (it.u - mid)*p.s, [x, z] = seatXZ(me, u2, it.o); scaleInst(M, it.i, p.s); M[it.i*16+12] = x; M[it.i*16+14] = z; M[it.i*16+13] += lift;
+  const p = [HAND_BOOST, 1.28, 1.26, 1.24, 1.20, 1.16, 1.10, 1.04].map(plan).find(x => x.fit) || plan(1.04), lift = .7*(p.s-1);
+  for (const it of items) { const u2 = mid + (it.u - mid)*p.s, o2 = it.o - .4*(p.s-1), [x, z] = seatXZ(me, u2, o2); scaleInst(M, it.i, p.s); M[it.i*16+12] = x; M[it.i*16+14] = z; M[it.i*16+13] += lift;
     visPos[it.i*3] = x; visPos[it.i*3+1] = M[it.i*16+13]; visPos[it.i*3+2] = z; }
   if (p.dL > 0) for (const e of side) if (e.u < items[0].u) { const [x, z] = seatXZ(me, e.u - p.dL, e.o); M[e.i*16+12] = x; M[e.i*16+14] = z; visPos[e.i*3] = x; visPos[e.i*3+2] = z; }
   if (p.dR > 0) for (const e of side) if (e.u > items[items.length-1].u) { const [x, z] = seatXZ(me, e.u + p.dR, e.o); M[e.i*16+12] = x; M[e.i*16+14] = z; visPos[e.i*3] = x; visPos[e.i*3+2] = z; }
@@ -951,9 +1009,13 @@ function placeSeats() {
     if (rel === 0 && topView && land) { x = w + 8; y = H - h - 6; }
     const topMin = land ? (P5(table.G.ph) ? 62 : 54) + h : 58;
     const botMax = H - (land ? h + 6 : W < 760 ? 196 : 130);
-    el.style.transform = `translate(-50%,-50%) translate(${num(x, w, W - w - (rel === 1 && land && !P5(table.G.ph) ? 124 : 0))}px,${num(y, topMin, botMax)}px)`; }
+    el.style.transform = `translate(-50%,-50%) translate(${num(x, w, W - w - (rel === 1 && land && !P5(table.G.ph) ? 124 : 0))}px,${num(y, topMin, botMax)}px)`; seatXY[i] = [x, y]; }
+  placeBadge();
 }
 const set = (el, s) => { if (el.textContent !== s) el.textContent = s; };
+let infoOpen = false;
+$('infob').onclick = e => { e.stopPropagation(); infoOpen = !infoOpen; hud(); };
+addEventListener('pointerdown', e => { if (!infoOpen || $('info').contains(e.target)) return; infoOpen = false; if (table) hud(); });
 function hudMix() { const G = table?.G; if (!G) return; const pc = Math.round(mix*100); $('mixbar').style.width = pc + '%'; set($('mixt'), `洗勻度 ${pc}%${land ? '\n' : '　'}碰撞 ${G.st[1]}${land ? '\n' : '　'}翻面 ${G.st[2]}`); }
 function hud() {
   const t = table; if (!t) return; const G = t.G, seated = G.seats.includes(t.me), ids = G.seats.filter(Boolean), ok = ids.filter(id => rdOf(id) === G.k).length, pressed = t.rd === G.k, act = BTN.includes(G.ph), named = G.ph !== 0 && !(G.ph >= PH.clear && G.ph <= PH.open) && !(G.ph === PH.dice && G.dp === 'pos');
