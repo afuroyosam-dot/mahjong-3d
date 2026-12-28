@@ -534,8 +534,10 @@ function tickStir(now, dt) {
     return false;
   }
   if (!stirOn) startStirLock();
-  void now; void dt;
-  return false;
+  sampleShown(now);
+  pinStirShown();
+  void dt;
+  return true;
 }
 function pinStirShown() {
   if (!table || table.G.ph !== PH.stir) return;
@@ -677,7 +679,7 @@ function startSim() { // 從目前牌位接手
   if (G.ph === PH.turn) sim.turnOver(); if (G.ph === PH.build) sim.buildWalls();
   if (G.ph === PH.wash) { nb ||= neighbours(target); sim.resume(G.st); }
 }
-function phase(was) { const p = table.G.ph; if (hot(p) && was !== p) { table.washT = performance.now(); table.autoT = 0; table.idle = {}; if (table.host) table.G.ar = []; if (p === PH.wash) startWashLock(); } else if (!hot(p) && table.host) table.G.ar = []; if (p === PH.wash && was !== p) { table.G.as = [1, 1, 1, 1]; table.autoT0 = table.G.autoT0 || performance.now(); startWashLock(); } if (p === PH.stir && was !== p) startStirLock(); if (!hot(p)) table.autoT0 = 0; if (!hot(p) && hot(was)) { stopPredict(true); stopWashLock(); stopStirLock(); } if (p !== PH.wash && washOn) stopWashLock(); if (p !== PH.stir && stirOn) stopStirLock(); if (p === PH.end && was !== p) { table.endT = performance.now(); resHide = false; } if (p !== PH.play) { sel = -1; if (!drag?.peek) drag = null; } if (p === PH.deal && was !== PH.deal) { handOrder = []; handManual = false; handRound = ''; handAutoSig = ''; } if (p !== PH.play && p !== PH.deal && p !== PH.end) { handOrder = []; handManual = false; handAutoSig = ''; } if (was === PH.build && p !== PH.build && gatherAnim) { if (gatherAnim.plan) snapGatherPose(gatherAnim.plan); gatherAnim = null; diceHold = 1; shown.set(target); } if (p === PH.wash && was !== PH.wash) { nb = was === PH.look ? null : neighbours(target); mix = 0; } if (!hot(p)) mine.hands = [0, 0]; }
+function phase(was) { const p = table.G.ph; if (hot(p) && was !== p) { table.washT = performance.now(); table.autoT = 0; table.idle = {}; if (table.host) table.G.ar = []; if (p === PH.wash) startWashLock(); } else if (!hot(p) && table.host) table.G.ar = []; if (p === PH.wash && was !== p) { table.G.as = [1, 1, 1, 1]; table.autoT0 = table.G.autoT0 || performance.now(); startWashLock(); } if (p === PH.stir && was !== p) startStirLock(); if (!hot(p)) table.autoT0 = 0; if (!hot(p) && hot(was)) { stopPredict(true); stopWashLock(); stopStirLock(); } if (p !== PH.wash && washOn) stopWashLock(); if (p !== PH.stir && stirOn) stopStirLock(); if (p === PH.end && was !== p) { table.endT = performance.now(); resHide = false; } if (hot(p) && was !== p) { mine.hands = [0, 0]; drag = null; peek = null; } if (p !== PH.play) { sel = -1; if (!drag?.peek) drag = null; } if (p === PH.deal && was !== PH.deal) { handOrder = []; handManual = false; handRound = ''; handAutoSig = ''; } if (p !== PH.play && p !== PH.deal && p !== PH.end) { handOrder = []; handManual = false; handAutoSig = ''; } if (was === PH.build && p !== PH.build && gatherAnim) { if (gatherAnim.plan) snapGatherPose(gatherAnim.plan); gatherAnim = null; diceHold = 1; shown.set(target); } if (p === PH.wash && was !== PH.wash) { nb = was === PH.look ? null : neighbours(target); mix = 0; } if (!hot(p)) mine.hands = [0, 0]; }
 function stats() { if (P5(table.G.ph)) { table.G.st = [0, sim.S.hits, 0]; table.G.h = sim.S.loud; return; } table.G.st = [Math.round(sim.S.secs*10)/10, sim.S.hits, sim.S.flips]; }
 
 const seenActs = {};
@@ -1595,15 +1597,39 @@ const stats0 = G => { if (G.ph === PH.wash) { G.st = [0, 0, 0]; hitSeen = 0; } }
 
 /* ---------- 聲音：牌撞牌 ---------- */
 let ac, nz;
-function audio() { if (ac) { if (audioNeedsResume(ac.state)) ac.resume?.(); else ac.resume?.(); warmVoices(); return; } try { ac = new AudioContext(); nz = ac.createBuffer(1, 2400, ac.sampleRate); const d = nz.getChannelData(0); let s = 11; for (let i = 0; i < d.length; i++) { s = s*16807 % 2147483647; d[i] = (s/1073741823-1)*Math.exp(-i/260); } ac.resume?.(); warmVoices(); } catch {} }
+let micSys = null;
+function syncAudioSession() {
+  applyAudioSession(desiredAudioSessionType(!!micSys?.capturing));
+}
+function audio() {
+  try {
+    syncAudioSession();
+    if (ac) {
+      bindAudioContextRecovery(ac);
+      if (audioNeedsResume(ac.state) || ac.state !== 'running') recoverAudioContext(ac);
+      else ac.resume?.();
+      warmVoices();
+      return;
+    }
+    ac = new AudioContext();
+    bindAudioContextRecovery(ac);
+    nz = ac.createBuffer(1, 2400, ac.sampleRate);
+    const d = nz.getChannelData(0);
+    let s = 11;
+    for (let i = 0; i < d.length; i++) { s = s*16807 % 2147483647; d[i] = (s/1073741823-1)*Math.exp(-i/260); }
+    recoverAudioContext(ac);
+    warmVoices();
+  } catch {}
+}
 function unlockAudioGesture() { audio(); voiceWatchdog(performance.now()); }
 addEventListener('pointerdown', unlockAudioGesture, true);
 addEventListener('touchstart', unlockAudioGesture, true);
 addEventListener('keydown', unlockAudioGesture, true);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) unlockAudioGesture(); });
+bindRouteRecovery(() => { if (!document.hidden) unlockAudioGesture(); });
 let clackAt = 0;
 let duckGame = false, callVol = 1, chatVol = 1;
-function gameGain() { return calloutGain(sound, callVol, duckGame); }
+function gameGain() { return calloutGain(sound, callVol, duckGame) * capturePlaybackGain(!!micSys?.capturing); }
 function clack(n, loud) {
   if (!sound || !ac) return;
   const t = ac.currentTime; if (t - clackAt < (isMobile() ? 0.04 : 0.028)) return; clackAt = t;
@@ -1735,8 +1761,9 @@ async function playVoiceClip(pack, clip, preview, fallback) {
     voiceBusy = false; vClip = ''; micSys?.noteGameVoice(false); drainVoice(); return;
   }
   if (!preview && (!sound || voiceMode === 'off')) { voiceBusy = false; vClip = ''; micSys?.noteGameVoice(false); drainVoice(); return; }
-  if (data.duration && ac) {
+  if (ac && data && typeof data !== 'string' && data.duration) {
     try {
+      if (audioNeedsResume(ac.state)) recoverAudioContext(ac);
       const src = ac.createBufferSource(), g = ac.createGain();
       src.buffer = data; g.gain.value = gameGain(); src.connect(g).connect(ac.destination); src.start();
       vSrc = src; vGain = g;
@@ -1746,6 +1773,21 @@ async function playVoiceClip(pack, clip, preview, fallback) {
     } catch {}
   }
   const url = typeof data === 'string' ? data : voiceUrl(pack, clip);
+  if (ac) {
+    try {
+      if (audioNeedsResume(ac.state)) await recoverAudioContext(ac);
+      const raw = await fetch(url).then(r => { if (!r.ok) throw new Error('voice'); return r.arrayBuffer(); });
+      const buf = await new Promise((ok, bad) => { const p = ac.decodeAudioData(raw.slice(0), ok, bad); if (p && p.then) p.then(ok, bad); });
+      if (buf?.duration) {
+        const src = ac.createBufferSource(), g = ac.createGain();
+        src.buffer = buf; g.gain.value = gameGain(); src.connect(g).connect(ac.destination); src.start();
+        vSrc = src; vGain = g;
+        armVoiceWatch(buf.duration);
+        src.onended = () => { if (vSrc === src) { vSrc = vGain = null; voiceBusy = false; vClip = ''; voicePlayFinish(voicePlay, voicePlay.gen); micSys?.noteGameVoice(false); drainVoice(); } };
+        return;
+      }
+    } catch {}
+  }
   try { const a = new Audio(url); a.volume = gameGain(); vHtml = a; a.onended = a.onerror = a.onabort = () => { if (vHtml === a) { vHtml = null; voiceBusy = false; vClip = ''; voicePlayFinish(voicePlay, voicePlay.gen); micSys?.noteGameVoice(false); drainVoice(); } }; await a.play(); armVoiceWatch(a.duration); }
   catch { voiceBusy = false; vClip = ''; voicePlayFinish(voicePlay, voicePlay.gen); micSys?.noteGameVoice(false); drainVoice(); }
 }
@@ -1841,7 +1883,10 @@ function pickWind([x, z], px, py) { // 風牌用伺服器給的臨時代號對�
 }
 for (const id of ['panel', 'res']) $(id).addEventListener('pointerdown', e => { if (table && ren && !e.target.closest('button')) look(e); }); // 面板的空白處也可以滑
 cv.addEventListener('pointerdown', e => {
-  audio(); if (!table || !ren || drag?.peek) return; const G = table.G, seated = table.G.seats.indexOf(table.me) >= 0, edge = offFelt(e);
+  audio(); if (!table || !ren) return;
+  const G = table.G, seated = table.G.seats.indexOf(table.me) >= 0, edge = offFelt(e);
+  if (hot(G.ph) && drag?.peek) { drag = null; peek = null; }
+  if (drag?.peek) return;
   if (seated && P5(G.ph) && !(edge && G.ph === PH.dice)) { hold(e); if (!drag && grab(e)) { drag.id = e.pointerId; return; } if (drag) return; }
   if (prac && !edge) { if (prac.run?.kind === 'play') return; } else if (!seated || edge || !hot(G.ph)) { look(e, seated && !edge && G.ph === PH.pick && picker(G) === mySeat() ? at(e, 1) : null); return; }
   if (!hot(G.ph) && !prac) return; const mode = G.ph === PH.stir || prac ? 0 : tool;
@@ -1853,9 +1898,11 @@ cv.addEventListener('pointerdown', e => {
   else { mine.hands[slot] = [x, z, 0]; send(); }
   ptr.set(e.pointerId, p);
 });
-cv.addEventListener('pointermove', e => { if (drag && drag.id === e.pointerId) { haul(e); return; } const p = ptr.get(e.pointerId); if (!p) return;
+const moveWashPointer = e => { if (drag && drag.id === e.pointerId) { haul(e); return; } const p = ptr.get(e.pointerId); if (!p) return;
   if (p.m === 1 && !p.up && Math.hypot(e.clientX-p.x, e.clientY-p.y) < 7) return; p.up = true;
-  mine.hands[p.slot] = p.m === 1 ? [...at(e, 7.5), 1, p.id] : [...at(e, 1.5), 0]; send(); });
+  mine.hands[p.slot] = p.m === 1 ? [...at(e, 7.5), 1, p.id] : [...at(e, 1.5), 0]; send(); };
+cv.addEventListener('pointermove', moveWashPointer);
+addEventListener('pointermove', moveWashPointer);
 const end = e => { if (drag && table && drag.id === e.pointerId) { release(e); return; } const p = ptr.get(e.pointerId); if (!p) return; ptr.delete(e.pointerId); mine.hands[p.slot] = 0; send();
   if (p.m === 1 && !p.up && e.type === 'pointerup') { mine.fl = [mine.fl[0]+1, p.id]; say({ k: 'fl', id: p.id }); } };
 for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(k, end);
@@ -2039,7 +2086,6 @@ $('bye').onclick = e => { if (e.target === $('bye')) askLeave(false); };
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('bye').hidden) askLeave(false); if (e.key === 'Escape' && $('kickask') && !$('kickask').hidden) askKick(false); });
 $('cam').onclick = () => { topView = !topView; $('cam').textContent = topView ? '入座' : '俯視'; };
 function toggleMasterSound() { sound = !sound; $('snd').textContent = sound ? '聲音開' : '聲音關'; $('snd').setAttribute('aria-pressed', sound); if ($('sndmaster')) { $('sndmaster').textContent = sound ? '聲音開' : '聲音關'; $('sndmaster').setAttribute('aria-pressed', sound); } audio(); if (!sound) { voiceQ.length = 0; stopVoice(true); } }
-let micSys = null;
 $('copy').onclick = async () => { const t = table; try { await navigator.clipboard.writeText(t.code); t.note = '桌號複製好了，朋友在大廳輸入就能入座。'; } catch { t.note = `桌號是 ${t.code}，請朋友在大廳輸入。`; } t.noteT = performance.now(); hud(); };
 $('open').onclick = () => { audio(); kickNotice = ''; const u = crypto.getRandomValues(new Uint16Array(1))[0]; enter(String(1000 + u % 9000), true); };
 $('joinf').onsubmit = e => { e.preventDefault(); audio(); kickNotice = ''; const c = $('code').value.replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0)-65248)).replace(/\D/g, ''); if (c.length === 4) enter(c, false); else { $('net').textContent = '桌號是四個數字。'; $('code').focus(); } };

@@ -36,6 +36,8 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 <style>
 #room{position:absolute;inset:0;pointer-events:none}
 #room>*{pointer-events:auto}
+#room>#dock,#room>#play,#room>#tingui,#room>#tingdock,#room>#meter,#room>#prac,#room>#sayb,#room>#cry,#room>#da,#room>#hua,#room>#dtip{pointer-events:none}
+#dock>*,#play #acts,#tingbtn,#tingpanel,#autowait,#prac button{pointer-events:auto}
 #bar{position:absolute;top:10px;left:12px;right:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;z-index:4}
 #bar .flat{min-width:44px;padding:8px 12px}
 #bar select.flat,#lobby select{appearance:none;-webkit-appearance:none;background:#3a0f1acc;color:var(--ink);border-radius:10px;min-height:40px;padding:6px 10px;max-width:9.6em;font-size:14px}
@@ -4416,6 +4418,94 @@ function aiHudHint(state) {
   return 'AI 互動關';
 }
 
+/* 音訊工作階段：沒開麥時走媒體播放，開麥才進通話／錄音，並在中斷後喚醒 AudioContext。 */
+const AUDIO_SESSION_PLAYBACK = 'playback';
+const AUDIO_SESSION_CAPTURE = 'play-and-record';
+const CAPTURE_PLAYBACK_BOOST = 1.28;
+
+function audioSessionSupported(nav = globalThis.navigator) {
+  return !!(nav && nav.audioSession && 'type' in nav.audioSession);
+}
+
+function desiredAudioSessionType(capturing) {
+  return capturing ? AUDIO_SESSION_CAPTURE : AUDIO_SESSION_PLAYBACK;
+}
+
+function applyAudioSession(type, nav = globalThis.navigator) {
+  const next = type === AUDIO_SESSION_CAPTURE ? AUDIO_SESSION_CAPTURE : AUDIO_SESSION_PLAYBACK;
+  try {
+    if (audioSessionSupported(nav)) nav.audioSession.type = next;
+  } catch {}
+  try { return nav?.audioSession?.type || next; } catch { return next; }
+}
+
+function shouldCaptureNow(opts = {}) {
+  if (!opts.micOn) return false;
+  if (opts.ptt && !opts.holding) return false;
+  return true;
+}
+
+function micConstraints(humanCall) {
+  return {
+    audio: {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: !!humanCall,
+      channelCount: 1
+    }
+  };
+}
+
+function capturePlaybackGain(capturing) {
+  return capturing ? CAPTURE_PLAYBACK_BOOST : 1;
+}
+
+function stopMediaTracks(stream) {
+  const tracks = [];
+  try { tracks.push(...(stream?.getTracks?.() || [])); } catch {}
+  let stopped = 0;
+  for (const track of tracks) {
+    try { track.stop(); stopped++; } catch {}
+  }
+  return stopped;
+}
+
+function liveTrackCount(stream) {
+  try {
+    return (stream?.getTracks?.() || []).filter(t => t && t.readyState === 'live').length;
+  } catch { return 0; }
+}
+
+function recoverAudioContext(ac) {
+  if (!ac || ac.state === 'closed') return Promise.resolve(false);
+  if (ac.state === 'running') return Promise.resolve(true);
+  try {
+    const pending = ac.resume?.();
+    return Promise.resolve(pending).then(() => ac.state === 'running').catch(() => false);
+  } catch {
+    return Promise.resolve(false);
+  }
+}
+
+function bindAudioContextRecovery(ac, recover = recoverAudioContext) {
+  if (!ac || ac.__mjRecoverBound) return ac;
+  ac.__mjRecoverBound = true;
+  const kick = () => {
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (ac.state === 'interrupted' || ac.state === 'suspended') recover(ac);
+  };
+  try { ac.addEventListener?.('statechange', kick); } catch {}
+  try { ac.onstatechange = kick; } catch {}
+  return ac;
+}
+
+function bindRouteRecovery(onRecover, nav = globalThis.navigator) {
+  const kick = () => { try { onRecover?.(); } catch {} };
+  try { nav?.mediaDevices?.addEventListener?.('devicechange', kick); } catch {}
+  try { nav?.audioSession?.addEventListener?.('statechange', kick); } catch {}
+  return kick;
+}
+
 /* AI 串流語音：PCM16 → Float32、無縫排程、插話打斷、搶先斷句、墊話過場。 */
 const PCM_SAMPLE_RATE = 24000;
 const PCM_LEAD_SEC = 0.02;
@@ -4592,7 +4682,10 @@ function makeVoiceChat(opts = {}) {
 
   function setVolume(v) {
     chatVol = Math.max(0, Math.min(1, v));
-    for (const p of peers.values()) if (p.audio) p.audio.volume = chatVol;
+    for (const p of peers.values()) {
+      if (p.audio) p.audio.volume = p.playSrc ? 0 : chatVol;
+      if (p.playGain) try { p.playGain.gain.value = chatVol; } catch {}
+    }
   }
 
   function closePeer(seat) {
@@ -4600,7 +4693,7 @@ function makeVoiceChat(opts = {}) {
     if (!p) return;
     try { p.pc.close(); } catch {}
     try { p.audio?.remove(); } catch {}
-    try { p.src?.disconnect(); p.an?.disconnect(); } catch {}
+    try { p.src?.disconnect(); p.an?.disconnect(); p.playSrc?.disconnect(); p.playGain?.disconnect(); } catch {}
     peers.delete(seat);
     onRemoteLevel(seat, 0);
   }
@@ -4634,6 +4727,25 @@ function makeVoiceChat(opts = {}) {
     } catch {}
   }
 
+  function playRemoteThroughContext(slot, stream) {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      const ac = opts.getAudioContext?.() || (Ctx ? new Ctx() : null);
+      if (!ac) return false;
+      if (ac.state === 'suspended' || ac.state === 'interrupted') try { ac.resume?.(); } catch {}
+      try { slot.playSrc?.disconnect(); slot.playGain?.disconnect(); } catch {}
+      const src = ac.createMediaStreamSource(stream);
+      const gain = ac.createGain();
+      gain.gain.value = chatVol;
+      src.connect(gain).connect(ac.destination);
+      slot.playSrc = src;
+      slot.playGain = gain;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function attachRemote(seat, stream) {
     const p = peers.get(seat); if (!p) return;
     let audio = p.audio;
@@ -4646,7 +4758,9 @@ function makeVoiceChat(opts = {}) {
       p.audio = audio;
     }
     audio.srcObject = stream;
-    audio.volume = chatVol;
+    const viaCtx = playRemoteThroughContext(p, stream);
+    audio.muted = !!viaCtx;
+    audio.volume = viaCtx ? 0 : chatVol;
     audio.play?.().catch(() => {});
     meter(seat, stream);
   }
@@ -4654,7 +4768,7 @@ function makeVoiceChat(opts = {}) {
   function ensurePc(seat) {
     if (peers.has(seat)) return peers.get(seat);
     const pc = new RTCPeerConnection({ iceServers: ice });
-    const slot = { pc, makingOffer: false, ignoreOffer: false, polite: mySeat > seat, audio: null, pendingIce: [] };
+    const slot = { pc, makingOffer: false, ignoreOffer: false, polite: mySeat > seat, audio: null, pendingIce: [], playSrc: null, playGain: null };
     peers.set(seat, slot);
     if (localStream) for (const tr of localStream.getTracks()) pc.addTrack(tr, localStream);
     pc.onicecandidate = e => { if (e.candidate) send({ t: 'rtc_ice', toSeat: seat, candidate: e.candidate }); };
@@ -4749,7 +4863,6 @@ function makeVoiceChat(opts = {}) {
 }
 
 /* 統一房間麥克風：開關、按住說話、語音辨識、AI 對話泡泡與說話光圈。 */
-const MIC_CONSTRAINTS = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } };
 
 function storeGet(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch { return d; } }
 function storeSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
@@ -4782,6 +4895,7 @@ function makeMicSystem(hooks = {}) {
   });
   let stream = null, rec = null, recOn = false, vadTimer = 0, mediaRec = null, chunks = [];
   let micOn = false, ptt = storeGet('mj-ptt', '0') === '1', holding = false;
+  let humanCall = false, captureGen = 0, meterSrc = null;
   let chatVol = +storeGet('mj-chat-vol', '1') || 1;
   let callVol = +storeGet('mj-call-vol', '1') || 1;
   let aiChat = storeGet('mj-ai-chat', '0') === '1';
@@ -4874,10 +4988,31 @@ function makeMicSystem(hooks = {}) {
     paintMicBtn();
   }
 
-  async function ensureStream() {
-    if (stream) return stream;
-    stream = await navigator.mediaDevices.getUserMedia(MIC_CONSTRAINTS);
+  function capturingNow() {
+    return shouldCaptureNow({ micOn, ptt, holding });
+  }
+
+  function recoverPlayback() {
     hooks.unlockAudio?.();
+    const ac = hooks.getAudioContext?.();
+    if (ac && typeof recoverAudioContext === 'function') recoverAudioContext(ac);
+    else if (ac && (ac.state === 'suspended' || ac.state === 'interrupted')) try { ac.resume?.(); } catch {}
+  }
+
+  async function ensureStream() {
+    if (stream && liveTrackCount(stream)) return stream;
+    applyAudioSession(AUDIO_SESSION_CAPTURE);
+    const gen = ++captureGen;
+    const next = await navigator.mediaDevices.getUserMedia(micConstraints(humanCall));
+    if (gen !== captureGen || !capturingNow()) {
+      stopMediaTracks(next);
+      applyAudioSession(AUDIO_SESSION_PLAYBACK);
+      recoverPlayback();
+      return null;
+    }
+    stream = next;
+    recoverPlayback();
+    if (pcmGain) try { pcmGain.gain.value = aiSpeakGain(chatVol) * capturePlaybackGain(true); } catch {}
     startLocalMeter(stream);
     await chat.setLocalStream(stream);
     return stream;
@@ -4887,8 +5022,9 @@ function makeMicSystem(hooks = {}) {
     try {
       const ac = hooks.getAudioContext?.();
       if (!ac) return;
-      const src = ac.createMediaStreamSource(st);
-      localAn = ac.createAnalyser(); localAn.fftSize = 512; src.connect(localAn);
+      try { meterSrc?.disconnect(); } catch {}
+      meterSrc = ac.createMediaStreamSource(st);
+      localAn = ac.createAnalyser(); localAn.fftSize = 512; meterSrc.connect(localAn);
       const data = new Uint8Array(localAn.frequencyBinCount);
       const tick = () => {
         if (!localAn) return;
@@ -4910,10 +5046,16 @@ function makeMicSystem(hooks = {}) {
   }
 
   function stopStream() {
-    try { stream?.getTracks().forEach(t => t.stop()); } catch {}
+    captureGen++;
+    stopMediaTracks(stream);
     stream = null; localLv = 0; localAn = null;
+    try { meterSrc?.disconnect(); } catch {}
+    meterSrc = null;
     cancelAnimationFrame(meterRaf);
     chat.setLocalStream(null);
+    applyAudioSession(AUDIO_SESSION_PLAYBACK);
+    if (pcmGain) try { pcmGain.gain.value = aiSpeakGain(chatVol) * capturePlaybackGain(false); } catch {}
+    recoverPlayback();
   }
 
   function pauseListen() {
@@ -4921,8 +5063,7 @@ function makeMicSystem(hooks = {}) {
     try { rec?.stop(); } catch {}
   }
   function resumeListen() {
-    if (!micOn) return;
-    if (ptt && !holding) return;
+    if (!capturingNow()) return;
     if (gated()) return;
     startRecogniser();
   }
@@ -5039,23 +5180,32 @@ function makeMicSystem(hooks = {}) {
   }
 
   async function setMic(on) {
-    hooks.unlockAudio?.();
+    recoverPlayback();
     micOn = !!on;
-    if (micOn) {
+    if (micOn && capturingNow()) {
       try { await ensureStream(); }
-      catch { micOn = false; hooks.note?.('無法開啟麥克風，請允許權限後再試。'); }
+      catch {
+        micOn = false;
+        stopStream();
+        hooks.note?.('無法開啟麥克風，請允許權限後再試。');
+      }
     } else {
       pauseListen(); endChunk(); stopStream(); holding = false;
     }
     hooks.sendRtc?.({ t: 'rtc_mic_state', on: micOn });
-    if (micOn) resumeListen();
+    if (capturingNow()) resumeListen();
     paintMicBtn(); paintSpeak();
   }
 
   function setPtt(on) {
     ptt = !!on; storeSet('mj-ptt', ptt ? '1' : '0');
-    if (ptt) pauseListen();
-    else if (micOn) resumeListen();
+    holding = false;
+    if (ptt) {
+      pauseListen(); endChunk();
+      if (!capturingNow()) stopStream();
+    } else if (micOn) {
+      ensureStream().then(() => resumeListen()).catch(() => {});
+    }
     paintPanel(); paintMicBtn();
   }
 
@@ -5079,8 +5229,23 @@ function makeMicSystem(hooks = {}) {
   function bind() {
     const mic = $('mic');
     if (mic) {
-      const down = e => { if (!ptt || !micOn) return; e.preventDefault(); holding = true; if (aiSpeaking) bargeInNow(); resumeListen(); paintMicBtn(); };
-      const up = () => { if (!ptt) return; holding = false; pauseListen(); endChunk(); paintMicBtn(); };
+      const down = e => {
+        if (!ptt || !micOn) return;
+        e.preventDefault();
+        holding = true;
+        if (aiSpeaking) bargeInNow();
+        ensureStream().then(() => { if (capturingNow()) resumeListen(); paintMicBtn(); }).catch(() => {
+          holding = false; stopStream(); hooks.note?.('無法開啟麥克風，請允許權限後再試。'); paintMicBtn();
+        });
+        paintMicBtn();
+      };
+      const up = () => {
+        if (!ptt) return;
+        holding = false;
+        pauseListen(); endChunk();
+        stopStream();
+        paintMicBtn();
+      };
       mic.addEventListener('pointerdown', down);
       mic.addEventListener('pointerup', up);
       mic.addEventListener('pointerleave', up);
@@ -5126,7 +5291,7 @@ function makeMicSystem(hooks = {}) {
       refreshMemoryUi();
       hooks.note?.('已清除你的 AI 記憶。');
     });
-    $('chatvol')?.addEventListener('input', e => { chatVol = (+e.target.value || 0) / 100; storeSet('mj-chat-vol', String(chatVol)); chat.setVolume(chatVol); hooks.setChatVol?.(chatVol); if (pcmGain) try { pcmGain.gain.value = aiSpeakGain(chatVol); } catch {} });
+    $('chatvol')?.addEventListener('input', e => { chatVol = (+e.target.value || 0) / 100; storeSet('mj-chat-vol', String(chatVol)); chat.setVolume(chatVol); hooks.setChatVol?.(chatVol); if (pcmGain) try { pcmGain.gain.value = aiSpeakGain(chatVol) * capturePlaybackGain(!!stream); } catch {} });
     $('callvol')?.addEventListener('input', e => { callVol = (+e.target.value || 0) / 100; storeSet('mj-call-vol', String(callVol)); hooks.setCallVol?.(callVol); });
     document.addEventListener('pointerdown', e => {
       const p = $('sndpanel'); if (!p || p.hidden) return;
@@ -5142,6 +5307,8 @@ function makeMicSystem(hooks = {}) {
     chat.setVolume(chatVol);
     hooks.setChatVol?.(chatVol);
     hooks.setCallVol?.(callVol);
+    applyAudioSession(AUDIO_SESSION_PLAYBACK);
+    recoverPlayback();
     if (aiChat) toggleAiChat(true);
   }
 
@@ -5314,12 +5481,12 @@ function makeMicSystem(hooks = {}) {
 
   function ensureAiChain(ac) {
     if (pcmGain && pcmComp && pcmGain.context === ac) {
-      pcmGain.gain.value = aiSpeakGain(chatVol);
+      pcmGain.gain.value = aiSpeakGain(chatVol) * capturePlaybackGain(!!stream);
       return { g: pcmGain, comp: pcmComp };
     }
     pcmGain = ac.createGain();
     pcmComp = ac.createDynamicsCompressor();
-    pcmGain.gain.value = aiSpeakGain(chatVol);
+    pcmGain.gain.value = aiSpeakGain(chatVol) * capturePlaybackGain(!!stream);
     pcmComp.threshold.value = -18; pcmComp.knee.value = 12; pcmComp.ratio.value = 3; pcmComp.attack.value = 0.003; pcmComp.release.value = 0.18;
     pcmGain.connect(pcmComp).connect(ac.destination);
     return { g: pcmGain, comp: pcmComp };
@@ -5436,10 +5603,10 @@ function makeMicSystem(hooks = {}) {
   function enqueuePcmChunk(msg) {
     if (!aiChat) return;
     if (aiTurnId && msg.turnId && msg.turnId !== aiTurnId) return;
-    hooks.unlockAudio?.();
+    recoverPlayback();
     const ac = hooks.getAudioContext?.();
     if (!ac) return;
-    if (ac.state === 'suspended') try { ac.resume?.(); } catch {}
+    if (ac.state === 'suspended' || ac.state === 'interrupted') try { ac.resume?.(); } catch {}
     fadeOutBackchannel();
     const samples = decodePcmB64(msg.audioB64);
     if (!samples.length) return;
@@ -5469,9 +5636,9 @@ function makeMicSystem(hooks = {}) {
     if (!aiChat) { showBubble(msg.seat, msg.text, 2800); return; }
     stopPcmPlayback();
     fadeOutBackchannel();
-    hooks.unlockAudio?.();
+    recoverPlayback();
     const ac0 = hooks.getAudioContext?.();
-    if (ac0?.state === 'suspended') try { ac0.resume?.(); } catch {}
+    if (ac0 && (ac0.state === 'suspended' || ac0.state === 'interrupted')) try { ac0.resume?.(); } catch {}
     const seat = msg.seat | 0;
     aiTurnId = msg.turnId || aiTurnId;
     aiLine = String(msg.text || '');
@@ -5483,10 +5650,11 @@ function makeMicSystem(hooks = {}) {
     const done = () => finishAiTurn(seat);
     if (!msg.audioB64) { setTimeout(done, 1800); return; }
     try {
-      hooks.unlockAudio?.();
+      recoverPlayback();
       const ac = hooks.getAudioContext?.();
       const raw = Uint8Array.from(atob(msg.audioB64), c => c.charCodeAt(0));
       if (ac) {
+        if (ac.state === 'suspended' || ac.state === 'interrupted') try { await ac.resume?.(); } catch {}
         const buf = await ac.decodeAudioData(raw.buffer.slice(0));
         const src = ac.createBufferSource();
         const chain = ensureAiChain(ac);
@@ -5498,7 +5666,7 @@ function makeMicSystem(hooks = {}) {
       }
       const a = new Audio(URL.createObjectURL(new Blob([raw], { type: 'audio/mpeg' })));
       fallbackHtml = a;
-      a.volume = Math.min(1, aiSpeakGain(chatVol)); a.onended = done; await a.play();
+      a.volume = Math.min(1, aiSpeakGain(chatVol) * capturePlaybackGain(!!stream)); a.onended = done; await a.play();
     } catch { setTimeout(done, 1600); }
   }
 
@@ -5577,6 +5745,7 @@ function makeMicSystem(hooks = {}) {
     chat.setSeat(seat);
     const humans = [];
     (G?.seats || []).forEach((id, s) => { if (id && !/^bot\d$/.test(id) && !/^ap\d$/.test(id)) humans.push(s); });
+    humanCall = humans.some(s => s !== seat);
     chat.syncHumans(humans);
   }
 
@@ -5595,6 +5764,9 @@ function makeMicSystem(hooks = {}) {
   return {
     gate, noteGameVoice, noteAiVoice, onNet, onTable, leave, showBubble, setMic,
     get micOn() { return micOn; },
+    get capturing() { return !!(stream && liveTrackCount(stream)); },
+    get captureLive() { return liveTrackCount(stream); },
+    get audioSessionType() { try { return navigator.audioSession?.type || desiredAudioSessionType(!!stream); } catch { return desiredAudioSessionType(!!stream); } },
     get callVol() { return callVol; },
     get chatVol() { return chatVol; },
     get aiChat() { return aiChat; },
@@ -6201,8 +6373,10 @@ function tickStir(now, dt) {
     return false;
   }
   if (!stirOn) startStirLock();
-  void now; void dt;
-  return false;
+  sampleShown(now);
+  pinStirShown();
+  void dt;
+  return true;
 }
 function pinStirShown() {
   if (!table || table.G.ph !== PH.stir) return;
@@ -6344,7 +6518,7 @@ function startSim() { // 從目前牌位接手
   if (G.ph === PH.turn) sim.turnOver(); if (G.ph === PH.build) sim.buildWalls();
   if (G.ph === PH.wash) { nb ||= neighbours(target); sim.resume(G.st); }
 }
-function phase(was) { const p = table.G.ph; if (hot(p) && was !== p) { table.washT = performance.now(); table.autoT = 0; table.idle = {}; if (table.host) table.G.ar = []; if (p === PH.wash) startWashLock(); } else if (!hot(p) && table.host) table.G.ar = []; if (p === PH.wash && was !== p) { table.G.as = [1, 1, 1, 1]; table.autoT0 = table.G.autoT0 || performance.now(); startWashLock(); } if (p === PH.stir && was !== p) startStirLock(); if (!hot(p)) table.autoT0 = 0; if (!hot(p) && hot(was)) { stopPredict(true); stopWashLock(); stopStirLock(); } if (p !== PH.wash && washOn) stopWashLock(); if (p !== PH.stir && stirOn) stopStirLock(); if (p === PH.end && was !== p) { table.endT = performance.now(); resHide = false; } if (p !== PH.play) { sel = -1; if (!drag?.peek) drag = null; } if (p === PH.deal && was !== PH.deal) { handOrder = []; handManual = false; handRound = ''; handAutoSig = ''; } if (p !== PH.play && p !== PH.deal && p !== PH.end) { handOrder = []; handManual = false; handAutoSig = ''; } if (was === PH.build && p !== PH.build && gatherAnim) { if (gatherAnim.plan) snapGatherPose(gatherAnim.plan); gatherAnim = null; diceHold = 1; shown.set(target); } if (p === PH.wash && was !== PH.wash) { nb = was === PH.look ? null : neighbours(target); mix = 0; } if (!hot(p)) mine.hands = [0, 0]; }
+function phase(was) { const p = table.G.ph; if (hot(p) && was !== p) { table.washT = performance.now(); table.autoT = 0; table.idle = {}; if (table.host) table.G.ar = []; if (p === PH.wash) startWashLock(); } else if (!hot(p) && table.host) table.G.ar = []; if (p === PH.wash && was !== p) { table.G.as = [1, 1, 1, 1]; table.autoT0 = table.G.autoT0 || performance.now(); startWashLock(); } if (p === PH.stir && was !== p) startStirLock(); if (!hot(p)) table.autoT0 = 0; if (!hot(p) && hot(was)) { stopPredict(true); stopWashLock(); stopStirLock(); } if (p !== PH.wash && washOn) stopWashLock(); if (p !== PH.stir && stirOn) stopStirLock(); if (p === PH.end && was !== p) { table.endT = performance.now(); resHide = false; } if (hot(p) && was !== p) { mine.hands = [0, 0]; drag = null; peek = null; } if (p !== PH.play) { sel = -1; if (!drag?.peek) drag = null; } if (p === PH.deal && was !== PH.deal) { handOrder = []; handManual = false; handRound = ''; handAutoSig = ''; } if (p !== PH.play && p !== PH.deal && p !== PH.end) { handOrder = []; handManual = false; handAutoSig = ''; } if (was === PH.build && p !== PH.build && gatherAnim) { if (gatherAnim.plan) snapGatherPose(gatherAnim.plan); gatherAnim = null; diceHold = 1; shown.set(target); } if (p === PH.wash && was !== PH.wash) { nb = was === PH.look ? null : neighbours(target); mix = 0; } if (!hot(p)) mine.hands = [0, 0]; }
 function stats() { if (P5(table.G.ph)) { table.G.st = [0, sim.S.hits, 0]; table.G.h = sim.S.loud; return; } table.G.st = [Math.round(sim.S.secs*10)/10, sim.S.hits, sim.S.flips]; }
 
 const seenActs = {};
@@ -7262,15 +7436,39 @@ const stats0 = G => { if (G.ph === PH.wash) { G.st = [0, 0, 0]; hitSeen = 0; } }
 
 /* ---------- 聲音：牌撞牌 ---------- */
 let ac, nz;
-function audio() { if (ac) { if (audioNeedsResume(ac.state)) ac.resume?.(); else ac.resume?.(); warmVoices(); return; } try { ac = new AudioContext(); nz = ac.createBuffer(1, 2400, ac.sampleRate); const d = nz.getChannelData(0); let s = 11; for (let i = 0; i < d.length; i++) { s = s*16807 % 2147483647; d[i] = (s/1073741823-1)*Math.exp(-i/260); } ac.resume?.(); warmVoices(); } catch {} }
+let micSys = null;
+function syncAudioSession() {
+  applyAudioSession(desiredAudioSessionType(!!micSys?.capturing));
+}
+function audio() {
+  try {
+    syncAudioSession();
+    if (ac) {
+      bindAudioContextRecovery(ac);
+      if (audioNeedsResume(ac.state) || ac.state !== 'running') recoverAudioContext(ac);
+      else ac.resume?.();
+      warmVoices();
+      return;
+    }
+    ac = new AudioContext();
+    bindAudioContextRecovery(ac);
+    nz = ac.createBuffer(1, 2400, ac.sampleRate);
+    const d = nz.getChannelData(0);
+    let s = 11;
+    for (let i = 0; i < d.length; i++) { s = s*16807 % 2147483647; d[i] = (s/1073741823-1)*Math.exp(-i/260); }
+    recoverAudioContext(ac);
+    warmVoices();
+  } catch {}
+}
 function unlockAudioGesture() { audio(); voiceWatchdog(performance.now()); }
 addEventListener('pointerdown', unlockAudioGesture, true);
 addEventListener('touchstart', unlockAudioGesture, true);
 addEventListener('keydown', unlockAudioGesture, true);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) unlockAudioGesture(); });
+bindRouteRecovery(() => { if (!document.hidden) unlockAudioGesture(); });
 let clackAt = 0;
 let duckGame = false, callVol = 1, chatVol = 1;
-function gameGain() { return calloutGain(sound, callVol, duckGame); }
+function gameGain() { return calloutGain(sound, callVol, duckGame) * capturePlaybackGain(!!micSys?.capturing); }
 function clack(n, loud) {
   if (!sound || !ac) return;
   const t = ac.currentTime; if (t - clackAt < (isMobile() ? 0.04 : 0.028)) return; clackAt = t;
@@ -7402,8 +7600,9 @@ async function playVoiceClip(pack, clip, preview, fallback) {
     voiceBusy = false; vClip = ''; micSys?.noteGameVoice(false); drainVoice(); return;
   }
   if (!preview && (!sound || voiceMode === 'off')) { voiceBusy = false; vClip = ''; micSys?.noteGameVoice(false); drainVoice(); return; }
-  if (data.duration && ac) {
+  if (ac && data && typeof data !== 'string' && data.duration) {
     try {
+      if (audioNeedsResume(ac.state)) recoverAudioContext(ac);
       const src = ac.createBufferSource(), g = ac.createGain();
       src.buffer = data; g.gain.value = gameGain(); src.connect(g).connect(ac.destination); src.start();
       vSrc = src; vGain = g;
@@ -7413,6 +7612,21 @@ async function playVoiceClip(pack, clip, preview, fallback) {
     } catch {}
   }
   const url = typeof data === 'string' ? data : voiceUrl(pack, clip);
+  if (ac) {
+    try {
+      if (audioNeedsResume(ac.state)) await recoverAudioContext(ac);
+      const raw = await fetch(url).then(r => { if (!r.ok) throw new Error('voice'); return r.arrayBuffer(); });
+      const buf = await new Promise((ok, bad) => { const p = ac.decodeAudioData(raw.slice(0), ok, bad); if (p && p.then) p.then(ok, bad); });
+      if (buf?.duration) {
+        const src = ac.createBufferSource(), g = ac.createGain();
+        src.buffer = buf; g.gain.value = gameGain(); src.connect(g).connect(ac.destination); src.start();
+        vSrc = src; vGain = g;
+        armVoiceWatch(buf.duration);
+        src.onended = () => { if (vSrc === src) { vSrc = vGain = null; voiceBusy = false; vClip = ''; voicePlayFinish(voicePlay, voicePlay.gen); micSys?.noteGameVoice(false); drainVoice(); } };
+        return;
+      }
+    } catch {}
+  }
   try { const a = new Audio(url); a.volume = gameGain(); vHtml = a; a.onended = a.onerror = a.onabort = () => { if (vHtml === a) { vHtml = null; voiceBusy = false; vClip = ''; voicePlayFinish(voicePlay, voicePlay.gen); micSys?.noteGameVoice(false); drainVoice(); } }; await a.play(); armVoiceWatch(a.duration); }
   catch { voiceBusy = false; vClip = ''; voicePlayFinish(voicePlay, voicePlay.gen); micSys?.noteGameVoice(false); drainVoice(); }
 }
@@ -7508,7 +7722,10 @@ function pickWind([x, z], px, py) { // 風牌用伺服器給的臨時代號對�
 }
 for (const id of ['panel', 'res']) $(id).addEventListener('pointerdown', e => { if (table && ren && !e.target.closest('button')) look(e); }); // 面板的空白處也可以滑
 cv.addEventListener('pointerdown', e => {
-  audio(); if (!table || !ren || drag?.peek) return; const G = table.G, seated = table.G.seats.indexOf(table.me) >= 0, edge = offFelt(e);
+  audio(); if (!table || !ren) return;
+  const G = table.G, seated = table.G.seats.indexOf(table.me) >= 0, edge = offFelt(e);
+  if (hot(G.ph) && drag?.peek) { drag = null; peek = null; }
+  if (drag?.peek) return;
   if (seated && P5(G.ph) && !(edge && G.ph === PH.dice)) { hold(e); if (!drag && grab(e)) { drag.id = e.pointerId; return; } if (drag) return; }
   if (prac && !edge) { if (prac.run?.kind === 'play') return; } else if (!seated || edge || !hot(G.ph)) { look(e, seated && !edge && G.ph === PH.pick && picker(G) === mySeat() ? at(e, 1) : null); return; }
   if (!hot(G.ph) && !prac) return; const mode = G.ph === PH.stir || prac ? 0 : tool;
@@ -7520,9 +7737,11 @@ cv.addEventListener('pointerdown', e => {
   else { mine.hands[slot] = [x, z, 0]; send(); }
   ptr.set(e.pointerId, p);
 });
-cv.addEventListener('pointermove', e => { if (drag && drag.id === e.pointerId) { haul(e); return; } const p = ptr.get(e.pointerId); if (!p) return;
+const moveWashPointer = e => { if (drag && drag.id === e.pointerId) { haul(e); return; } const p = ptr.get(e.pointerId); if (!p) return;
   if (p.m === 1 && !p.up && Math.hypot(e.clientX-p.x, e.clientY-p.y) < 7) return; p.up = true;
-  mine.hands[p.slot] = p.m === 1 ? [...at(e, 7.5), 1, p.id] : [...at(e, 1.5), 0]; send(); });
+  mine.hands[p.slot] = p.m === 1 ? [...at(e, 7.5), 1, p.id] : [...at(e, 1.5), 0]; send(); };
+cv.addEventListener('pointermove', moveWashPointer);
+addEventListener('pointermove', moveWashPointer);
 const end = e => { if (drag && table && drag.id === e.pointerId) { release(e); return; } const p = ptr.get(e.pointerId); if (!p) return; ptr.delete(e.pointerId); mine.hands[p.slot] = 0; send();
   if (p.m === 1 && !p.up && e.type === 'pointerup') { mine.fl = [mine.fl[0]+1, p.id]; say({ k: 'fl', id: p.id }); } };
 for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(k, end);
@@ -7706,7 +7925,6 @@ $('bye').onclick = e => { if (e.target === $('bye')) askLeave(false); };
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('bye').hidden) askLeave(false); if (e.key === 'Escape' && $('kickask') && !$('kickask').hidden) askKick(false); });
 $('cam').onclick = () => { topView = !topView; $('cam').textContent = topView ? '入座' : '俯視'; };
 function toggleMasterSound() { sound = !sound; $('snd').textContent = sound ? '聲音開' : '聲音關'; $('snd').setAttribute('aria-pressed', sound); if ($('sndmaster')) { $('sndmaster').textContent = sound ? '聲音開' : '聲音關'; $('sndmaster').setAttribute('aria-pressed', sound); } audio(); if (!sound) { voiceQ.length = 0; stopVoice(true); } }
-let micSys = null;
 $('copy').onclick = async () => { const t = table; try { await navigator.clipboard.writeText(t.code); t.note = '桌號複製好了，朋友在大廳輸入就能入座。'; } catch { t.note = `桌號是 ${t.code}，請朋友在大廳輸入。`; } t.noteT = performance.now(); hud(); };
 $('open').onclick = () => { audio(); kickNotice = ''; const u = crypto.getRandomValues(new Uint16Array(1))[0]; enter(String(1000 + u % 9000), true); };
 $('joinf').onsubmit = e => { e.preventDefault(); audio(); kickNotice = ''; const c = $('code').value.replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0)-65248)).replace(/\D/g, ''); if (c.length === 4) enter(c, false); else { $('net').textContent = '桌號是四個數字。'; $('code').focus(); } };
