@@ -51,8 +51,8 @@ function assertStacked(P, label) {
       assert.ok(Math.abs(by - X.TH / 2) < 0.05, `${label} 下層高度應為 TH/2，實際 ${by}`);
       assert.ok(Math.abs(ty - X.TH * 1.5) < 0.05, `${label} 上層高度應為 TH*1.5，實際 ${ty}`);
       assert.ok(Math.abs((ty - by) - X.TH) < 0.08, `${label} 上下層高度差應約 TH，實際 ${ty - by}`);
-      const o = bx * n + bz * c;
-      assert.ok(Math.abs(o - X.WD) < 0.2, `${label} 第 ${s} 牆應貼在 WD，實際 o=${o}`);
+      const loc = X.wallLocal(s, bx, bz);
+      assert.ok(Math.abs(loc.o - X.WD) < 0.2, `${label} 第 ${s} 牆應貼在 WD，實際 o=${loc.o}`);
       stacks.push({ s, j, x: bx, z: bz });
     }
   }
@@ -88,8 +88,8 @@ for (const i of wallLeft) {
   assert.ok(Math.abs(y - X.TH / 2) < 0.08 || Math.abs(y - X.TH * 1.5) < 0.08, `打牌中牌牆高度異常 ${y}`);
   let best = 99;
   for (let s = 0; s < 4; s++) {
-    const o = table.P[i * 7] * Math.sin(s * Math.PI / 2) + table.P[i * 7 + 2] * Math.cos(s * Math.PI / 2);
-    best = Math.min(best, Math.abs(o - X.WD));
+    const loc = X.wallLocal(s, table.P[i * 7], table.P[i * 7 + 2]);
+    best = Math.min(best, Math.abs(loc.o - X.WD));
   }
   assert.ok(best < 0.35, `打牌中牌牆不可並排到 WD+3.7，偏差 ${best}`);
 }
