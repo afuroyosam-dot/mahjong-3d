@@ -1,5 +1,5 @@
 /* AI 牌咖：只用公開桌況回話與吐槽，絕不讀任何人的手牌或牌牆內容。 */
-import { VOICE_IDS, synthesizeTts, ttsProvider } from './tts.js';
+import { VOICE_IDS, synthesizeTts, ttsProvider, canStreamTts, openTtsStream, TTS_STREAM_FORMAT, TTS_STREAM_RATE } from './tts.js';
 import {
   loadMemory, loadProfile, recordTurn, recordRoundOutcome, maybeSummarize, shouldSummarize,
   memoryPromptBlock, sanitizeMemoryId, shouldCaptureChat, captureChatMemory, parseMemoryDelta
@@ -457,7 +457,7 @@ export function buildLlmMessages(persona, ctx, userText, event, memoryBlock = ''
     persona.style ? ('人設：' + persona.style) : '',
     persona.note ? ('玩家給你的關係備註：' + persona.note) : '',
     persona.banter === '安靜' ? '你今天比較少開口，除非被點名或大局才講話。' : persona.banter === '愛嘴' ? '你今天特別愛嘴，看到機會就吐槽。' : '',
-    '只用台灣繁體中文口語，回 1 到 2 句，大約 10 到 30 字。',
+    '只用台灣繁體中文口語，回 1 句，大約 6 到 15 字，乾脆俐落。',
     '可以吐槽、講風水、催出牌，但禁止提到任何人的手牌、牌牆內容或未公開的牌。',
     '只能根據公開資訊：捨牌、明牌、花牌、分數、莊家、圈風、剩牌數。',
     '先直接回答或吐槽玩家剛剛說的話，用台灣麻將口語，不要用空泛場面話帶過。',
@@ -533,6 +533,163 @@ export async function callLlm(promptOrMessages, opts = {}) {
     return String(data?.content?.[0]?.text || '').trim();
   }
   return '';
+}
+
+export function isStreamingLlmProvider(provider) {
+  return provider === 'runpod' || provider === 'xai' || provider === 'openai';
+}
+
+export function parseSseDataLine(line) {
+  const s = String(line || '').trim();
+  if (!s.startsWith('data:')) return null;
+  const data = s.slice(5).trim();
+  if (!data) return null;
+  if (data === '[DONE]') return { done: true };
+  try {
+    const j = JSON.parse(data);
+    const delta = j?.choices?.[0]?.delta?.content;
+    if (typeof delta === 'string' && delta) return { delta };
+    const full = j?.choices?.[0]?.message?.content;
+    if (typeof full === 'string' && full) return { delta: full };
+    return {};
+  } catch {
+    return null;
+  }
+}
+
+const CLAUSE_PUNCT = /[，。！？、～…,.!?]/;
+
+export function takeReadyClauses(buf, flushAll = false) {
+  const clauses = [];
+  let rest = String(buf || '');
+  while (rest) {
+    const m = rest.match(CLAUSE_PUNCT);
+    if (m && m.index != null) {
+      const piece = rest.slice(0, m.index + 1);
+      rest = rest.slice(m.index + 1);
+      if (piece.replace(/\s+/g, '')) clauses.push(piece);
+      continue;
+    }
+    const compact = rest.replace(/\s+/g, '');
+    if (compact.length >= 8) {
+      let taken = '';
+      let i = 0;
+      let n = 0;
+      while (i < rest.length && n < 8) {
+        taken += rest[i];
+        if (!/\s/.test(rest[i])) n++;
+        i++;
+      }
+      rest = rest.slice(i);
+      if (taken.replace(/\s+/g, '')) clauses.push(taken);
+      continue;
+    }
+    if (flushAll && rest.replace(/\s+/g, '')) {
+      clauses.push(rest);
+      rest = '';
+    }
+    break;
+  }
+  return { clauses, rest };
+}
+
+function llmMessagesFrom(promptOrMessages) {
+  const system = typeof promptOrMessages === 'object' ? String(promptOrMessages.system || '') : '';
+  const user = typeof promptOrMessages === 'object' ? String(promptOrMessages.user || promptOrMessages.prompt || '') : String(promptOrMessages || '');
+  const prompt = system ? (system + '\n' + user) : user;
+  return { system, user, prompt };
+}
+
+async function readStreamBody(res, onChunk) {
+  if (res?.body && typeof res.body.getReader === 'function') {
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      onChunk(typeof value === 'string' ? value : dec.decode(value, { stream: true }));
+    }
+    const tail = dec.decode();
+    if (tail) onChunk(tail);
+    return true;
+  }
+  if (res?.body && typeof res.body[Symbol.asyncIterator] === 'function') {
+    const dec = new TextDecoder();
+    for await (const value of res.body) {
+      onChunk(typeof value === 'string' ? value : dec.decode(value, { stream: true }));
+    }
+    return true;
+  }
+  return false;
+}
+
+export async function streamLlm(messages, opts = {}, onDelta) {
+  const env = opts.env || process.env;
+  const fetchFn = opts.fetch || fetch;
+  const timeout = opts.timeout ?? llmTimeoutMs(env);
+  const selected = selectLlmProvider(env);
+  if (!isStreamingLlmProvider(selected.provider)) return '';
+  markLlmUsed();
+  const { system, user, prompt } = llmMessagesFrom(messages);
+  const ac = new AbortController();
+  const onAbort = () => ac.abort();
+  if (opts.signal) {
+    if (opts.signal.aborted) ac.abort();
+    else opts.signal.addEventListener?.('abort', onAbort, { once: true });
+  }
+  const timer = setTimeout(() => ac.abort(), timeout);
+  let full = '';
+  const emit = text => {
+    const piece = String(text || '');
+    if (!piece) return;
+    full += piece;
+    onDelta?.(piece, full);
+  };
+  try {
+    const res = await fetchFn(selected.url, {
+      method: 'POST',
+      headers: selected.headers,
+      body: JSON.stringify({ ...openAiBody(selected.model, system || '你是台灣麻將牌咖。', user || prompt, opts.maxTokens || LIVE_MAX_TOKENS), stream: true }),
+      signal: ac.signal
+    });
+    if (!res.ok) throw new Error('llm');
+    const ctype = String(res.headers?.get?.('content-type') || res.headers?.['content-type'] || '');
+    let sseBuf = '';
+    const streamed = !ctype.includes('application/json') && await readStreamBody(res, chunk => {
+      sseBuf += chunk;
+      const lines = sseBuf.split(/\r?\n/);
+      sseBuf = lines.pop() || '';
+      for (const line of lines) {
+        const ev = parseSseDataLine(line);
+        if (ev?.delta) emit(ev.delta);
+      }
+    });
+    if (streamed) {
+      if (sseBuf) {
+        const ev = parseSseDataLine(sseBuf);
+        if (ev?.delta) emit(ev.delta);
+      }
+      return full.trim();
+    }
+    if (typeof res.json === 'function') {
+      const data = await res.json();
+      const text = String(data?.choices?.[0]?.message?.content || data?.choices?.[0]?.delta?.content || '').trim();
+      if (text) emit(text);
+      return text;
+    }
+    if (typeof res.text === 'function') {
+      const raw = await res.text();
+      for (const line of String(raw || '').split(/\r?\n/)) {
+        const ev = parseSseDataLine(line);
+        if (ev?.delta) emit(ev.delta);
+      }
+      return full.trim();
+    }
+    return full.trim();
+  } finally {
+    clearTimeout(timer);
+    opts.signal?.removeEventListener?.('abort', onAbort);
+  }
 }
 
 let warmupAt = 0;
@@ -667,58 +824,255 @@ function outcomeNote(table, ev) {
   return '';
 }
 
+function pcmDurationMs(b64) {
+  try {
+    const n = Buffer.from(String(b64 || ''), 'base64').length;
+    return Math.max(0, Math.round((n / 2 / TTS_STREAM_RATE) * 1000));
+  } catch {
+    return 0;
+  }
+}
+
 export function makeDirector(opts = {}) {
   const rooms = new Map();
   const nowFn = opts.now || (() => Date.now());
   const rng = opts.rng || Math.random;
   function room(code) {
-    if (!rooms.has(code)) rooms.set(code, { lastEventAt: 0, lastReplySeat: -1, lastHumanAt: 0, speakingUntil: 0, chat: [], recent: [] });
+    if (!rooms.has(code)) rooms.set(code, {
+      lastEventAt: 0, lastReplySeat: -1, lastHumanAt: 0, speakingUntil: 0, chat: [], recent: [],
+      turnSeq: 0, sendSpeak: null, active: null, follow: null
+    });
     return rooms.get(code);
   }
-  async function speak(table, seat, text, sendSpeak) {
+  function nextTurnId(st) {
+    st.turnSeq = (st.turnSeq | 0) + 1;
+    return st.turnSeq;
+  }
+  function noteLine(st, persona, line) {
+    st.chat.push({ who: persona.name, text: line });
+    if (st.chat.length > 8) st.chat.shift();
+    st.recent.push(line);
+    if (st.recent.length > 12) st.recent.shift();
+    st.lastReplySeat = persona.seat;
+  }
+  function cancelFollow(st) {
+    if (!st?.follow) return;
+    st.follow.canceled = true;
+    if (st.follow.timer) clearTimeout(st.follow.timer);
+    try { st.follow.abort?.abort(); } catch {}
+    st.follow = null;
+  }
+  function bargeInRoom(st, sendSpeak) {
+    if (!st) return null;
+    cancelFollow(st);
+    const active = st.active;
+    st.active = null;
+    st.speakingUntil = 0;
+    if (!active) return null;
+    active.canceled = true;
+    try { active.abort?.abort(); } catch {}
+    try { active.tts?.abort?.(); } catch {}
+    const payload = { t: 'ai_stream_cancel', turnId: active.turnId, seat: active.seat };
+    (sendSpeak || st.sendSpeak)?.(payload);
+    return payload;
+  }
+  async function speakFallback(table, seat, text, sendSpeak, turnId) {
     const personas = assignPersonas(table);
     const persona = personas[seat];
     if (!persona || !text) return null;
     const line = clipLine(text);
     const st = room(table.code);
-    st.chat.push({ who: persona.name, text: line });
-    if (st.chat.length > 8) st.chat.shift();
-    st.recent.push(line);
-    if (st.recent.length > 12) st.recent.shift();
-    st.lastReplySeat = seat;
+    noteLine(st, persona, line);
     const audioB64 = await synthesizeTts(persona.actor, line, opts.tts || {});
-    const payload = { t: 'ai_speak', seat, name: persona.name, actor: persona.actor, text: line, audioB64: audioB64 || null };
+    if (st.active?.canceled) return null;
+    const payload = { t: 'ai_speak', turnId, seat, name: persona.name, actor: persona.actor, text: line, audioB64: audioB64 || null };
     st.speakingUntil = nowFn() + (audioB64 ? 4200 : 2200);
     sendSpeak?.(payload);
     return payload;
   }
-    async function replyText(table, persona, userText, event, memoryBlock = '') {
+  async function speak(table, seat, text, sendSpeak) {
+    const st = room(table.code);
+    const turnId = nextTurnId(st);
+    return speakLive(table, seat, { text, sendSpeak, turnId, streamText: false });
+  }
+  async function generateLine(table, persona, userText, event, memoryBlock, gen = {}) {
     const st = room(table.code);
     const ctx = publicContextFromTable(table, st.chat);
     const messages = buildLlmMessages(persona, ctx, userText, event, memoryBlock);
+    const llmOpts = { ...(opts.llm || {}), maxTokens: LIVE_MAX_TOKENS, signal: gen.signal };
+    const provider = selectLlmProvider(llmOpts.env || process.env).provider;
     let line = '';
-    try { line = clipLine(await callLlm(messages, { ...(opts.llm || {}), maxTokens: LIVE_MAX_TOKENS })); } catch { line = ''; }
+    if (isStreamingLlmProvider(provider) && gen.onDelta) {
+      try { line = clipLine(await streamLlm(messages, llmOpts, gen.onDelta)); } catch { line = ''; }
+    }
+    if (!line) {
+      try { line = clipLine(await callLlm(messages, llmOpts)); } catch { line = ''; }
+    }
     if (!line) line = fallbackReply(persona, event ? eventIntent(event) : detectIntent(userText), st.recent, nowFn());
     return line;
   }
-  function maybeFollowUp(table, firstSeat, sendSpeak, cue) {
-    if (rng() >= FOLLOWUP_CHANCE) return;
+  async function replyText(table, persona, userText, event, memoryBlock = '', gen = {}) {
+    return generateLine(table, persona, userText, event, memoryBlock, gen);
+  }
+  async function speakLive(table, seat, job) {
+    const personas = assignPersonas(table);
+    const persona = personas[seat];
+    if (!persona) return null;
+    const st = room(table.code);
+    const sendSpeak = job.sendSpeak;
+    st.sendSpeak = sendSpeak;
+    const turnId = job.turnId || nextTurnId(st);
+    const abort = job.abort || new AbortController();
+    const active = { turnId, seat, abort, tts: null, canceled: false };
+    st.active = active;
+    const ttsOpts = opts.tts || {};
+    const wantStream = canStreamTts(ttsOpts) && !job.forceFallback;
+    if (!wantStream) {
+      let line = job.text || '';
+      if (!line) line = await generateLine(table, persona, job.userText || '', job.event || '', job.memoryBlock || '', { signal: abort.signal });
+      if (active.canceled) return null;
+      const spoken = await speakFallback(table, seat, line, sendSpeak, turnId);
+      if (st.active === active) st.active = null;
+      return spoken;
+    }
+    let session = null;
+    let seq = 0;
+    let pcmMs = 0;
+    let gotAudio = false;
+    let started = false;
+    let progressive = '';
+    const startStream = () => {
+      if (started || active.canceled) return;
+      started = true;
+      sendSpeak?.({
+        t: 'ai_stream_start', turnId, seat, name: persona.name, actor: persona.actor,
+        format: TTS_STREAM_FORMAT, sampleRate: TTS_STREAM_RATE
+      });
+    };
+    const pushText = text => {
+      progressive = clipLine(text);
+      sendSpeak?.({ t: 'ai_stream_text', turnId, seat, text: progressive });
+    };
+    try {
+      session = await openTtsStream(persona.actor, {
+        ...ttsOpts,
+        onAudio: audioB64 => {
+          if (active.canceled) return;
+          gotAudio = true;
+          startStream();
+          pcmMs += pcmDurationMs(audioB64);
+          sendSpeak?.({ t: 'ai_stream_chunk', turnId, seat, seq: seq++, audioB64 });
+        }
+      });
+      active.tts = session;
+    } catch {
+      session = null;
+    }
+    if (active.canceled) {
+      try { session?.abort(); } catch {}
+      return null;
+    }
+    if (!session) {
+      let line = job.text || '';
+      if (!line) line = await generateLine(table, persona, job.userText || '', job.event || '', job.memoryBlock || '', { signal: abort.signal });
+      if (active.canceled) return null;
+      const spoken = await speakFallback(table, seat, line, sendSpeak, turnId);
+      if (st.active === active) st.active = null;
+      return spoken;
+    }
+    let clauseBuf = '';
+    const flushClauses = (flushAll = false) => {
+      const taken = takeReadyClauses(clauseBuf, flushAll);
+      clauseBuf = taken.rest;
+      for (const c of taken.clauses) session.sendText(c);
+    };
+    let line = job.text || '';
+    if (line) {
+      startStream();
+      pushText(line);
+      clauseBuf = line;
+      flushClauses(true);
+    } else {
+      line = await generateLine(table, persona, job.userText || '', job.event || '', job.memoryBlock || '', {
+        signal: abort.signal,
+        onDelta: (_piece, full) => {
+          if (active.canceled) return;
+          startStream();
+          pushText(full);
+          clauseBuf += _piece;
+          flushClauses(false);
+        }
+      });
+      if (!progressive && line) {
+        startStream();
+        pushText(line);
+        clauseBuf += line;
+      }
+      flushClauses(true);
+    }
+    if (active.canceled) {
+      try { session.abort(); } catch {}
+      return null;
+    }
+    line = clipLine(line);
+    session.end();
+    const done = await session.done;
+    if (active.canceled || done?.aborted) return null;
+    if (!gotAudio) {
+      try { session.abort(); } catch {}
+      const spoken = await speakFallback(table, seat, line, sendSpeak, turnId);
+      if (st.active === active) st.active = null;
+      return spoken;
+    }
+    noteLine(st, persona, line);
+    const payload = { t: 'ai_stream_end', turnId, seat, text: line };
+    const playMs = Math.max(pcmMs, 400);
+    st.speakingUntil = nowFn() + playMs;
+    sendSpeak?.(payload);
+    if (st.active === active) st.active = null;
+    return payload;
+  }
+  function startFollowUpPrep(table, firstSeat, sendSpeak, cue) {
+    if (rng() >= FOLLOWUP_CHANCE) return null;
     const bots = assignPersonas(table).map((p, s) => p ? s : -1).filter(s => s >= 0 && s !== firstSeat);
-    if (!bots.length) return;
+    if (!bots.length) return null;
     const seat = bots[Math.abs((nowFn() + firstSeat) | 0) % bots.length];
     const st = room(table.code);
-    const wait = Math.max(500, (st.speakingUntil || 0) - nowFn() + 180);
-    const timer = setTimeout(async () => {
+    cancelFollow(st);
+    const abort = new AbortController();
+    const follow = { canceled: false, seat, cue, abort, timer: 0, line: null };
+    follow.prep = (async () => {
       try {
         const persona = assignPersonas(table)[seat];
-        if (!persona) return;
+        if (!persona || follow.canceled) return '';
         const pack = speakerMemory(table, null);
         const memoryBlock = pack.mem ? memoryPromptBlock(pack.mem, memoryActor(persona)) : '';
-        const line = await replyText(table, persona, cue || '接一句', '', memoryBlock);
-        await speak(table, seat, line, sendSpeak);
+        const line = await replyText(table, persona, cue || '接一句', '', memoryBlock, { signal: abort.signal });
+        follow.line = line;
+        return line;
+      } catch {
+        return '';
+      }
+    })();
+    st.follow = follow;
+    st.sendSpeak = sendSpeak;
+    return follow;
+  }
+  function scheduleFollowUpPlay(table, sendSpeak) {
+    const st = room(table.code);
+    const follow = st.follow;
+    if (!follow || follow.canceled) return;
+    const wait = Math.max(250, (st.speakingUntil || 0) - nowFn() + 250);
+    follow.timer = setTimeout(async () => {
+      try {
+        if (follow.canceled || st.follow !== follow) return;
+        const line = follow.line || await follow.prep;
+        if (follow.canceled || !line) return;
+        st.follow = null;
+        await speakLive(table, follow.seat, { text: line, sendSpeak, streamText: false });
       } catch {}
     }, wait);
-    if (timer.unref) timer.unref();
+    if (follow.timer.unref) follow.timer.unref();
   }
   async function rememberSpeech(table, speaker, persona, userText, reply) {
     const pack = speakerMemory(table, speaker);
@@ -777,11 +1131,23 @@ export function makeDirector(opts = {}) {
   }
   return {
     room,
-    drop(code) { rooms.delete(code); },
+    drop(code) {
+      const st = rooms.get(code);
+      if (st) bargeInRoom(st, st.sendSpeak);
+      rooms.delete(code);
+    },
+    bargeIn(code, sendSpeak) {
+      const st = rooms.get(code);
+      if (!st) return null;
+      return bargeInRoom(st, sendSpeak || st.sendSpeak);
+    },
     async onPlayerSpeech(table, text, sendSpeak, speaker) {
       const clean = String(text || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 80);
       if (!clean || !table) return null;
       const st = room(table.code);
+      if (st.active || (st.speakingUntil && nowFn() < st.speakingUntil) || st.follow) {
+        bargeInRoom(st, sendSpeak);
+      }
       const now = nowFn();
       st.lastHumanAt = now;
       st.chat.push({ who: '玩家', text: clean });
@@ -789,13 +1155,16 @@ export function makeDirector(opts = {}) {
       const seat = pickReplySeat(table, clean, st.lastReplySeat);
       if (seat < 0) return null;
       const persona = assignPersonas(table)[seat];
-      sendSpeak?.({ t: 'ai_thinking', seat, name: persona?.name || '' });
+      sendSpeak?.({ t: 'ai_thinking', seat, name: persona?.name || '', actor: persona?.actor || '', from: 'speech' });
       const pack = speakerMemory(table, speaker);
       const memoryBlock = pack.mem ? memoryPromptBlock(pack.mem, memoryActor(persona)) : '';
-      const line = await replyText(table, persona, clean, '', memoryBlock);
-      const spoken = await speak(table, seat, line, sendSpeak);
-      rememberSpeech(table, speaker, persona, clean, spoken?.text || line).catch?.(() => {});
-      maybeFollowUp(table, seat, sendSpeak, clean);
+      startFollowUpPrep(table, seat, sendSpeak, clean);
+      const spoken = await speakLive(table, seat, {
+        sendSpeak, userText: clean, event: '', memoryBlock
+      });
+      rememberSpeech(table, speaker, persona, clean, spoken?.text || '').catch?.(() => {});
+      if (spoken) scheduleFollowUpPlay(table, sendSpeak);
+      else cancelFollow(st);
       return spoken;
     },
     async onGameEvent(table, ev, sendSpeak) {
@@ -808,6 +1177,7 @@ export function makeDirector(opts = {}) {
       const level = preview[previewSeat]?.banter || '適中';
       if (now - st.lastEventAt < eventCooldownMs(level)) return null;
       if (now < st.speakingUntil) return null;
+      if (st.active) return null;
       if (now - st.lastHumanAt < 4000) return null;
       if (!shouldBanterEvent(ev.type, rng, level)) return null;
       const bots = assignPersonas(table).map((p, s) => p ? s : -1).filter(s => s >= 0);
@@ -817,13 +1187,16 @@ export function makeDirector(opts = {}) {
       if ((ev.type === 'pon' || ev.type === 'chi') && bots.includes(ev.from)) seat = ev.from;
       if (seat == null || seat < 0) seat = bots[0];
       const persona = assignPersonas(table)[seat];
-      sendSpeak?.({ t: 'ai_thinking', seat, name: persona?.name || '' });
+      sendSpeak?.({ t: 'ai_thinking', seat, name: persona?.name || '', actor: persona?.actor || '', from: 'event' });
       const pack = speakerMemory(table, null);
       const memoryBlock = pack.mem ? memoryPromptBlock(pack.mem, memoryActor(persona)) : '';
-      const line = await replyText(table, persona, '', ev.type, memoryBlock);
       st.lastEventAt = now;
-      const spoken = await speak(table, seat, line, sendSpeak);
-      if (['hu', 'zimo', 'kong'].includes(ev.type)) maybeFollowUp(table, seat, sendSpeak, ev.type);
+      if (['hu', 'zimo', 'kong'].includes(ev.type)) startFollowUpPrep(table, seat, sendSpeak, ev.type);
+      const spoken = await speakLive(table, seat, {
+        sendSpeak, userText: '', event: ev.type, memoryBlock
+      });
+      if (spoken && ['hu', 'zimo', 'kong'].includes(ev.type)) scheduleFollowUpPlay(table, sendSpeak);
+      else cancelFollow(st);
       return spoken;
     }
   };
