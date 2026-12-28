@@ -45,7 +45,7 @@ const radius = (P, i) => Math.hypot(P[i * 7], P[i * 7 + 2]);
     if (STIR_WINDS.includes(i)) {
       const b = before[STIR_WINDS.indexOf(i)];
       if (Math.hypot(p[0] - b[0], p[2] - b[2]) > 1.2) movedWind++;
-      assert.ok(Math.hypot(p[0], p[2]) <= 12.4, '風牌應留在桌心搓牌區');
+      assert.ok(Math.hypot(p[0], p[2]) <= 8.4, '風牌應留在縮小後的桌心搓牌區');
     } else {
       const d = Math.hypot(p[0] - outer0[i][0], p[2] - outer0[i][2]);
       if (d > 1e-9) movedOther++;
@@ -96,9 +96,9 @@ const radius = (P, i) => Math.hypot(P[i * 7], P[i * 7 + 2]);
 {
   for (let t = 0; t < 240; t++) {
     const h = stirAutoHandTick(0, 11, t);
-    assert.ok(Math.hypot(h[0], h[1]) < 12, '搓風代搓軌跡應留在桌心');
+    assert.ok(Math.hypot(h[0], h[1]) < 6.6, '搓風代搓軌跡應留在縮小後的桌心');
     const g = stirAutoHand(0, 11, t / 60);
-    assert.ok(Math.hypot(g[0], g[1]) < 12, '客戶端搓風代搓也應留在桌心');
+    assert.ok(Math.hypot(g[0], g[1]) < 6.6, '客戶端搓風代搓也應留在縮小後的桌心');
   }
 }
 
@@ -142,6 +142,7 @@ for (let f = 0; f < 80 && table.G.ph === PH.stir; f++) {
   for (let i = 0; i < 144; i++) {
     if (winds.has(i)) {
       assert.ok(!faceUp(table.P, i), '搓風全程風牌不可翻開');
+      assert.ok(Math.hypot(table.P[i * 7], table.P[i * 7 + 2]) <= 8.4, '風牌不可離開縮小後的搓牌區');
       const d = Math.hypot(table.P[i * 7] - before[i * 7], table.P[i * 7 + 2] - before[i * 7 + 2]);
       maxWind = Math.max(maxWind, d);
       if (d > 0.8) windMoved.add(i);

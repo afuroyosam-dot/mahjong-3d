@@ -24,7 +24,7 @@ export function stirAutoHand(seat, seed, el) {
   const h = stirAutoHandTick(seat, seed, tick);
   if (h) return h;
   const ph = u01(seed + seat * 9) * Math.PI * 2;
-  const a = el * 5.6 + ph, r = 4.2 + 3.4 * Math.sin(el * 1.85 + ph);
+  const a = el * 5.6 + ph, r = 3.1 + 2.3 * Math.sin(el * 1.85 + ph);
   return clampHand(Math.cos(a) * r, Math.sin(a * 1.12) * r * 0.92);
 }
 
