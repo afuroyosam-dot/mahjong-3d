@@ -36,6 +36,8 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 <style>
 #room{position:absolute;inset:0;pointer-events:none}
 #room>*{pointer-events:auto}
+#room>#dock,#room>#play,#room>#tingui,#room>#tingdock,#room>#meter,#room>#prac,#room>#sayb,#room>#cry,#room>#da,#room>#hua,#room>#dtip{pointer-events:none}
+#dock>*,#play #acts,#tingbtn,#tingpanel,#autowait,#prac button{pointer-events:auto}
 #bar{position:absolute;top:10px;left:12px;right:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;z-index:4}
 #bar .flat{min-width:44px;padding:8px 12px}
 #bar select.flat,#lobby select{appearance:none;-webkit-appearance:none;background:#3a0f1acc;color:var(--ink);border-radius:10px;min-height:40px;padding:6px 10px;max-width:9.6em;font-size:14px}

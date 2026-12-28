@@ -639,14 +639,16 @@ export class Table {
         const g = p.map(v => v.toFixed(2)) + '|' + q.map(v => v.toFixed(2)); if (this.goal[i] === g) continue; this.goal[i] = g;
         const last = w && i === w.id, drawn = !wait && !w && E.dr === i && (E.s === 'act' || E.s === 'hua');
         const dl = wait ? wait(i) : w ? (last ? 1.75 : .7 + k++ * .05) : 0; if (last) delete this.loose[i];
-        if (wait && !w) {
-          const seat = E.h.findIndex(h => h.includes(i));
-          const down = this.X.qmul(this.X.qy(Math.max(0, seat) * Math.PI / 2), this.X.DOWN);
-          const rest = [p[0], this.X.TH / 2, p[2]];
-          this.sim.go(i, rest, down, { t: dl, d: .62, h: 3.2, then2: [{ t: dl + .62, d: .30, p, q, h: 1.05 }] });
+        const o = i * 7, fromWall = this.X.upY(this.P, i) < -0.55;
+        if ((wait && !w) || (fromWall && !w && !last)) {
+          // 離牆後保持原本蓋牌朝向滑進牌位，到位再以最短路徑站起，避免半空轉圈
+          const qKeep = [this.P[o + 3], this.P[o + 4], this.P[o + 5], this.P[o + 6]];
+          const rest = [p[0], p[1], p[2]];
+          const flyD = drawn ? .50 : .56;
+          this.sim.go(i, rest, qKeep, { t: dl, d: flyD, h: drawn ? 2.7 : 2.5, then2: [{ t: dl + flyD, d: .26, p, q, h: 0.2 }] });
         } else {
           const yNow = this.P[i * 7 + 1], standing = yNow > 1.7 && yNow < 3.45;
-          const hop = last ? 7 : drawn ? 4.4 : wait && dl || d > .3 ? 5 : standing ? 0.05 : 1;
+          const hop = last ? 7 : drawn ? 2.8 : wait && dl || d > .3 ? 5 : standing ? 0.05 : 1;
           this.sim.go(i, p, q, { t: dl, d: last ? .22 : drawn ? .52 : d, h: hop, then: last ? () => { this.sim.S.hits += 6; this.sim.S.loud = 1; } : undefined });
         }
       }

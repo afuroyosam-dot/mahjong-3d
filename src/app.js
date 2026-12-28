@@ -2,7 +2,7 @@
 const $ = i => document.getElementById(i), WIND = '東南西北', COL = ['#ffd24a', '#64b8ff', '#ff94bd', '#86e0b4'];
 const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2;
 const N = 144, WD = 20, WS = 6.5, TH = 2.0, HALF = 35, DOWN = [0, 0, 1, 0];
-const slerp = (a, b, t) => { let d = a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3], s = 1; if (d < 0) { d = -d; s = -1; } let u = 1-t, v = t; if (d < .9995) { const o = Math.acos(d), k = Math.sin(o); u = Math.sin((1-t)*o)/k; v = Math.sin(t*o)/k; } const r = [0,1,2,3].map(i => a[i]*u + b[i]*v*s), l = Math.hypot(...r); return r.map(x => x/l); };
+const slerp = (a, b, t) => { let d = a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3], s = 1; if (d < 0) { d = -d; s = -1; } d = Math.min(1, d); let u = 1-t, v = t; if (d < .9995) { const o = Math.acos(d), k = Math.sin(o) || 1; u = Math.sin((1-t)*o)/k; v = Math.sin(t*o)/k; } const r = [0,1,2,3].map(i => a[i]*u + b[i]*v*s), l = Math.hypot(...r); return r.map(x => x/l); };
 const qy = a => [0, Math.sin(a/2), 0, Math.cos(a/2)];
 const qmul = (a, b) => [a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1], a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0], a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3], a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -538,8 +538,10 @@ function tickStir(now, dt) {
     return false;
   }
   if (!stirOn) startStirLock();
-  void now; void dt;
-  return false;
+  sampleShown(now);
+  pinStirShown();
+  void dt;
+  return true;
 }
 function pinStirShown() {
   if (!table || table.G.ph !== PH.stir) return;
@@ -683,7 +685,7 @@ function startSim() { // 從目前牌位接手
   if (G.ph === PH.turn) sim.turnOver(); if (G.ph === PH.build) sim.buildWalls();
   if (G.ph === PH.wash) { nb ||= neighbours(target); sim.resume(G.st); }
 }
-function phase(was) { const p = table.G.ph; if (hot(p) && was !== p) { table.washT = performance.now(); table.autoT = 0; table.idle = {}; if (table.host) table.G.ar = []; if (p === PH.wash) startWashLock(); } else if (!hot(p) && table.host) table.G.ar = []; if (p === PH.wash && was !== p) { table.G.as = [1, 1, 1, 1]; table.autoT0 = table.G.autoT0 || performance.now(); startWashLock(); } if (p === PH.stir && was !== p) startStirLock(); if (!hot(p)) table.autoT0 = 0; if (!hot(p) && hot(was)) { stopPredict(true); stopWashLock(); stopStirLock(); } if (p !== PH.wash && washOn) stopWashLock(); if (p !== PH.stir && stirOn) stopStirLock(); if (p === PH.end && was !== p) { table.endT = performance.now(); resHide = false; } if (p !== PH.play) { sel = -1; if (!drag?.peek) drag = null; } if (p === PH.deal && was !== PH.deal) { handOrder = []; handManual = false; handRound = ''; handAutoSig = ''; } if (p !== PH.play && p !== PH.deal && p !== PH.end) { handOrder = []; handManual = false; handAutoSig = ''; } if (was === PH.build && p !== PH.build && gatherAnim) { if (gatherAnim.plan) snapGatherPose(gatherAnim.plan); gatherAnim = null; diceHold = 1; shown.set(target); } if (p === PH.wash && was !== PH.wash) { nb = was === PH.look ? null : neighbours(target); mix = 0; } if (!hot(p)) mine.hands = [0, 0]; }
+function phase(was) { const p = table.G.ph; if (hot(p) && was !== p) { table.washT = performance.now(); table.autoT = 0; table.idle = {}; if (table.host) table.G.ar = []; if (p === PH.wash) startWashLock(); } else if (!hot(p) && table.host) table.G.ar = []; if (p === PH.wash && was !== p) { table.G.as = [1, 1, 1, 1]; table.autoT0 = table.G.autoT0 || performance.now(); startWashLock(); } if (p === PH.stir && was !== p) startStirLock(); if (!hot(p)) table.autoT0 = 0; if (!hot(p) && hot(was)) { stopPredict(true); stopWashLock(); stopStirLock(); } if (p !== PH.wash && washOn) stopWashLock(); if (p !== PH.stir && stirOn) stopStirLock(); if (p === PH.end && was !== p) { table.endT = performance.now(); resHide = false; } if (hot(p) && was !== p) { mine.hands = [0, 0]; drag = null; peek = null; } if (p !== PH.play) { sel = -1; if (!drag?.peek) drag = null; } if (p === PH.deal && was !== PH.deal) { handOrder = []; handManual = false; handRound = ''; handAutoSig = ''; } if (p !== PH.play && p !== PH.deal && p !== PH.end) { handOrder = []; handManual = false; handAutoSig = ''; } if (was === PH.build && p !== PH.build && gatherAnim) { if (gatherAnim.plan) snapGatherPose(gatherAnim.plan); gatherAnim = null; diceHold = 1; shown.set(target); } if (p === PH.wash && was !== PH.wash) { nb = was === PH.look ? null : neighbours(target); mix = 0; } if (!hot(p)) mine.hands = [0, 0]; }
 function stats() { if (P5(table.G.ph)) { table.G.st = [0, sim.S.hits, 0]; table.G.h = sim.S.loud; return; } table.G.st = [Math.round(sim.S.secs*10)/10, sim.S.hits, sim.S.flips]; }
 
 const seenActs = {};
@@ -817,8 +819,9 @@ function spread(E, wait, d = .28) {
   const t = table;
   for (let s = 0; s < 4; s++) { const w = E.r?.w.find(x => x.s === s); let k = 0; for (const [i, p, q] of rowOf(E, s)) { const g = p.map(v => v.toFixed(2)) + '|' + q.map(v => v.toFixed(2)); if (t.goal[i] === g) continue; t.goal[i] = g;
     const last = w && i === w.id, drawn = !wait && !w && E.dr === i && (E.s === 'act' || E.s === 'hua'), dl = wait ? wait(i) : w ? (last ? 1.75 : .7 + k++*.05) : 0; if (last) delete t.loose[i];
-    if (wait && !w) { const seat = E.h.findIndex(h => h.includes(i)), down = qmul(qy(Math.max(0, seat)*Math.PI/2), DOWN); sim.go(i, [p[0], TH/2, p[2]], down, { t: dl, d: .62, h: 3.2, then2: [{ t: dl+.62, d: .30, p, q, h: 1.05 }] }); }
-    else { const yNow = target[i*7+1], standing = yNow > 1.7 && yNow < 3.45, hop = last ? 7 : drawn ? 4.4 : wait && dl || d > .3 ? 5 : standing ? 0.05 : 1; sim.go(i, p, q, { t: dl, d: last ? .22 : drawn ? .52 : d, h: hop, then: last ? () => { sim.S.hits += 6; sim.S.loud = 1; } : undefined }); } } }
+    const o = i*7, fromWall = upY(target, i) < -0.55;
+    if ((wait && !w) || (fromWall && !w && !last)) { const qKeep = [target[o+3], target[o+4], target[o+5], target[o+6]], flyD = drawn ? .50 : .56; sim.go(i, [p[0], p[1], p[2]], qKeep, { t: dl, d: flyD, h: drawn ? 2.7 : 2.5, then2: [{ t: dl+flyD, d: .26, p, q, h: 0.2 }] }); }
+    else { const yNow = target[i*7+1], standing = yNow > 1.7 && yNow < 3.45, hop = last ? 7 : drawn ? 2.8 : wait && dl || d > .3 ? 5 : standing ? 0.05 : 1; sim.go(i, p, q, { t: dl, d: last ? .22 : drawn ? .52 : d, h: hop, then: last ? () => { sim.S.hits += 6; sim.S.loud = 1; } : undefined }); } } }
 }
 function changed(sound) { spread(table.E); wire(); table.stepT = performance.now(); pushGame(); }
 
@@ -1388,7 +1391,7 @@ function aim(now, dt) {
       if (shot) { el = shot.el; th = shot.th; dist = shot.dist; tx = shot.tx; tz = shot.tz; fov = shot.fov; ox = shot.ox; oy = shot.oy; ly = shot.ly; }
     }
   }
-  const go = { el, th, dist, ox, oy, fov, tx, tz }; const f = camT ? 1 - Math.exp(-dt*(peek ? 9 : diceCamNow ? 8.4 : stirCam ? 7.2 : 6)) : 1;
+  const go = { el, th, dist, ox, oy, fov, tx, tz }; const f = camT ? 1 - Math.exp(-dt*(peek ? 9 : diceCamNow ? 3.4 : stirCam ? 7.2 : 6)) : 1;
   for (const k in go) { let d = go[k] - (camPos[k] ?? go[k]); if (k === 'th') d = Math.atan2(Math.sin(d), Math.cos(d)); camPos[k] = camT ? camPos[k] + d*f : go[k]; } camT = 1;
   const c = camPos; cam.fov = c.fov; cam.position.set(c.tx + Math.sin(c.th)*Math.cos(c.el)*c.dist, Math.sin(c.el)*c.dist, c.tz + Math.cos(c.th)*Math.cos(c.el)*c.dist);
   cam.up.set(-Math.sin(c.th)*.001, 1, -Math.cos(c.th)*.001); cam.lookAt(c.tx, ly, c.tz); cam.setViewOffset(W, H, c.ox, c.oy, W, H); cam.updateMatrixWorld();
@@ -1606,15 +1609,39 @@ const stats0 = G => { if (G.ph === PH.wash) { G.st = [0, 0, 0]; hitSeen = 0; } }
 
 /* ---------- 聲音：牌撞牌 ---------- */
 let ac, nz;
-function audio() { if (ac) { if (audioNeedsResume(ac.state)) ac.resume?.(); else ac.resume?.(); warmVoices(); return; } try { ac = new AudioContext(); nz = ac.createBuffer(1, 2400, ac.sampleRate); const d = nz.getChannelData(0); let s = 11; for (let i = 0; i < d.length; i++) { s = s*16807 % 2147483647; d[i] = (s/1073741823-1)*Math.exp(-i/260); } ac.resume?.(); warmVoices(); } catch {} }
+let micSys = null;
+function syncAudioSession() {
+  applyAudioSession(desiredAudioSessionType(!!micSys?.capturing));
+}
+function audio() {
+  try {
+    syncAudioSession();
+    if (ac) {
+      bindAudioContextRecovery(ac);
+      if (audioNeedsResume(ac.state) || ac.state !== 'running') recoverAudioContext(ac);
+      else ac.resume?.();
+      warmVoices();
+      return;
+    }
+    ac = new AudioContext();
+    bindAudioContextRecovery(ac);
+    nz = ac.createBuffer(1, 2400, ac.sampleRate);
+    const d = nz.getChannelData(0);
+    let s = 11;
+    for (let i = 0; i < d.length; i++) { s = s*16807 % 2147483647; d[i] = (s/1073741823-1)*Math.exp(-i/260); }
+    recoverAudioContext(ac);
+    warmVoices();
+  } catch {}
+}
 function unlockAudioGesture() { audio(); voiceWatchdog(performance.now()); }
 addEventListener('pointerdown', unlockAudioGesture, true);
 addEventListener('touchstart', unlockAudioGesture, true);
 addEventListener('keydown', unlockAudioGesture, true);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) unlockAudioGesture(); });
+bindRouteRecovery(() => { if (!document.hidden) unlockAudioGesture(); });
 let clackAt = 0;
 let duckGame = false, callVol = 1, chatVol = 1;
-function gameGain() { return calloutGain(sound, callVol, duckGame); }
+function gameGain() { return calloutGain(sound, callVol, duckGame) * capturePlaybackGain(!!micSys?.capturing); }
 function clack(n, loud) {
   if (!sound || !ac) return;
   const t = ac.currentTime; if (t - clackAt < (isMobile() ? 0.04 : 0.028)) return; clackAt = t;
@@ -1746,8 +1773,9 @@ async function playVoiceClip(pack, clip, preview, fallback) {
     voiceBusy = false; vClip = ''; micSys?.noteGameVoice(false); drainVoice(); return;
   }
   if (!preview && (!sound || voiceMode === 'off')) { voiceBusy = false; vClip = ''; micSys?.noteGameVoice(false); drainVoice(); return; }
-  if (data.duration && ac) {
+  if (ac && data && typeof data !== 'string' && data.duration) {
     try {
+      if (audioNeedsResume(ac.state)) recoverAudioContext(ac);
       const src = ac.createBufferSource(), g = ac.createGain();
       src.buffer = data; g.gain.value = gameGain(); src.connect(g).connect(ac.destination); src.start();
       vSrc = src; vGain = g;
@@ -1757,6 +1785,21 @@ async function playVoiceClip(pack, clip, preview, fallback) {
     } catch {}
   }
   const url = typeof data === 'string' ? data : voiceUrl(pack, clip);
+  if (ac) {
+    try {
+      if (audioNeedsResume(ac.state)) await recoverAudioContext(ac);
+      const raw = await fetch(url).then(r => { if (!r.ok) throw new Error('voice'); return r.arrayBuffer(); });
+      const buf = await new Promise((ok, bad) => { const p = ac.decodeAudioData(raw.slice(0), ok, bad); if (p && p.then) p.then(ok, bad); });
+      if (buf?.duration) {
+        const src = ac.createBufferSource(), g = ac.createGain();
+        src.buffer = buf; g.gain.value = gameGain(); src.connect(g).connect(ac.destination); src.start();
+        vSrc = src; vGain = g;
+        armVoiceWatch(buf.duration);
+        src.onended = () => { if (vSrc === src) { vSrc = vGain = null; voiceBusy = false; vClip = ''; voicePlayFinish(voicePlay, voicePlay.gen); micSys?.noteGameVoice(false); drainVoice(); } };
+        return;
+      }
+    } catch {}
+  }
   try { const a = new Audio(url); a.volume = gameGain(); vHtml = a; a.onended = a.onerror = a.onabort = () => { if (vHtml === a) { vHtml = null; voiceBusy = false; vClip = ''; voicePlayFinish(voicePlay, voicePlay.gen); micSys?.noteGameVoice(false); drainVoice(); } }; await a.play(); armVoiceWatch(a.duration); }
   catch { voiceBusy = false; vClip = ''; voicePlayFinish(voicePlay, voicePlay.gen); micSys?.noteGameVoice(false); drainVoice(); }
 }
@@ -1852,7 +1895,10 @@ function pickWind([x, z], px, py) { // 風牌用伺服器給的臨時代號對�
 }
 for (const id of ['panel', 'res']) $(id).addEventListener('pointerdown', e => { if (table && ren && !e.target.closest('button')) look(e); }); // 面板的空白處也可以滑
 cv.addEventListener('pointerdown', e => {
-  audio(); if (!table || !ren || drag?.peek) return; const G = table.G, seated = table.G.seats.indexOf(table.me) >= 0, edge = offFelt(e);
+  audio(); if (!table || !ren) return;
+  const G = table.G, seated = table.G.seats.indexOf(table.me) >= 0, edge = offFelt(e);
+  if (hot(G.ph) && drag?.peek) { drag = null; peek = null; }
+  if (drag?.peek) return;
   if (seated && P5(G.ph) && !(edge && G.ph === PH.dice)) { hold(e); if (!drag && grab(e)) { drag.id = e.pointerId; return; } if (drag) return; }
   if (prac && !edge) { if (prac.run?.kind === 'play') return; } else if (!seated || edge || !hot(G.ph)) { look(e, seated && !edge && G.ph === PH.pick && picker(G) === mySeat() ? at(e, 1) : null); return; }
   if (!hot(G.ph) && !prac) return; const mode = G.ph === PH.stir || prac ? 0 : tool;
@@ -1864,9 +1910,11 @@ cv.addEventListener('pointerdown', e => {
   else { mine.hands[slot] = [x, z, 0]; send(); }
   ptr.set(e.pointerId, p);
 });
-cv.addEventListener('pointermove', e => { if (drag && drag.id === e.pointerId) { haul(e); return; } const p = ptr.get(e.pointerId); if (!p) return;
+const moveWashPointer = e => { if (drag && drag.id === e.pointerId) { haul(e); return; } const p = ptr.get(e.pointerId); if (!p) return;
   if (p.m === 1 && !p.up && Math.hypot(e.clientX-p.x, e.clientY-p.y) < 7) return; p.up = true;
-  mine.hands[p.slot] = p.m === 1 ? [...at(e, 7.5), 1, p.id] : [...at(e, 1.5), 0]; send(); });
+  mine.hands[p.slot] = p.m === 1 ? [...at(e, 7.5), 1, p.id] : [...at(e, 1.5), 0]; send(); };
+cv.addEventListener('pointermove', moveWashPointer);
+addEventListener('pointermove', moveWashPointer);
 const end = e => { if (drag && table && drag.id === e.pointerId) { release(e); return; } const p = ptr.get(e.pointerId); if (!p) return; ptr.delete(e.pointerId); mine.hands[p.slot] = 0; send();
   if (p.m === 1 && !p.up && e.type === 'pointerup') { mine.fl = [mine.fl[0]+1, p.id]; say({ k: 'fl', id: p.id }); } };
 for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(k, end);
@@ -1926,8 +1974,8 @@ function placeSeats() {
       const topMin = land ? (P5(table.G.ph) ? 62 : 54) + h : 58;
       const botMax = H - (land ? h + 10 : W < 760 ? 200 : 136);
       x = num(x, w, W - w - (rel === 1 && land && !P5(table.G.ph) ? 124 : 0)); y = num(y, topMin, botMax);
-      if (land && (rel === 1 || rel === 3) && (prac || hot(table.G.ph))) { // 洗牌時名牌讓開兩側按鈕
-        const pads = (prac ? [rel === 3 ? 'pslots' : 'pacts'] : rel === 3 ? ['tools'] : ['ready', 'auto', 'meter']).filter(id => $(id) && !$(id).hidden && $(id).offsetWidth).map(btnBox);
+      if (land && (rel === 1 || rel === 3) && (prac || hot(table.G.ph) || P5(table.G.ph))) { // 洗牌與擲骰／打牌時名牌讓開兩側按鈕
+        const pads = (prac ? [rel === 3 ? 'pslots' : 'pacts'] : hot(table.G.ph) ? (rel === 3 ? ['tools'] : ['ready', 'auto', 'meter']) : (rel === 3 ? ['playauto', 'sortb'] : [])).filter(id => $(id) && !$(id).hidden && $(id).offsetWidth).map(btnBox);
         const hit = () => pads.some(b => x + w > b.l - 6 && x - w < b.r + 6 && y + h > b.t - 6 && y - h < b.b + 6);
         if (pads.length && hit()) {
           const span = y => { const xs = []; for (let k = 0; k < 4; k++) { const a = rim[k], b = rim[(k+1)%4]; if ((a[1]-y)*(b[1]-y) > 0) continue; const t = (y-a[1])/((b[1]-a[1]) || 1); xs.push(a[0] + (b[0]-a[0])*t); } return xs.length ? [Math.min(...xs), Math.max(...xs)] : [minX, maxX]; };
@@ -2052,7 +2100,6 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && !$('bye').hidden) a
 $('cam').onclick = () => { topView = !topView; $('cam').textContent = topView ? '入座' : '俯視'; };
 if (typeof bindSummaryUi === 'function') bindSummaryUi();
 function toggleMasterSound() { sound = !sound; $('snd').textContent = sound ? '聲音開' : '聲音關'; $('snd').setAttribute('aria-pressed', sound); if ($('sndmaster')) { $('sndmaster').textContent = sound ? '聲音開' : '聲音關'; $('sndmaster').setAttribute('aria-pressed', sound); } audio(); if (!sound) { voiceQ.length = 0; stopVoice(true); } }
-let micSys = null;
 $('copy').onclick = async () => { const t = table; try { await navigator.clipboard.writeText(t.code); t.note = '桌號複製好了，朋友在大廳輸入就能入座。'; } catch { t.note = `桌號是 ${t.code}，請朋友在大廳輸入。`; } t.noteT = performance.now(); hud(); };
 $('open').onclick = () => { audio(); kickNotice = ''; const u = crypto.getRandomValues(new Uint16Array(1))[0]; enter(String(1000 + u % 9000), true); };
 $('joinf').onsubmit = e => { e.preventDefault(); audio(); kickNotice = ''; const c = $('code').value.replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0)-65248)).replace(/\D/g, ''); if (c.length === 4) enter(c, false); else { $('net').textContent = '桌號是四個數字。'; $('code').focus(); } };

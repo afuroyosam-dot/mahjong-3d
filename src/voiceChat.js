@@ -27,7 +27,10 @@ export function makeVoiceChat(opts = {}) {
 
   function setVolume(v) {
     chatVol = Math.max(0, Math.min(1, v));
-    for (const p of peers.values()) if (p.audio) p.audio.volume = chatVol;
+    for (const p of peers.values()) {
+      if (p.audio) p.audio.volume = p.playSrc ? 0 : chatVol;
+      if (p.playGain) try { p.playGain.gain.value = chatVol; } catch {}
+    }
   }
 
   function closePeer(seat) {
@@ -35,7 +38,7 @@ export function makeVoiceChat(opts = {}) {
     if (!p) return;
     try { p.pc.close(); } catch {}
     try { p.audio?.remove(); } catch {}
-    try { p.src?.disconnect(); p.an?.disconnect(); } catch {}
+    try { p.src?.disconnect(); p.an?.disconnect(); p.playSrc?.disconnect(); p.playGain?.disconnect(); } catch {}
     peers.delete(seat);
     onRemoteLevel(seat, 0);
   }
@@ -69,6 +72,25 @@ export function makeVoiceChat(opts = {}) {
     } catch {}
   }
 
+  function playRemoteThroughContext(slot, stream) {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      const ac = opts.getAudioContext?.() || (Ctx ? new Ctx() : null);
+      if (!ac) return false;
+      if (ac.state === 'suspended' || ac.state === 'interrupted') try { ac.resume?.(); } catch {}
+      try { slot.playSrc?.disconnect(); slot.playGain?.disconnect(); } catch {}
+      const src = ac.createMediaStreamSource(stream);
+      const gain = ac.createGain();
+      gain.gain.value = chatVol;
+      src.connect(gain).connect(ac.destination);
+      slot.playSrc = src;
+      slot.playGain = gain;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function attachRemote(seat, stream) {
     const p = peers.get(seat); if (!p) return;
     let audio = p.audio;
@@ -81,7 +103,9 @@ export function makeVoiceChat(opts = {}) {
       p.audio = audio;
     }
     audio.srcObject = stream;
-    audio.volume = chatVol;
+    const viaCtx = playRemoteThroughContext(p, stream);
+    audio.muted = !!viaCtx;
+    audio.volume = viaCtx ? 0 : chatVol;
     audio.play?.().catch(() => {});
     meter(seat, stream);
   }
@@ -89,7 +113,7 @@ export function makeVoiceChat(opts = {}) {
   function ensurePc(seat) {
     if (peers.has(seat)) return peers.get(seat);
     const pc = new RTCPeerConnection({ iceServers: ice });
-    const slot = { pc, makingOffer: false, ignoreOffer: false, polite: mySeat > seat, audio: null, pendingIce: [] };
+    const slot = { pc, makingOffer: false, ignoreOffer: false, polite: mySeat > seat, audio: null, pendingIce: [], playSrc: null, playGain: null };
     peers.set(seat, slot);
     if (localStream) for (const tr of localStream.getTracks()) pc.addTrack(tr, localStream);
     pc.onicecandidate = e => { if (e.candidate) send({ t: 'rtc_ice', toSeat: seat, candidate: e.candidate }); };

@@ -28,8 +28,11 @@ for (const view of views) {
   for (const dc of clusters) {
     const shot = diceCloseupShot({ dc, ...view, seat: 1, rolling: true, settledMs: -1 });
     assert.ok(shot && shot.close, view.name + ' 應產生特寫');
-    assert.ok(shot.dist < 62, view.name + ' 特寫應比入座鏡頭更近');
+    assert.ok(shot.dist >= 72, view.name + ' 骰子鏡頭應拉遠到接近一般桌距，dist=' + shot.dist);
+    assert.ok(shot.dist <= 90, view.name + ' 骰子鏡頭不可遠到看不清，dist=' + shot.dist);
     assert.ok(Math.sin(shot.el) * shot.dist > 8.2, view.name + ' 鏡頭不可鑽進桌布');
+    assert.equal(shot.tx, 0, view.name + ' 骰子鏡頭應穩定看桌心，不可跟著骰子猛追');
+    assert.equal(shot.tz, 0, view.name + ' 骰子鏡頭應穩定看桌心，不可跟著骰子猛追');
     assert.ok(Math.abs(shot.tx) < DICE_ARENA && Math.abs(shot.tz) < DICE_ARENA);
     assert.ok(diceFramed(shot, dc, view.W, view.H), view.name + ' 三顆骰子應留在畫面內');
   }
@@ -45,7 +48,7 @@ for (const view of views) {
   const shot = diceCloseupShot({ dc, W: 1280, H: 720, land: true, seat: 0, rolling: false, settledMs: 100 });
   const restored = diceCloseupWanted({ ph: 11, rolling: false, settledMs: DICE_HOLD_MS + 500, topView: false });
   assert.equal(restored, false);
-  assert.ok(shot.dist > 20);
+  assert.ok(shot.dist >= 72);
 }
 
 console.log('dice cam ok');

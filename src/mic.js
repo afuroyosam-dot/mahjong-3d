@@ -1,5 +1,4 @@
 /* 統一房間麥克風：開關、按住說話、語音辨識、AI 對話泡泡與說話光圈。 */
-const MIC_CONSTRAINTS = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } };
 
 function storeGet(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch { return d; } }
 function storeSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
@@ -32,6 +31,7 @@ export function makeMicSystem(hooks = {}) {
   });
   let stream = null, rec = null, recOn = false, vadTimer = 0, mediaRec = null, chunks = [];
   let micOn = false, ptt = storeGet('mj-ptt', '0') === '1', holding = false;
+  let humanCall = false, captureGen = 0, meterSrc = null;
   let chatVol = +storeGet('mj-chat-vol', '1') || 1;
   let callVol = +storeGet('mj-call-vol', '1') || 1;
   let aiChat = storeGet('mj-ai-chat', '0') === '1';
@@ -124,10 +124,31 @@ export function makeMicSystem(hooks = {}) {
     paintMicBtn();
   }
 
-  async function ensureStream() {
-    if (stream) return stream;
-    stream = await navigator.mediaDevices.getUserMedia(MIC_CONSTRAINTS);
+  function capturingNow() {
+    return shouldCaptureNow({ micOn, ptt, holding });
+  }
+
+  function recoverPlayback() {
     hooks.unlockAudio?.();
+    const ac = hooks.getAudioContext?.();
+    if (ac && typeof recoverAudioContext === 'function') recoverAudioContext(ac);
+    else if (ac && (ac.state === 'suspended' || ac.state === 'interrupted')) try { ac.resume?.(); } catch {}
+  }
+
+  async function ensureStream() {
+    if (stream && liveTrackCount(stream)) return stream;
+    applyAudioSession(AUDIO_SESSION_CAPTURE);
+    const gen = ++captureGen;
+    const next = await navigator.mediaDevices.getUserMedia(micConstraints(humanCall));
+    if (gen !== captureGen || !capturingNow()) {
+      stopMediaTracks(next);
+      applyAudioSession(AUDIO_SESSION_PLAYBACK);
+      recoverPlayback();
+      return null;
+    }
+    stream = next;
+    recoverPlayback();
+    if (pcmGain) try { pcmGain.gain.value = aiSpeakGain(chatVol) * capturePlaybackGain(true); } catch {}
     startLocalMeter(stream);
     await chat.setLocalStream(stream);
     return stream;
@@ -137,8 +158,9 @@ export function makeMicSystem(hooks = {}) {
     try {
       const ac = hooks.getAudioContext?.();
       if (!ac) return;
-      const src = ac.createMediaStreamSource(st);
-      localAn = ac.createAnalyser(); localAn.fftSize = 512; src.connect(localAn);
+      try { meterSrc?.disconnect(); } catch {}
+      meterSrc = ac.createMediaStreamSource(st);
+      localAn = ac.createAnalyser(); localAn.fftSize = 512; meterSrc.connect(localAn);
       const data = new Uint8Array(localAn.frequencyBinCount);
       const tick = () => {
         if (!localAn) return;
@@ -160,10 +182,16 @@ export function makeMicSystem(hooks = {}) {
   }
 
   function stopStream() {
-    try { stream?.getTracks().forEach(t => t.stop()); } catch {}
+    captureGen++;
+    stopMediaTracks(stream);
     stream = null; localLv = 0; localAn = null;
+    try { meterSrc?.disconnect(); } catch {}
+    meterSrc = null;
     cancelAnimationFrame(meterRaf);
     chat.setLocalStream(null);
+    applyAudioSession(AUDIO_SESSION_PLAYBACK);
+    if (pcmGain) try { pcmGain.gain.value = aiSpeakGain(chatVol) * capturePlaybackGain(false); } catch {}
+    recoverPlayback();
   }
 
   function pauseListen() {
@@ -171,8 +199,7 @@ export function makeMicSystem(hooks = {}) {
     try { rec?.stop(); } catch {}
   }
   function resumeListen() {
-    if (!micOn) return;
-    if (ptt && !holding) return;
+    if (!capturingNow()) return;
     if (gated()) return;
     startRecogniser();
   }
@@ -289,23 +316,32 @@ export function makeMicSystem(hooks = {}) {
   }
 
   async function setMic(on) {
-    hooks.unlockAudio?.();
+    recoverPlayback();
     micOn = !!on;
-    if (micOn) {
+    if (micOn && capturingNow()) {
       try { await ensureStream(); }
-      catch { micOn = false; hooks.note?.('無法開啟麥克風，請允許權限後再試。'); }
+      catch {
+        micOn = false;
+        stopStream();
+        hooks.note?.('無法開啟麥克風，請允許權限後再試。');
+      }
     } else {
       pauseListen(); endChunk(); stopStream(); holding = false;
     }
     hooks.sendRtc?.({ t: 'rtc_mic_state', on: micOn });
-    if (micOn) resumeListen();
+    if (capturingNow()) resumeListen();
     paintMicBtn(); paintSpeak();
   }
 
   function setPtt(on) {
     ptt = !!on; storeSet('mj-ptt', ptt ? '1' : '0');
-    if (ptt) pauseListen();
-    else if (micOn) resumeListen();
+    holding = false;
+    if (ptt) {
+      pauseListen(); endChunk();
+      if (!capturingNow()) stopStream();
+    } else if (micOn) {
+      ensureStream().then(() => resumeListen()).catch(() => {});
+    }
     paintPanel(); paintMicBtn();
   }
 
@@ -329,8 +365,23 @@ export function makeMicSystem(hooks = {}) {
   function bind() {
     const mic = $('mic');
     if (mic) {
-      const down = e => { if (!ptt || !micOn) return; e.preventDefault(); holding = true; if (aiSpeaking) bargeInNow(); resumeListen(); paintMicBtn(); };
-      const up = () => { if (!ptt) return; holding = false; pauseListen(); endChunk(); paintMicBtn(); };
+      const down = e => {
+        if (!ptt || !micOn) return;
+        e.preventDefault();
+        holding = true;
+        if (aiSpeaking) bargeInNow();
+        ensureStream().then(() => { if (capturingNow()) resumeListen(); paintMicBtn(); }).catch(() => {
+          holding = false; stopStream(); hooks.note?.('無法開啟麥克風，請允許權限後再試。'); paintMicBtn();
+        });
+        paintMicBtn();
+      };
+      const up = () => {
+        if (!ptt) return;
+        holding = false;
+        pauseListen(); endChunk();
+        stopStream();
+        paintMicBtn();
+      };
       mic.addEventListener('pointerdown', down);
       mic.addEventListener('pointerup', up);
       mic.addEventListener('pointerleave', up);
@@ -376,7 +427,7 @@ export function makeMicSystem(hooks = {}) {
       refreshMemoryUi();
       hooks.note?.('已清除你的 AI 記憶。');
     });
-    $('chatvol')?.addEventListener('input', e => { chatVol = (+e.target.value || 0) / 100; storeSet('mj-chat-vol', String(chatVol)); chat.setVolume(chatVol); hooks.setChatVol?.(chatVol); if (pcmGain) try { pcmGain.gain.value = aiSpeakGain(chatVol); } catch {} });
+    $('chatvol')?.addEventListener('input', e => { chatVol = (+e.target.value || 0) / 100; storeSet('mj-chat-vol', String(chatVol)); chat.setVolume(chatVol); hooks.setChatVol?.(chatVol); if (pcmGain) try { pcmGain.gain.value = aiSpeakGain(chatVol) * capturePlaybackGain(!!stream); } catch {} });
     $('callvol')?.addEventListener('input', e => { callVol = (+e.target.value || 0) / 100; storeSet('mj-call-vol', String(callVol)); hooks.setCallVol?.(callVol); });
     document.addEventListener('pointerdown', e => {
       const p = $('sndpanel'); if (!p || p.hidden) return;
@@ -392,6 +443,8 @@ export function makeMicSystem(hooks = {}) {
     chat.setVolume(chatVol);
     hooks.setChatVol?.(chatVol);
     hooks.setCallVol?.(callVol);
+    applyAudioSession(AUDIO_SESSION_PLAYBACK);
+    recoverPlayback();
     if (aiChat) toggleAiChat(true);
   }
 
@@ -564,12 +617,12 @@ export function makeMicSystem(hooks = {}) {
 
   function ensureAiChain(ac) {
     if (pcmGain && pcmComp && pcmGain.context === ac) {
-      pcmGain.gain.value = aiSpeakGain(chatVol);
+      pcmGain.gain.value = aiSpeakGain(chatVol) * capturePlaybackGain(!!stream);
       return { g: pcmGain, comp: pcmComp };
     }
     pcmGain = ac.createGain();
     pcmComp = ac.createDynamicsCompressor();
-    pcmGain.gain.value = aiSpeakGain(chatVol);
+    pcmGain.gain.value = aiSpeakGain(chatVol) * capturePlaybackGain(!!stream);
     pcmComp.threshold.value = -18; pcmComp.knee.value = 12; pcmComp.ratio.value = 3; pcmComp.attack.value = 0.003; pcmComp.release.value = 0.18;
     pcmGain.connect(pcmComp).connect(ac.destination);
     return { g: pcmGain, comp: pcmComp };
@@ -686,10 +739,10 @@ export function makeMicSystem(hooks = {}) {
   function enqueuePcmChunk(msg) {
     if (!aiChat) return;
     if (aiTurnId && msg.turnId && msg.turnId !== aiTurnId) return;
-    hooks.unlockAudio?.();
+    recoverPlayback();
     const ac = hooks.getAudioContext?.();
     if (!ac) return;
-    if (ac.state === 'suspended') try { ac.resume?.(); } catch {}
+    if (ac.state === 'suspended' || ac.state === 'interrupted') try { ac.resume?.(); } catch {}
     fadeOutBackchannel();
     const samples = decodePcmB64(msg.audioB64);
     if (!samples.length) return;
@@ -719,9 +772,9 @@ export function makeMicSystem(hooks = {}) {
     if (!aiChat) { showBubble(msg.seat, msg.text, 2800); return; }
     stopPcmPlayback();
     fadeOutBackchannel();
-    hooks.unlockAudio?.();
+    recoverPlayback();
     const ac0 = hooks.getAudioContext?.();
-    if (ac0?.state === 'suspended') try { ac0.resume?.(); } catch {}
+    if (ac0 && (ac0.state === 'suspended' || ac0.state === 'interrupted')) try { ac0.resume?.(); } catch {}
     const seat = msg.seat | 0;
     aiTurnId = msg.turnId || aiTurnId;
     aiLine = String(msg.text || '');
@@ -733,10 +786,11 @@ export function makeMicSystem(hooks = {}) {
     const done = () => finishAiTurn(seat);
     if (!msg.audioB64) { setTimeout(done, 1800); return; }
     try {
-      hooks.unlockAudio?.();
+      recoverPlayback();
       const ac = hooks.getAudioContext?.();
       const raw = Uint8Array.from(atob(msg.audioB64), c => c.charCodeAt(0));
       if (ac) {
+        if (ac.state === 'suspended' || ac.state === 'interrupted') try { await ac.resume?.(); } catch {}
         const buf = await ac.decodeAudioData(raw.buffer.slice(0));
         const src = ac.createBufferSource();
         const chain = ensureAiChain(ac);
@@ -748,7 +802,7 @@ export function makeMicSystem(hooks = {}) {
       }
       const a = new Audio(URL.createObjectURL(new Blob([raw], { type: 'audio/mpeg' })));
       fallbackHtml = a;
-      a.volume = Math.min(1, aiSpeakGain(chatVol)); a.onended = done; await a.play();
+      a.volume = Math.min(1, aiSpeakGain(chatVol) * capturePlaybackGain(!!stream)); a.onended = done; await a.play();
     } catch { setTimeout(done, 1600); }
   }
 
@@ -827,6 +881,7 @@ export function makeMicSystem(hooks = {}) {
     chat.setSeat(seat);
     const humans = [];
     (G?.seats || []).forEach((id, s) => { if (id && !/^bot\d$/.test(id) && !/^ap\d$/.test(id)) humans.push(s); });
+    humanCall = humans.some(s => s !== seat);
     chat.syncHumans(humans);
   }
 
@@ -845,6 +900,9 @@ export function makeMicSystem(hooks = {}) {
   return {
     gate, noteGameVoice, noteAiVoice, onNet, onTable, leave, showBubble, setMic,
     get micOn() { return micOn; },
+    get capturing() { return !!(stream && liveTrackCount(stream)); },
+    get captureLive() { return liveTrackCount(stream); },
+    get audioSessionType() { try { return navigator.audioSession?.type || desiredAudioSessionType(!!stream); } catch { return desiredAudioSessionType(!!stream); } },
     get callVol() { return callVol; },
     get chatVol() { return chatVol; },
     get aiChat() { return aiChat; },
