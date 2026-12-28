@@ -73,7 +73,7 @@ function makeSim(R) {
     B.push(b); Col.push(c); C.set(c.handle, i);
   }
   const D = [0, 1, 2].map(k => { const b = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(k*2, -20, 0).setLinearDamping(.25).setAngularDamping(.35));
-    world.createCollider(R.ColliderDesc.roundCuboid(.68, .68, .68, .12).setMass(.35).setFriction(.3).setRestitution(.52), b); return b; }), tw = new Map();
+    world.createCollider(R.ColliderDesc.roundCuboid(.68, .68, .68, .12).setMass(.35).setFriction(.3).setRestitution(.52), b); return b; }), tw = new Map(), diceSlow = [0, 0, 0];
   const hands = new Map(), faces = new Int8Array(N);
   let acc = 0, anim = null, live = false, part = false, bowl = false, edgePush = false; // bowl：抽位搓四張風牌時，桌面像淺碗，牌會滑回中間
  
@@ -115,7 +115,7 @@ function makeSim(R) {
       for (let s = 0; s < 4; s++) { const c = Math.cos(s*Math.PI/2), n = Math.sin(s*Math.PI/2);
         a.slice(s*35, s*35+35).sort((p, q) => (p.x*c - p.z*n) - (q.x*c - q.z*n) || p.i - q.i).forEach((o, k) => { const j = k >> 1;
           st[o.i].push({ t: j*.02, d: .8, p: spot(s, (j-8.5)*2.72, k & 1 ? 30.1 : 26.4), q: qy(s*Math.PI/2), h: 4 }); }); }
-      WINDS.forEach((i, k) => { st[i].push({ t: .5, d: .6, p: [(k-1.5)*5, TH/2, 0], q: DOWN, h: 6 }); st[i].push({ t: 1.9, d: .45, p: [(k-1.5)*5, TH/2, 0], q: DOWN, h: 3.6 }); });
+      WINDS.forEach((i, k) => { st[i].push({ t: .5, d: .6, p: [(k-1.5)*3.4, TH/2, 0], q: DOWN, h: 6 }); st[i].push({ t: 1.9, d: .45, p: [(k-1.5)*3.4, TH/2, 0], q: DOWN, h: 3.6 }); });
       return st;
     }),
     // 二、搓亂後照當下的左右位置排成一列
@@ -137,13 +137,17 @@ function makeSim(R) {
     toss(i, x, z, yaw, vx, vz) { place(i, [x, TH/2+.15, z], qy(yaw)); B[i].setBodyType(R.RigidBodyType.Dynamic, true); B[i].setLinvel({ x: vx, y: 0, z: vz }, true); B[i].setAngvel({ x: 0, y: (vx*Math.cos(yaw) - vz*Math.sin(yaw))*.03, z: 0 }, true); faces[i] = 1; },
     still(i) { const v = B[i].linvel(); return Math.hypot(v.x, v.y, v.z) < 1.5; },
     dice: D, diceAt(l) { D.forEach((b, k) => { b.setBodyType(R.RigidBodyType.KinematicPositionBased, true); b.setTranslation({ x: l[k][0], y: l[k][1], z: l[k][2] }, true); if (l[k][3]) b.setRotation({ x: l[k][3][0], y: l[k][3][1], z: l[k][3][2], w: l[k][3][3] }, true); }); },
+    holdDice(x, z, vx, vz, ms) { // 拿在手中搖：三顆骰子在掌心互相滾動，尚未交給桌面物理
+      const pose = (typeof diceHoldPose === 'function') ? diceHoldPose(x, z, vx, vz, ms) : [0, 1, 2].map(k => ({ p: [x + (k-1)*1.7, 4.2, z], q: [0, 0, 0, 1] }));
+      D.forEach((b, k) => { b.setBodyType(R.RigidBodyType.KinematicPositionBased, true); b.setTranslation({ x: pose[k].p[0], y: pose[k].p[1], z: pose[k].p[2] }, true); b.setRotation({ x: pose[k].q[0], y: pose[k].q[1], z: pose[k].q[2], w: pose[k].q[3] }, true); }); },
     throwDice(x, z, vx, vz, ms) { // 手的位置、速度和放開的瞬間決定骰子怎麼滾
-      D.forEach((b, k) => { b.setBodyType(R.RigidBodyType.Dynamic, true); const a = ms*.0131 + k*2.1; b.setTranslation({ x: x + Math.cos(a)*1.5, y: 7 + k*1.9, z: z + Math.sin(a)*1.5 }, true);
+      const c = (typeof clampDiceThrow === 'function') ? clampDiceThrow(x, z, vx, vz) : { x, z, vx, vz }; x = c.x; z = c.z; vx = c.vx; vz = c.vz;
+      D.forEach((b, k) => { b.setBodyType(R.RigidBodyType.Dynamic, true); const a = ms*.0131 + k*2.1; b.setTranslation({ x: x + Math.cos(a)*1.55, y: 7 + k*1.9, z: z + Math.sin(a)*1.55 }, true);
         const q = qmul([Math.sin(ms*.017+k)*.7, 0, Math.cos(ms*.017+k)*.7, .714], qy(ms*.023 + k)), l = Math.hypot(...q); b.setRotation({ x: q[0]/l, y: q[1]/l, z: q[2]/l, w: q[3]/l }, true);
         b.setLinvel({ x: vx*(1-k*.07), y: -10, z: vz*(1+k*.05) }, true); b.setAngvel({ x: vz*.6+k*6, y: vx*.3-k*4, z: -vx*.6+k*5 }, true); }); },
     readDice() { // null＝還在滾；0＝無效要重擲
-      const o = []; for (const b of D) { const v = b.linvel(), w = b.angvel(); if (Math.hypot(v.x, v.y, v.z) > .6 || Math.hypot(w.x, w.y, w.z) > .4) return null;
-        const t = b.translation(), r = b.rotation(), q = [r.x, r.y, r.z, r.w]; if (t.y > 1.1 || t.y < .5 || Math.abs(t.x) > 24 || Math.abs(t.z) > 24) return 0;
+      const o = [], lim = (typeof DICE_ARENA === 'number' ? DICE_ARENA : 16.5) + 0.35; for (const b of D) { const v = b.linvel(), w = b.angvel(); if (Math.hypot(v.x, v.y, v.z) > .6 || Math.hypot(w.x, w.y, w.z) > .4) return null;
+        const t = b.translation(), r = b.rotation(), q = [r.x, r.y, r.z, r.w]; if (t.y > 1.1 || t.y < .5 || Math.abs(t.x) > lim || Math.abs(t.z) > lim) return 0;
         const up = [2*(q[0]*q[1]+q[3]*q[2]), 1-2*(q[0]**2+q[2]**2), 2*(q[1]*q[2]-q[3]*q[0])], a = up.map(Math.abs), k = a.indexOf(Math.max(...a)); if (a[k] < .97) return 0; o.push([[3, 4], [1, 6], [2, 5]][k][up[k] > 0 ? 0 : 1]); } return o; },
     buildWalls: () => play(P => wallPlan(P).map(w => {
       const at = (o, y) => [w.u*w.c + o*w.n, y, -w.u*w.n + o*w.c], wait = w.j*.03 + w.side*.05;
@@ -206,10 +210,10 @@ function makeSim(R) {
   const twIds = [];
   function tick(h) {
     for (let i = 0; i < N; i++) { const t = B[i].translation(); T[i].x = t.x; T[i].y = t.y; T[i].z = t.z; }
-    const RP = bowl ? 13.2 : 7.2; let stir = 0; for (const o of hands.values()) stir = Math.max(stir, o.sp || 0);
+    const RP = bowl ? 9.0 : 7.2; let stir = 0; for (const o of hands.values()) stir = Math.max(stir, o.sp || 0);
     if (bowl) freezeIdle(WINDS); // 搓風時其餘 140 張每幀重新鎖死
     if (bowl) for (const i of WINDS) {
-      const r = Math.hypot(T[i].x, T[i].z); if (r > 12.2) { const v = B[i].linvel(); B[i].setTranslation({ x: T[i].x * 12.2 / r, y: T[i].y, z: T[i].z * 12.2 / r }, true); B[i].setLinvel({ x: v.x * .35, y: 0, z: v.z * .35 }, true); }
+      const r = Math.hypot(T[i].x, T[i].z); if (r > 8.2) { const v = B[i].linvel(); B[i].setTranslation({ x: T[i].x * 8.2 / r, y: T[i].y, z: T[i].z * 8.2 / r }, true); B[i].setLinvel({ x: v.x * .35, y: 0, z: v.z * .35 }, true); }
       const rot = B[i].rotation(), up = 1 - 2 * (rot.x * rot.x + rot.z * rot.z);
       if (up > -0.85) {
         const yaw = Math.atan2(2 * (rot.w * rot.y + rot.x * rot.z), 1 - 2 * (rot.x * rot.x + rot.y * rot.y));
@@ -262,6 +266,41 @@ function makeSim(R) {
       }
     }
     world.step(ev);
+    const containDie = b => {
+      if (typeof containDiceState !== 'function' || b.isKinematic() || b.isFixed()) return;
+      const t = b.translation(), v = b.linvel(), w = b.angvel(), c = containDiceState(t, v, w);
+      if (c.t.x !== t.x || c.t.y !== t.y || c.t.z !== t.z) b.setTranslation(c.t, true);
+      if (c.v.x !== v.x || c.v.y !== v.y || c.v.z !== v.z) b.setLinvel(c.v, true);
+      if (c.hit || c.w.x !== w.x || c.w.y !== w.y || c.w.z !== w.z) b.setAngvel(c.w, true);
+    };
+    for (const b of D) containDie(b);
+    { // 骰子若疊住或側立，輕輕撥回桌心絨布，點數仍看停下後朝上的面
+      for (let i = 0; i < D.length; i++) {
+        const a = D[i]; if (a.isKinematic() || a.isFixed()) continue;
+        const v = a.linvel(), w = a.angvel();
+        if (Math.hypot(v.x, v.y, v.z) > 1.2 || Math.hypot(w.x, w.y, w.z) > 0.8) { diceSlow[i] = 0; continue; }
+        diceSlow[i]++;
+        if (diceSlow[i] < 8) continue;
+        const t = a.translation(), r = a.rotation(), q = [r.x, r.y, r.z, r.w];
+        if (t.y > 1.18) {
+          let px = t.x, pz = t.z, found = 0;
+          for (let n = 0; n < 16 && !found; n++) {
+            const ang = n * 0.9 + i, rad = 2.4 + n * 0.35, x = t.x + Math.cos(ang)*rad, z = t.z + Math.sin(ang)*rad;
+            if (Math.abs(x) > 15.2 || Math.abs(z) > 15.2) continue;
+            if (D.every((b, j) => j === i || Math.hypot(b.translation().x-x, b.translation().z-z) > 2.3)) { px = x; pz = z; found = 1; }
+          }
+          a.setTranslation({ x: px, y: 2.6, z: pz }, true);
+          a.setLinvel({ x: (px-t.x)*8, y: -8, z: (pz-t.z)*8 }, true);
+          a.setAngvel({ x: 4, y: 2, z: -3 }, true);
+          diceSlow[i] = 0;
+        } else if (typeof diceFaceUpAmount === 'function' && diceFaceUpAmount(q) < 0.97) {
+          const f = diceFlatQuat(q); a.setRotation({ x: f[0], y: f[1], z: f[2], w: f[3] }, true);
+          a.setAngvel({ x: 0, y: 0, z: 0 }, true); a.setLinvel({ x: 0, y: 0, z: 0 }, true);
+          a.setTranslation({ x: t.x, y: .8, z: t.z }, true);
+        }
+        containDie(a);
+      }
+    }
     if (live && (!part || bowl)) { // 洗牌／搓風：限制掌推後的水平速度，避免兩次姿勢快照之間瞬移
       for (let i = 0; i < N; i++) {
         if (B[i].isKinematic() || B[i].isFixed() || !Col[i].isEnabled()) continue;

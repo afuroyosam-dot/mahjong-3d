@@ -1,7 +1,7 @@
 /* 洗牌客戶端預測：60 FPS 平面物理，規則對齊伺服器掌推／桌緣／摩擦。伺服器仍是權威。 */
 export const PRED_N = 144, PRED_HZ = 60, PRED_DT = 1 / 60;
 export const PRED_TW = 2.7, PRED_TL = 3.6, PRED_TH = 2.0, PRED_HALF = 35;
-export const PRED_RP = 7.2, PRED_RP_STIR = 13.2;
+export const PRED_RP = 7.2, PRED_RP_STIR = 9.0;
 const WINDS_PRED = [108, 112, 116, 120];
 export const PRED_PUSH_MS = 250;
 export const PRED_RATE_PALM = 1.55, PRED_RATE_REMOTE = 9.2, PRED_RATE_UP = 16, PRED_RATE_END = 22;

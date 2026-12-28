@@ -1,4 +1,4 @@
-// 流程語音：六家都有 72 段，階段切換只播一次，洗牌與下一把不重疊，靜音與重載不重播
+// 流程語音：六家都有 72 段對局語音、1 段試聽 hello 與 4 段墊話 bc，階段切換只播一次，洗牌與下一把不重疊，靜音與重載不重播
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,8 +27,16 @@ assert.deepEqual(M.PHASE_VOICE_KEYS, ['ph_seat', 'ph_wash', 'ph_gather', 'ph_dic
 for (const pack of PACKS) {
   const dir = path.join(ROOT, 'public/voices', pack);
   const files = fs.readdirSync(dir).filter(f => f.endsWith('.mp3'));
-  assert.equal(files.length, 72, pack + ' 應有 72 段');
+  assert.equal(files.length, 77, pack + ' 應有 77 段（含 hello 試聽與 bc 墊話）');
   for (const clip of CLIPS) {
+    const f = path.join(dir, clip + '.mp3');
+    assert.equal(fs.existsSync(f), true, pack + '/' + clip + '.mp3');
+    assert.ok(fs.statSync(f).size > 200, pack + '/' + clip + ' 太小');
+  }
+  const hello = path.join(dir, 'hello.mp3');
+  assert.equal(fs.existsSync(hello), true, pack + '/hello.mp3');
+  assert.ok(fs.statSync(hello).size > 200, pack + '/hello 太小');
+  for (const clip of ['bc_1', 'bc_2', 'bc_3', 'bc_4']) {
     const f = path.join(dir, clip + '.mp3');
     assert.equal(fs.existsSync(f), true, pack + '/' + clip + '.mp3');
     assert.ok(fs.statSync(f).size > 200, pack + '/' + clip + ' 太小');

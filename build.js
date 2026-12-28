@@ -17,17 +17,44 @@ function voiceContentHash(voicesDir) {
   for (const f of files) { h.update(f.rel); h.update('\0'); h.update(String(f.size)); h.update('\0'); h.update(fs.readFileSync(f.full)); }
   return files.length ? h.digest('hex').slice(0, 8) : '';
 }
-const VOICE_VER = voiceContentHash(path.join(D, 'public/voices'));
+function refreshVoiceManifest(voicesDir) {
+  const manPath = path.join(voicesDir, 'manifest.json');
+  if (!fs.existsSync(manPath)) return;
+  const man = JSON.parse(fs.readFileSync(manPath, 'utf8'));
+  let totalFiles = 0, totalBytes = 0;
+  for (const pack of man.packs || []) {
+    const dir = path.join(voicesDir, pack.id), files = {};
+    let bytes = 0;
+    if (fs.existsSync(dir)) {
+      for (const name of fs.readdirSync(dir).sort()) {
+        if (!name.endsWith('.mp3')) continue;
+        files[name.slice(0, -4)] = pack.id + '/' + name;
+        bytes += fs.statSync(path.join(dir, name)).size;
+      }
+    }
+    pack.files = files;
+    pack.clip_count = Object.keys(files).length;
+    pack.size_mb = Math.round(bytes / 1e6 * 1000) / 1000;
+    totalFiles += pack.clip_count;
+    totalBytes += bytes;
+  }
+  man.total_files = totalFiles;
+  man.total_size_bytes = totalBytes;
+  man.total_size_mb = Math.round(totalBytes / 1e6 * 1000) / 1000;
+  fs.writeFileSync(manPath, JSON.stringify(man, null, 1) + '\n');
+}
 const strip = s => s
   .replace(/^export /gm, '')
   .replace(/^import\s+.*$/gm, '')
   .replace(/^export\s*\{[\s\S]*?\};?\s*$/gm, '');
 const washBody = strip(fs.readFileSync(path.join(D, 'shared/wash-physics.js'), 'utf8'));
-const wash = `const __Wash = (() => {\n${washBody}\nreturn { WASH_N, WASH_HZ, WASH_Q, WASH_ONE, washSeed, washAutoHands, washAutoHandsTick, stirAutoHandTick, emptyInput, cloneInput, inputsEqual, framesEqual, quantizeHand, makeWashSim, makeWashLockstep, emptyFrame, frameFromHands, makeStirSim, STIR_WINDS, toQ, fromQ, WASH_MAX_STEP };\n})();\nconst washSeedPhys = __Wash.washSeed;\nconst washAutoHandsPhys = __Wash.washAutoHands;\nconst stirAutoHandTick = __Wash.stirAutoHandTick;\nconst makeWashSim = __Wash.makeWashSim;\nconst makeWashLockstep = __Wash.makeWashLockstep;\nconst emptyFrame = __Wash.emptyFrame;\nconst emptyInput = __Wash.emptyInput;\nconst framesEqual = __Wash.framesEqual;\nconst quantizeHand = __Wash.quantizeHand;\nconst makeStirSim = __Wash.makeStirSim;\nconst toQ = __Wash.toQ;\nconst fromQ = __Wash.fromQ;\n`;
+const wash = `const __Wash = (() => {\n${washBody}\nreturn { WASH_N, WASH_HZ, WASH_Q, WASH_ONE, washSeed, washAutoHands, washAutoHandsTick, stirAutoHandTick, emptyInput, cloneInput, inputsEqual, framesEqual, quantizeHand, makeWashSim, makeWashLockstep, emptyFrame, frameFromHands, makeStirSim, STIR_WINDS, STIR_BOUND_CM, STIR_RP_CM, toQ, fromQ, WASH_MAX_STEP };\n})();\nconst washSeedPhys = __Wash.washSeed;\nconst washAutoHandsPhys = __Wash.washAutoHands;\nconst stirAutoHandTick = __Wash.stirAutoHandTick;\nconst makeWashSim = __Wash.makeWashSim;\nconst makeWashLockstep = __Wash.makeWashLockstep;\nconst emptyFrame = __Wash.emptyFrame;\nconst emptyInput = __Wash.emptyInput;\nconst framesEqual = __Wash.framesEqual;\nconst quantizeHand = __Wash.quantizeHand;\nconst makeStirSim = __Wash.makeStirSim;\nconst toQ = __Wash.toQ;\nconst fromQ = __Wash.fromQ;\n`;
 const pose = strip(r('pose.js'));
 const predict = strip(r('predict.js'));
 const autoshuffle = strip(r('autoshuffle.js'));
 const callout = strip(r('callout.js'));
+const voicePlay = strip(r('voicePlay.js'));
+const dealerBadge = strip(r('dealerBadge.js'));
 const kickui = strip(r('kickui.js'));
 const audioGate = strip(r('audioGate.js'));
 const audioMix = strip(r('audioMix.js'));
@@ -53,7 +80,13 @@ function copyBackchannels() {
   return n;
 }
 const bcCopied = copyBackchannels();
-fs.writeFileSync(path.join(D, 'public/index.html'), `${r('head.html')}${r('sim.js')}\n${r('rules.js')}\n${r('layout.js')}\n${r('hand.js')}\n${r('celebrate.js')}\n${r('phasevoice.js')}\n${r('washsync.js')}\n${r('wash-interp.js')}\n</script>\n<script>\n${r('net.js')}\n</script>\n<script>window.__VOICE_VER__=${JSON.stringify(VOICE_VER)};</script>\n<script type="module">\n${wash}\n${pose}\n${predict}\n${autoshuffle}\n${callout}\n${kickui}\n${audioGate}\n${audioMix}\n${aiStream}\n${voiceChat}\n${mic}\n${r('app.js')}\n</script>\n</body>\n</html>\n`);
+refreshVoiceManifest(path.join(D, 'public/voices'));
+const VOICE_VER = voiceContentHash(path.join(D, 'public/voices'));
+const dicePhys = strip(r('dice-physics.js'));
+const diceCam = strip(r('dice-cam.js'));
+const decisionTimer = strip(fs.readFileSync(path.join(D, 'shared/decisionTimer.js'), 'utf8'));
+const app = r('app.js').replace(/\n\}\s*$/, `\n${r('tingUi.js')}\n}\n`);
+fs.writeFileSync(path.join(D, 'public/index.html'), `${r('head.html')}${dicePhys}\n${r('sim.js')}\n${r('rules.js')}\n${r('shared/tingHelper.js')}\n${r('layout.js')}\n${r('hand.js')}\n${r('celebrate.js')}\n${r('phasevoice.js')}\n${r('washsync.js')}\n${r('wash-interp.js')}\n</script>\n<script>\n${r('net.js')}\n</script>\n<script>window.__VOICE_VER__=${JSON.stringify(VOICE_VER)};</script>\n<script type="module">\n${wash}\n${diceCam}\n${pose}\n${predict}\n${autoshuffle}\n${callout}\n${voicePlay}\n${dealerBadge}\n${kickui}\n${audioGate}\n${audioMix}\n${aiStream}\n${voiceChat}\n${mic}\n${decisionTimer}\n${app}\n</script>\n</body>\n</html>\n`);
 const voices = path.join(D, 'public/voices');
 if (!fs.existsSync(path.join(voices, 'manifest.json'))) console.warn('public/voices 還沒放語音包');
 console.log('public/index.html 完成' + (VOICE_VER ? '  voices ' + VOICE_VER : '') + (bcCopied ? '  backchannels ' + bcCopied : ''));
