@@ -17,7 +17,32 @@ function voiceContentHash(voicesDir) {
   for (const f of files) { h.update(f.rel); h.update('\0'); h.update(String(f.size)); h.update('\0'); h.update(fs.readFileSync(f.full)); }
   return files.length ? h.digest('hex').slice(0, 8) : '';
 }
-const VOICE_VER = voiceContentHash(path.join(D, 'public/voices'));
+function refreshVoiceManifest(voicesDir) {
+  const manPath = path.join(voicesDir, 'manifest.json');
+  if (!fs.existsSync(manPath)) return;
+  const man = JSON.parse(fs.readFileSync(manPath, 'utf8'));
+  let totalFiles = 0, totalBytes = 0;
+  for (const pack of man.packs || []) {
+    const dir = path.join(voicesDir, pack.id), files = {};
+    let bytes = 0;
+    if (fs.existsSync(dir)) {
+      for (const name of fs.readdirSync(dir).sort()) {
+        if (!name.endsWith('.mp3')) continue;
+        files[name.slice(0, -4)] = pack.id + '/' + name;
+        bytes += fs.statSync(path.join(dir, name)).size;
+      }
+    }
+    pack.files = files;
+    pack.clip_count = Object.keys(files).length;
+    pack.size_mb = Math.round(bytes / 1e6 * 1000) / 1000;
+    totalFiles += pack.clip_count;
+    totalBytes += bytes;
+  }
+  man.total_files = totalFiles;
+  man.total_size_bytes = totalBytes;
+  man.total_size_mb = Math.round(totalBytes / 1e6 * 1000) / 1000;
+  fs.writeFileSync(manPath, JSON.stringify(man, null, 1) + '\n');
+}
 const strip = s => s
   .replace(/^export /gm, '')
   .replace(/^import\s+.*$/gm, '')
@@ -55,10 +80,13 @@ function copyBackchannels() {
   return n;
 }
 const bcCopied = copyBackchannels();
+refreshVoiceManifest(path.join(D, 'public/voices'));
+const VOICE_VER = voiceContentHash(path.join(D, 'public/voices'));
 const dicePhys = strip(r('dice-physics.js'));
 const diceCam = strip(r('dice-cam.js'));
+const decisionTimer = strip(fs.readFileSync(path.join(D, 'shared/decisionTimer.js'), 'utf8'));
 const app = r('app.js').replace(/\n\}\s*$/, `\n${r('tingUi.js')}\n}\n`);
-fs.writeFileSync(path.join(D, 'public/index.html'), `${r('head.html')}${dicePhys}\n${r('sim.js')}\n${r('rules.js')}\n${r('shared/tingHelper.js')}\n${r('layout.js')}\n${r('hand.js')}\n${r('celebrate.js')}\n${r('phasevoice.js')}\n${r('washsync.js')}\n${r('wash-interp.js')}\n</script>\n<script>\n${r('net.js')}\n</script>\n<script>window.__VOICE_VER__=${JSON.stringify(VOICE_VER)};</script>\n<script type="module">\n${wash}\n${diceCam}\n${pose}\n${predict}\n${autoshuffle}\n${callout}\n${voicePlay}\n${dealerBadge}\n${kickui}\n${audioGate}\n${audioMix}\n${aiStream}\n${voiceChat}\n${mic}\n${app}\n</script>\n</body>\n</html>\n`);
+fs.writeFileSync(path.join(D, 'public/index.html'), `${r('head.html')}${dicePhys}\n${r('sim.js')}\n${r('rules.js')}\n${r('shared/tingHelper.js')}\n${r('layout.js')}\n${r('hand.js')}\n${r('celebrate.js')}\n${r('phasevoice.js')}\n${r('washsync.js')}\n${r('wash-interp.js')}\n</script>\n<script>\n${r('net.js')}\n</script>\n<script>window.__VOICE_VER__=${JSON.stringify(VOICE_VER)};</script>\n<script type="module">\n${wash}\n${diceCam}\n${pose}\n${predict}\n${autoshuffle}\n${callout}\n${voicePlay}\n${dealerBadge}\n${kickui}\n${audioGate}\n${audioMix}\n${aiStream}\n${voiceChat}\n${mic}\n${decisionTimer}\n${app}\n</script>\n</body>\n</html>\n`);
 const voices = path.join(D, 'public/voices');
 if (!fs.existsSync(path.join(voices, 'manifest.json'))) console.warn('public/voices 還沒放語音包');
 console.log('public/index.html 完成' + (VOICE_VER ? '  voices ' + VOICE_VER : '') + (bcCopied ? '  backchannels ' + bcCopied : ''));

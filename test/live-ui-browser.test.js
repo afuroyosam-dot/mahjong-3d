@@ -102,6 +102,11 @@ try {
 
   await waitUntil(page, () => !document.getElementById('playauto')?.hidden, 25000, '應出現自動代打');
   assert.equal(await visibleKick(page), 0, '打牌時桌面名牌不可出現踢人 ×');
+  assert.equal(await page.$eval('#playauto', el => el.textContent.trim()), '自動代打off', '關閉時應顯示自動代打off');
+  await page.$eval('#playauto', el => el.click());
+  await waitUntil(page, () => document.getElementById('playauto')?.textContent.trim() === '自動代打on', 4000, '開啟後應顯示自動代打on');
+  await page.$eval('#playauto', el => el.click());
+  await waitUntil(page, () => document.getElementById('playauto')?.textContent.trim() === '自動代打off', 4000, '關閉後應顯示自動代打off');
 
   const overlap = await page.evaluate(() => {
     const btn = document.getElementById('playauto');
