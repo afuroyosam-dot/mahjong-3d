@@ -50,7 +50,9 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 #meter div{height:10px;border-radius:5px;background:#3a0f1a;overflow:hidden;margin-bottom:4px}
 #meter div span{display:block;height:100%;width:0;background:var(--jade);transition:width .4s}
 /* 座位牌：名字最大；風位是同一色的小圖示；莊家蓋一枚紅印 */
-.seat{position:absolute;left:0;top:0;z-index:5;display:flex;align-items:center;justify-content:center;gap:7px;min-height:0;background:#240b13e0;border-radius:10px;padding:4px 10px 8px;line-height:1.2;cursor:default;white-space:nowrap}
+.seat{position:absolute;left:0;top:0;z-index:7;display:flex;align-items:center;justify-content:center;gap:7px;min-height:0;background:#240b13e0;border-radius:10px;padding:4px 10px 8px;line-height:1.2;cursor:pointer;white-space:nowrap;touch-action:manipulation}
+.seat .av{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:0 0 auto;font:900 13px/1 var(--serif);color:#240b13;background:var(--c,#ffd24a);box-shadow:0 1px 0 #0006;pointer-events:none}
+.seat.side .av{width:24px;height:24px}
 .seat .n{font-size:17px;font-weight:700;color:var(--ink);max-width:112px;overflow:hidden;text-overflow:ellipsis}
 .seat div{display:flex;align-items:center;gap:6px}
 .seat b{width:21px;height:21px;border-radius:5px;display:grid;place-items:center;font:900 14px/1 var(--serif);color:#f3dfb8;box-shadow:inset 0 0 0 1.5px #f3dfb8}
@@ -58,7 +60,7 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 .seat u{display:none;width:23px;height:23px;place-items:center;text-decoration:none;font:900 15px/1 var(--serif);color:#fff1dc;background:#c4212d;border-radius:4px 6px 3px 7px;box-shadow:inset 0 0 0 1.5px #c4212d,inset 0 0 0 2.5px #ffe9d0b0;transform:rotate(-7deg)}
 .seat.boss u{display:grid}.seat b:empty,.seat em:empty{display:none}
 .seat.side{flex-direction:column;gap:3px;padding:5px 9px 8px}.seat.side .n{max-width:106px}
-.seat.free .n{color:var(--dim)}.seat.ok{box-shadow:0 0 0 2.5px var(--tile)}.seat.turn{box-shadow:0 0 0 3px #ffd86b}.seat.on{pointer-events:none}
+.seat.free .n{color:var(--dim)}.seat.ok{box-shadow:0 0 0 2.5px var(--tile)}.seat.turn{box-shadow:0 0 0 3px #ffd86b}.seat.on{pointer-events:auto}
 .seat.talk,.ps.talk b{box-shadow:0 0 0 3px #7dffb3,0 0 14px #7dffb388}
 .seat .dai{display:none;font-style:normal;font-size:12px;font-weight:700;color:#240b13;background:#ffd86b;border-radius:999px;padding:1px 6px;line-height:1.3}
 .seat.dai .dai:not([hidden]){display:inline-block}
@@ -266,10 +268,32 @@ body.shake #stage{animation:shake .42s ease-in-out}
 @media (max-height:400px){.land #cry{transform:translateY(-58%)}.land #cry b{font-size:58px}.land #cry.t3 b{font-size:66px}.land #cry i{width:50px;height:68px}.land #cry .tags em{font-size:12px;padding:2px 8px}}
 #back{position:absolute;right:14px;bottom:22px}
 #rb{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;padding-bottom:6px}#rb .tile{padding:8px 18px}#rb #look,#rb #open1{background:#4a1a26;color:var(--ink);box-shadow:0 6px 0 #2a0c14}
+#resarch{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:100%}
+#resarch .tile{min-width:min(148px,42vw);min-height:44px;padding:10px 16px;font-size:16px}
+#res .pos,#sum .pos,.scorepop .pos{color:#7dcea0}#res .neg,#sum .neg,.scorepop .neg{color:#ff9d9d}#res .zero,.scorepop .zero{color:var(--dim)}
+#scorepopbg{position:absolute;inset:0;z-index:6;background:transparent}
+#scorepopbg[hidden],#scorepop[hidden]{display:none!important;pointer-events:none!important}
+#scorepop{position:absolute;z-index:7;width:min(248px,calc(100% - 16px));max-height:min(320px,calc(100% - 16px));overflow:auto;touch-action:pan-y;padding:12px 12px 10px;border-radius:14px;background:linear-gradient(#f7edd8,#efe0c4);color:#3a2418;box-shadow:inset 0 0 0 2px #8a5a32,0 12px 28px #0008;display:grid;gap:6px}
+#scorepop header{display:flex;gap:8px;align-items:center}
+#scorepop .spav{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font:900 18px/1 var(--serif);color:#240b13;background:var(--c,#ffd24a);box-shadow:0 2px 0 #0004}
+#scorepop header b{display:block;font-size:16px;line-height:1.2}
+#scorepop header span{display:block;font-size:12px;color:#6b4a32}
+#scorepop .splab{margin:2px 0 0;font-size:12px;color:#6b4a32;text-align:center}
+#scorepop .spscore{margin:0;text-align:center;font:900 28px/1.1 var(--serif);font-variant-numeric:tabular-nums}
+#scorepop .spscore.pos{color:#1c8a62}#scorepop .spscore.neg{color:#c4212d}#scorepop .spscore.zero{color:#6b4a32}
+#scorepop .spstats{margin:0;display:flex;justify-content:center;gap:10px;font-size:13px;color:#5a3a28}
+#scorepop .sprounds{margin:0;padding:0;list-style:none;display:grid;gap:3px;max-height:120px;overflow:auto}
+#scorepop .sprounds li{display:flex;justify-content:space-between;gap:8px;padding:3px 6px;border-radius:8px;background:#fff8ea;font-size:13px}
+#scorepop .sprounds b{font-variant-numeric:tabular-nums}
+#scorepop .sprounds .pos{color:#1c8a62}#scorepop .sprounds .neg{color:#c4212d}#scorepop .sprounds .zero{color:#6b4a32}
+#scorepop .spempty{margin:0;text-align:center;color:#6b4a32;font-size:13px}
+.land #scorepop{width:min(230px,42vw);max-height:min(280px,calc(100% - 12px));padding:8px 10px}
+.land #scorepop .spscore{font-size:24px}
+.peek #scorepop,.peek #scorepopbg{opacity:0;pointer-events:none}
 .cine #play{opacity:0;pointer-events:none}
 #res{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,calc(100% - 20px));max-height:calc(100% - 12px);overflow-y:auto;touch-action:pan-y;background:#4a0f1cf7;border-radius:16px;box-shadow:inset 0 0 0 2px #ffffff24,0 12px 40px #000a;padding:12px 20px 18px;z-index:4;display:grid;gap:8px;justify-items:center;text-align:center}
 #res h2{font:900 28px/1.1 var(--serif);margin:0}#res h3{font-size:17px;margin:0 0 4px}#res p{margin:0;display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center;font-size:16px}#res p b{color:#ffd86b}
-#res table{border-collapse:collapse;width:100%;max-width:400px;font-variant-numeric:tabular-nums}#res td,#res th{padding:2px 8px;text-align:right}#res td:nth-child(2){text-align:left}#res .neg{color:#ff9d9d}
+#res table{border-collapse:collapse;width:100%;max-width:400px;font-variant-numeric:tabular-nums}#res td,#res th{padding:2px 8px;text-align:right}#res td:nth-child(2){text-align:left}#res .neg{color:#ff9d9d}#res .pos{color:#7dcea0}
 #openrec{position:absolute;left:14px;bottom:22px;z-index:5}
 #sum{position:absolute;inset:8px;z-index:8;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:8px;background:#3a0f1af5;border-radius:16px;box-shadow:inset 0 0 0 2px #ffffff24,0 12px 40px #000a;padding:10px 12px 12px;overflow:hidden}
 #sum[hidden]{display:none!important}
@@ -310,6 +334,7 @@ body.shake #stage{animation:shake .42s ease-in-out}
 #endask>div{background:#4a0f1c;border-radius:16px;padding:16px 18px;display:grid;gap:10px;width:min(360px,calc(100% - 24px));text-align:center}
 #endask h2{margin:0;font:900 24px/1.1 var(--serif)}
 #endask div div{display:flex;gap:10px;justify-content:center}
+.land #resarch .tile{min-height:40px;font-size:15px;padding:8px 12px}
 .land #sum{inset:6px;padding:8px;gap:6px}
 .land #sumhead h2{font-size:20px}
 .land #sumrep{grid-template-columns:minmax(0,1fr) minmax(168px,34%);grid-template-rows:auto minmax(0,1fr) auto;height:100%}
@@ -340,7 +365,7 @@ body.shake #stage{animation:shake .42s ease-in-out}
 #room #panel #ready{position:static;width:112px;min-width:0;font-size:16px;line-height:1.3;padding:9px 6px;white-space:pre-line}
 .narrow #panel{gap:8px 14px;flex-wrap:wrap;justify-content:center;width:260px;padding:8px 8px 12px 4px}.narrow .ps{width:56px}.narrow #room #panel #ready{width:98px;font-size:15px}
 .land #ready{white-space:pre-line}
-.hotw #seats .seat{pointer-events:none}.rub #room button{pointer-events:none!important}
+.hotw #seats .seat{pointer-events:auto}.rub #seats .seat,.rub #scorepop,.rub #scorepopbg{pointer-events:none!important}.rub #room button{pointer-events:none!important}
 .rub #room #ready,.rub #room #next,.rub #room #autob{pointer-events:auto!important}
 .land #meter.draw{top:66px;width:128px}#meter.draw{font-size:17px;font-weight:700}
 .rot #bar{left:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-bottom));top:max(8px,env(safe-area-inset-right))}
@@ -350,6 +375,8 @@ body.shake #stage{animation:shake .42s ease-in-out}
 </style>
 <section id="room" hidden>
   <div id="seats"></div>
+  <div id="scorepopbg" hidden></div>
+  <div id="scorepop" class="scorepop" role="dialog" aria-label="本場正負點數" hidden></div>
   <div id="panel" hidden><div id="pseats"></div><button class="tile" id="rule">規則<br><small id="rsum"></small></button><button class="tile" id="bot">加入<br>電腦</button></div>
   <div id="bar">
     <button class="tile key" id="leave">離桌</button>

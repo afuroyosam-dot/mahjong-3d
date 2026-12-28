@@ -116,6 +116,7 @@ async function enter(code, create) {
   net?.onRtc(m => micSys?.onNet(m));
   net?.onArch?.(m => { if (m.t === 'arch' && m.rounds) sumArchive = m; if (m.t === 'replay' && m.replay) { sumReplay = m.replay; sumFrames = unpackReplayFrames(m.replay.packed); } if (typeof paintSummary === 'function') paintSummary(); });
   if (typeof bindSummaryUi === 'function') bindSummaryUi();
+  if (typeof bindScorePop === 'function') bindScorePop();
   if (enter.pending) { const st = enter.pending; enter.pending = null; applyState(st); }
   say({ k: 'n', n: name });
   say({ k: 'voice', v: voiceMode });
@@ -1026,7 +1027,8 @@ function hudPlay(who) {
     const card = document.createElement('div'); if (o && (E.s === 'claim' || E.s === 'rob')) { card.id = 'big'; card.innerHTML = ico(kOf(E.l)); const c = document.createElement('span'); c.textContent = who(G.seats[E.lf]); card.append(c); }
     $('acts').replaceChildren(...(card.id ? [card] : []), ...b.map(([h, c]) => { const x = document.createElement('button'); x.className = 'tile' + (c[0] === 'hu' ? ' big' : c[0] === 'pass' ? ' pass' : ''); x.innerHTML = h; x.onclick = () => { audio(); nudgeKey = ''; send1(...c); }; return x; })); }
   const lim = !o || E.s === 'draw' ? 0 : E.s === 'act' ? G.rule.s : quick(G); $('clock').hidden = !lim; if (lim) $('clock').firstChild.style.width = Math.max(0, 100 - (now-t.optT)/lim/10) + '%';
-  const end = G.ph === PH.end && G.m && E?.r, film = cine(now), show = end && !film && !resHide, w0 = end && E.r.w[0], cry = $('cry');
+  const roomDone = !!(t.roomEnded || G.roomEnded);
+  const end = G.ph === PH.end && G.m && E?.r, film = cine(now), show = end && !film && !resHide && !roomDone, w0 = end && E.r.w[0], cry = $('cry');
   cry.hidden = !film || (w0 && now - t.endT < 1900); if (!cry.hidden) paintCry(E, G, who, w0, now); else { cry.className = ''; $('stage').classList.remove('flash'); document.body.classList.remove('shake'); }
   const sortb = $('sortb'); if (sortb) { sortb.hidden = !(seated && G.ph === PH.play && E && !E.r); if (!sortb.hidden) { paintSortBtn(); placeSortBtn(); } }
   $('back').hidden = !(end && !film && resHide); document.body.classList.toggle('cine', !!film);
@@ -1148,15 +1150,13 @@ function drawResult(E, G, who, seated) {
   const w = E.r.w, name = s => esc(who(G.seats[s])), row = x => `<div class="win"><h3>${name(x.s)} ${x.f < 0 ? '自摸' : '胡 ' + name(x.f) + (x.l.some(l => l[0] === '搶槓') ? ' 的槓' : ' 打的牌')} ${ico(kOf(x.id))}</h3><p>${[...x.l, ...(x.dt ? [[E.lian && x.dt > 1 ? `莊家連${E.lian}拉${E.lian}` : '莊家', x.dt]] : [])].map(l => `<span>${esc(l[0])} <b>${l[1]}</b></span>`).join('')}${!x.l.length && !x.dt ? '<span>只算底</span>' : ''}</p></div>`;
   const d = [0,1,2,3].map(s => w.reduce((a, x) => a + x.p[s], 0)), rank = [0,1,2,3].sort((a, b) => G.m.sc[b] - G.m.sc[a]);
   const canShow = seated && !w.some(x => x.s === mySeat()) && !G.sh?.[mySeat()];
-  $('res').innerHTML = `<h2>${G.m.over ? '這一場打完了' : E.r.k === 'draw' ? '流局' : w.length > 1 ? '一炮多響' : w[0].f < 0 ? '自摸' : '胡牌'}</h2>${w.map(row).join('') || '<p>摸到只剩保留的牌，沒有人胡。</p>'}<table>${rank.map(s => `<tr><th>${WIND[s]}</th><td>${name(s)}</td><td class="${d[s] < 0 ? 'neg' : ''}">${d[s] > 0 ? '+' : ''}${d[s]}</td><td><b>${G.m.sc[s]}</b></td></tr>`).join('')}</table><div id="rb"><button class="tile" id="look">看桌面</button>${canShow ? '<button class="tile" id="open1">攤牌</button>' : ''}${seated ? `<button class="tile" id="next">${myReadyOn() ? `等大家（${ok4().split(',').slice(0, 2).join('/')}）` : G.m.over ? '回到房間' : G.m.re ? '重新抽位' : '下一局'}</button>` : ''}</div>`;
+  const signed = n => (n > 0 ? '+' : '') + n, tone = n => n < 0 ? 'neg' : n > 0 ? 'pos' : 'zero';
+  $('res').innerHTML = `<h2>${G.m.over ? '這一場打完了' : E.r.k === 'draw' ? '流局' : w.length > 1 ? '一炮多響' : w[0].f < 0 ? '自摸' : '胡牌'}</h2>${w.map(row).join('') || '<p>摸到只剩保留的牌，沒有人胡。</p>'}<table>${rank.map(s => `<tr><th>${WIND[s]}</th><td>${name(s)}</td><td class="${tone(d[s])}">${signed(d[s])}</td><td><b class="${tone(G.m.sc[s])}">${signed(G.m.sc[s])}</b></td></tr>`).join('')}</table><div id="rb"><button class="tile" id="look">看桌面</button>${canShow ? '<button class="tile" id="open1">攤牌</button>' : ''}${seated ? `<button class="tile" id="next">${myReadyOn() ? `等大家（${ok4().split(',').slice(0, 2).join('/')}）` : G.m.over ? '本場總結' : G.m.re ? '重新抽位' : '下一局'}</button>` : ''}</div><div id="resarch"><button class="tile" id="resrec">牌桌紀錄</button><button class="tile" id="resrep">洗牌回放</button></div>`;
   $('look').onclick = () => { resHide = true; hud(); }; if ($('open1')) $('open1').onclick = () => { send1('show'); resHide = true; hud(); };
   if (table.proof) { const box = document.createElement('p'); box.id = 'proof'; box.textContent = '正在核對牌牆指紋…'; $('res').append(box); verifyProof(table.proof).then(ok => { box.textContent = ok ? '牌牆指紋相符，這一局沒有中途換牌。' : '牌牆指紋不符。'; }); }
-  const rec = document.createElement('button'); rec.className = 'tile'; rec.id = 'resrec'; rec.textContent = '牌桌紀錄';
-  const rep = document.createElement('button'); rep.className = 'tile'; rep.id = 'resrep'; rep.textContent = '洗牌回放';
-  $('rb')?.append(rec, rep);
-  rec.onclick = () => { if (typeof openSummary === 'function') openSummary('rec'); };
-  rep.onclick = () => { if (typeof openSummary === 'function') openSummary('rep', table?.hist?.ready?.slice(-1)[0] || 0); };
-  const b = $('next'); if (b) b.onclick = () => { audio(); pressReady(); sync(); };
+  $('resrec').onclick = () => { if (typeof openSummary === 'function') openSummary('rec'); };
+  $('resrep').onclick = () => { if (typeof openSummary === 'function') openSummary('rep', table?.hist?.ready?.slice(-1)[0] || 0); };
+  const b = $('next'); if (b) b.onclick = () => { audio(); if (G.m.over && typeof openSummary === 'function') openSummary('rec'); pressReady(); sync(); };
 }
 
 /* ---------- 牌面 ---------- */
@@ -1930,7 +1930,7 @@ const send = () => {
 
 /* ---------- 介面 ---------- */
 $('pseats').innerHTML = [0,1,2,3].map(i => `<div class="ps" id="ps${i}" style="--c:${COL[i]}"><button type="button" class="psmain"><b></b><span></span></button><span class="bub" hidden></span><button type="button" class="kick" hidden>×</button></div>`).join('');
-$('seats').innerHTML = [0,1,2,3].map(i => `<div class="seat" id="seat${i}"><span class="n"></span><div><b></b><em></em><u>莊</u></div><i class="spk" aria-hidden="true"></i><span class="dai" hidden>代打中</span><span class="bub" hidden></span><button type="button" class="kick" hidden>×</button><i class="dtbar" hidden aria-hidden="true"><b></b></i></div>`).join('');
+$('seats').innerHTML = [0,1,2,3].map(i => `<div class="seat" id="seat${i}" style="--c:${COL[i]}" role="button" tabindex="0" aria-label="查看本場正負點數"><i class="av" aria-hidden="true"></i><span class="n"></span><div><b></b><em></em><u>莊</u></div><i class="spk" aria-hidden="true"></i><span class="dai" hidden>代打中</span><span class="bub" hidden></span><button type="button" class="kick" hidden>×</button><i class="dtbar" hidden aria-hidden="true"><b></b></i></div>`).join('');
 function paintDecisionBars() {
   const t = table, timer = t?.decisionTimer;
   const now = estimateServerNow(t?.serverNow, t?.serverAt, performance.now());
@@ -1988,6 +1988,7 @@ function placeSeats() {
     }
     el.style.transform = `translate(-50%,-50%) translate(${x}px,${y}px)`; seatXY[i] = [x, y]; }
   placeBadge();
+  if (typeof placeScorePop === 'function') placeScorePop();
 }
 const set = (el, s) => { if (el.textContent !== s) el.textContent = s; };
 let infoOpen = false;
@@ -2001,7 +2002,10 @@ function hud() {
   for (let i = 0; i < 4; i++) { const id = G.seats[i], el = $('seat'+i), p = peers.find(p => p.peer === id); const kickable = tableSeatKickVisible();
     const dai = !!(id && autopilotOn(G, i) && !(isAuto(id) || G.ap?.[i]));
     el.className = 'seat' + (id ? '' : ' free') + (id && act && rdOf(id) === G.k ? ' ok' : '') + (id === t.me ? ' me' : '') + (G.ph ? ' on' : '') + (dealerBadgeOn(G, t.E, i) ? ' boss' : '') + (G.ph === PH.play && t.E && t.E.t === i && t.E.s !== 'claim' ? ' turn' : '') + ((i-mySeat()+4) % 2 ? ' side' : '') + (dai ? ' dai' : '');
-    const [nm, sub] = el.children; set(nm, id ? who(id) : '沒人'); set(sub.children[0], named ? WIND[i] : ''); set(sub.children[1], id && G.m && P5(G.ph) ? String(G.m.sc[i]) : '');
+    const nm = el.querySelector('.n'), windEl = el.querySelector('div > b'), scEl = el.querySelector('em'), av = el.querySelector('.av');
+    const label = id ? who(id) : '沒人';
+    set(nm, label); set(windEl, named ? WIND[i] : ''); set(scEl, id && G.m && P5(G.ph) ? ((G.m.sc[i] > 0 ? '+' : '') + G.m.sc[i]) : '');
+    if (av) set(av, id ? ([...label][0] || WIND[i]) : '');
     const badge = el.querySelector('.dai'); if (badge) badge.hidden = !dai;
     const kb = el.querySelector('.kick'); if (kb) { kb.hidden = !kickable; kb.dataset.seat = String(i); kb.dataset.id = id || ''; } }
   $('meter').hidden = !hot(G.ph) && G.ph !== PH.pick; $('meter').className = G.ph === PH.wash ? '' : 'draw'; $('tools').hidden = G.ph !== PH.wash || !seated;
@@ -2020,6 +2024,7 @@ function hud() {
   $('bot').hidden = !amHost; $('bot').disabled = !amHost || !seated || ids.length > 3; b.disabled = G.ph === 0 && ids.length < 4 && !pressed;
   hudPlay(who); hudWash(); hudAutoPlay(); if (typeof hudTing === 'function') hudTing(); if (G.ph === PH.stir || G.ph === PH.pick) { $('mixbar').style.width = G.ph === PH.stir ? G.sr*100 + '%' : '100%'; set($('mixt'), G.ph === PH.stir ? '搓亂四張風牌' : !seated || picker(G) !== mySeat() ? (picker(G) < 0 ? '抽完了' : '輪到 ' + who(G.seats[picker(G)])) : '點一張抽位'); }
   if (typeof maybeShowRoomEnd === 'function') maybeShowRoomEnd();
+  if (typeof hudScorePop === 'function') hudScorePop();
 }
 const askBot = i => { if (!table || (table.G.host || table.G.owner) !== table.me) return; mine.ab = [mine.ab[0]+1, i]; say({ k: 'ab', i }); sync(); };
 $('bot').onclick = () => askBot(-1);

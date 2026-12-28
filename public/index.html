@@ -50,7 +50,9 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 #meter div{height:10px;border-radius:5px;background:#3a0f1a;overflow:hidden;margin-bottom:4px}
 #meter div span{display:block;height:100%;width:0;background:var(--jade);transition:width .4s}
 /* 座位牌：名字最大；風位是同一色的小圖示；莊家蓋一枚紅印 */
-.seat{position:absolute;left:0;top:0;z-index:5;display:flex;align-items:center;justify-content:center;gap:7px;min-height:0;background:#240b13e0;border-radius:10px;padding:4px 10px 8px;line-height:1.2;cursor:default;white-space:nowrap}
+.seat{position:absolute;left:0;top:0;z-index:7;display:flex;align-items:center;justify-content:center;gap:7px;min-height:0;background:#240b13e0;border-radius:10px;padding:4px 10px 8px;line-height:1.2;cursor:pointer;white-space:nowrap;touch-action:manipulation}
+.seat .av{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:0 0 auto;font:900 13px/1 var(--serif);color:#240b13;background:var(--c,#ffd24a);box-shadow:0 1px 0 #0006;pointer-events:none}
+.seat.side .av{width:24px;height:24px}
 .seat .n{font-size:17px;font-weight:700;color:var(--ink);max-width:112px;overflow:hidden;text-overflow:ellipsis}
 .seat div{display:flex;align-items:center;gap:6px}
 .seat b{width:21px;height:21px;border-radius:5px;display:grid;place-items:center;font:900 14px/1 var(--serif);color:#f3dfb8;box-shadow:inset 0 0 0 1.5px #f3dfb8}
@@ -58,7 +60,7 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 .seat u{display:none;width:23px;height:23px;place-items:center;text-decoration:none;font:900 15px/1 var(--serif);color:#fff1dc;background:#c4212d;border-radius:4px 6px 3px 7px;box-shadow:inset 0 0 0 1.5px #c4212d,inset 0 0 0 2.5px #ffe9d0b0;transform:rotate(-7deg)}
 .seat.boss u{display:grid}.seat b:empty,.seat em:empty{display:none}
 .seat.side{flex-direction:column;gap:3px;padding:5px 9px 8px}.seat.side .n{max-width:106px}
-.seat.free .n{color:var(--dim)}.seat.ok{box-shadow:0 0 0 2.5px var(--tile)}.seat.turn{box-shadow:0 0 0 3px #ffd86b}.seat.on{pointer-events:none}
+.seat.free .n{color:var(--dim)}.seat.ok{box-shadow:0 0 0 2.5px var(--tile)}.seat.turn{box-shadow:0 0 0 3px #ffd86b}.seat.on{pointer-events:auto}
 .seat.talk,.ps.talk b{box-shadow:0 0 0 3px #7dffb3,0 0 14px #7dffb388}
 .seat .dai{display:none;font-style:normal;font-size:12px;font-weight:700;color:#240b13;background:#ffd86b;border-radius:999px;padding:1px 6px;line-height:1.3}
 .seat.dai .dai:not([hidden]){display:inline-block}
@@ -266,10 +268,32 @@ body.shake #stage{animation:shake .42s ease-in-out}
 @media (max-height:400px){.land #cry{transform:translateY(-58%)}.land #cry b{font-size:58px}.land #cry.t3 b{font-size:66px}.land #cry i{width:50px;height:68px}.land #cry .tags em{font-size:12px;padding:2px 8px}}
 #back{position:absolute;right:14px;bottom:22px}
 #rb{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;padding-bottom:6px}#rb .tile{padding:8px 18px}#rb #look,#rb #open1{background:#4a1a26;color:var(--ink);box-shadow:0 6px 0 #2a0c14}
+#resarch{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:100%}
+#resarch .tile{min-width:min(148px,42vw);min-height:44px;padding:10px 16px;font-size:16px}
+#res .pos,#sum .pos,.scorepop .pos{color:#7dcea0}#res .neg,#sum .neg,.scorepop .neg{color:#ff9d9d}#res .zero,.scorepop .zero{color:var(--dim)}
+#scorepopbg{position:absolute;inset:0;z-index:6;background:transparent}
+#scorepopbg[hidden],#scorepop[hidden]{display:none!important;pointer-events:none!important}
+#scorepop{position:absolute;z-index:7;width:min(248px,calc(100% - 16px));max-height:min(320px,calc(100% - 16px));overflow:auto;touch-action:pan-y;padding:12px 12px 10px;border-radius:14px;background:linear-gradient(#f7edd8,#efe0c4);color:#3a2418;box-shadow:inset 0 0 0 2px #8a5a32,0 12px 28px #0008;display:grid;gap:6px}
+#scorepop header{display:flex;gap:8px;align-items:center}
+#scorepop .spav{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font:900 18px/1 var(--serif);color:#240b13;background:var(--c,#ffd24a);box-shadow:0 2px 0 #0004}
+#scorepop header b{display:block;font-size:16px;line-height:1.2}
+#scorepop header span{display:block;font-size:12px;color:#6b4a32}
+#scorepop .splab{margin:2px 0 0;font-size:12px;color:#6b4a32;text-align:center}
+#scorepop .spscore{margin:0;text-align:center;font:900 28px/1.1 var(--serif);font-variant-numeric:tabular-nums}
+#scorepop .spscore.pos{color:#1c8a62}#scorepop .spscore.neg{color:#c4212d}#scorepop .spscore.zero{color:#6b4a32}
+#scorepop .spstats{margin:0;display:flex;justify-content:center;gap:10px;font-size:13px;color:#5a3a28}
+#scorepop .sprounds{margin:0;padding:0;list-style:none;display:grid;gap:3px;max-height:120px;overflow:auto}
+#scorepop .sprounds li{display:flex;justify-content:space-between;gap:8px;padding:3px 6px;border-radius:8px;background:#fff8ea;font-size:13px}
+#scorepop .sprounds b{font-variant-numeric:tabular-nums}
+#scorepop .sprounds .pos{color:#1c8a62}#scorepop .sprounds .neg{color:#c4212d}#scorepop .sprounds .zero{color:#6b4a32}
+#scorepop .spempty{margin:0;text-align:center;color:#6b4a32;font-size:13px}
+.land #scorepop{width:min(230px,42vw);max-height:min(280px,calc(100% - 12px));padding:8px 10px}
+.land #scorepop .spscore{font-size:24px}
+.peek #scorepop,.peek #scorepopbg{opacity:0;pointer-events:none}
 .cine #play{opacity:0;pointer-events:none}
 #res{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,calc(100% - 20px));max-height:calc(100% - 12px);overflow-y:auto;touch-action:pan-y;background:#4a0f1cf7;border-radius:16px;box-shadow:inset 0 0 0 2px #ffffff24,0 12px 40px #000a;padding:12px 20px 18px;z-index:4;display:grid;gap:8px;justify-items:center;text-align:center}
 #res h2{font:900 28px/1.1 var(--serif);margin:0}#res h3{font-size:17px;margin:0 0 4px}#res p{margin:0;display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center;font-size:16px}#res p b{color:#ffd86b}
-#res table{border-collapse:collapse;width:100%;max-width:400px;font-variant-numeric:tabular-nums}#res td,#res th{padding:2px 8px;text-align:right}#res td:nth-child(2){text-align:left}#res .neg{color:#ff9d9d}
+#res table{border-collapse:collapse;width:100%;max-width:400px;font-variant-numeric:tabular-nums}#res td,#res th{padding:2px 8px;text-align:right}#res td:nth-child(2){text-align:left}#res .neg{color:#ff9d9d}#res .pos{color:#7dcea0}
 #openrec{position:absolute;left:14px;bottom:22px;z-index:5}
 #sum{position:absolute;inset:8px;z-index:8;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:8px;background:#3a0f1af5;border-radius:16px;box-shadow:inset 0 0 0 2px #ffffff24,0 12px 40px #000a;padding:10px 12px 12px;overflow:hidden}
 #sum[hidden]{display:none!important}
@@ -310,6 +334,7 @@ body.shake #stage{animation:shake .42s ease-in-out}
 #endask>div{background:#4a0f1c;border-radius:16px;padding:16px 18px;display:grid;gap:10px;width:min(360px,calc(100% - 24px));text-align:center}
 #endask h2{margin:0;font:900 24px/1.1 var(--serif)}
 #endask div div{display:flex;gap:10px;justify-content:center}
+.land #resarch .tile{min-height:40px;font-size:15px;padding:8px 12px}
 .land #sum{inset:6px;padding:8px;gap:6px}
 .land #sumhead h2{font-size:20px}
 .land #sumrep{grid-template-columns:minmax(0,1fr) minmax(168px,34%);grid-template-rows:auto minmax(0,1fr) auto;height:100%}
@@ -340,7 +365,7 @@ body.shake #stage{animation:shake .42s ease-in-out}
 #room #panel #ready{position:static;width:112px;min-width:0;font-size:16px;line-height:1.3;padding:9px 6px;white-space:pre-line}
 .narrow #panel{gap:8px 14px;flex-wrap:wrap;justify-content:center;width:260px;padding:8px 8px 12px 4px}.narrow .ps{width:56px}.narrow #room #panel #ready{width:98px;font-size:15px}
 .land #ready{white-space:pre-line}
-.hotw #seats .seat{pointer-events:none}.rub #room button{pointer-events:none!important}
+.hotw #seats .seat{pointer-events:auto}.rub #seats .seat,.rub #scorepop,.rub #scorepopbg{pointer-events:none!important}.rub #room button{pointer-events:none!important}
 .rub #room #ready,.rub #room #next,.rub #room #autob{pointer-events:auto!important}
 .land #meter.draw{top:66px;width:128px}#meter.draw{font-size:17px;font-weight:700}
 .rot #bar{left:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-bottom));top:max(8px,env(safe-area-inset-right))}
@@ -350,6 +375,8 @@ body.shake #stage{animation:shake .42s ease-in-out}
 </style>
 <section id="room" hidden>
   <div id="seats"></div>
+  <div id="scorepopbg" hidden></div>
+  <div id="scorepop" class="scorepop" role="dialog" aria-label="本場正負點數" hidden></div>
   <div id="panel" hidden><div id="pseats"></div><button class="tile" id="rule">規則<br><small id="rsum"></small></button><button class="tile" id="bot">加入<br>電腦</button></div>
   <div id="bar">
     <button class="tile key" id="leave">離桌</button>
@@ -6062,6 +6089,7 @@ async function enter(code, create) {
   net?.onRtc(m => micSys?.onNet(m));
   net?.onArch?.(m => { if (m.t === 'arch' && m.rounds) sumArchive = m; if (m.t === 'replay' && m.replay) { sumReplay = m.replay; sumFrames = unpackReplayFrames(m.replay.packed); } if (typeof paintSummary === 'function') paintSummary(); });
   if (typeof bindSummaryUi === 'function') bindSummaryUi();
+  if (typeof bindScorePop === 'function') bindScorePop();
   if (enter.pending) { const st = enter.pending; enter.pending = null; applyState(st); }
   say({ k: 'n', n: name });
   say({ k: 'voice', v: voiceMode });
@@ -6972,7 +7000,8 @@ function hudPlay(who) {
     const card = document.createElement('div'); if (o && (E.s === 'claim' || E.s === 'rob')) { card.id = 'big'; card.innerHTML = ico(kOf(E.l)); const c = document.createElement('span'); c.textContent = who(G.seats[E.lf]); card.append(c); }
     $('acts').replaceChildren(...(card.id ? [card] : []), ...b.map(([h, c]) => { const x = document.createElement('button'); x.className = 'tile' + (c[0] === 'hu' ? ' big' : c[0] === 'pass' ? ' pass' : ''); x.innerHTML = h; x.onclick = () => { audio(); nudgeKey = ''; send1(...c); }; return x; })); }
   const lim = !o || E.s === 'draw' ? 0 : E.s === 'act' ? G.rule.s : quick(G); $('clock').hidden = !lim; if (lim) $('clock').firstChild.style.width = Math.max(0, 100 - (now-t.optT)/lim/10) + '%';
-  const end = G.ph === PH.end && G.m && E?.r, film = cine(now), show = end && !film && !resHide, w0 = end && E.r.w[0], cry = $('cry');
+  const roomDone = !!(t.roomEnded || G.roomEnded);
+  const end = G.ph === PH.end && G.m && E?.r, film = cine(now), show = end && !film && !resHide && !roomDone, w0 = end && E.r.w[0], cry = $('cry');
   cry.hidden = !film || (w0 && now - t.endT < 1900); if (!cry.hidden) paintCry(E, G, who, w0, now); else { cry.className = ''; $('stage').classList.remove('flash'); document.body.classList.remove('shake'); }
   const sortb = $('sortb'); if (sortb) { sortb.hidden = !(seated && G.ph === PH.play && E && !E.r); if (!sortb.hidden) { paintSortBtn(); placeSortBtn(); } }
   $('back').hidden = !(end && !film && resHide); document.body.classList.toggle('cine', !!film);
@@ -7094,15 +7123,13 @@ function drawResult(E, G, who, seated) {
   const w = E.r.w, name = s => esc(who(G.seats[s])), row = x => `<div class="win"><h3>${name(x.s)} ${x.f < 0 ? '自摸' : '胡 ' + name(x.f) + (x.l.some(l => l[0] === '搶槓') ? ' 的槓' : ' 打的牌')} ${ico(kOf(x.id))}</h3><p>${[...x.l, ...(x.dt ? [[E.lian && x.dt > 1 ? `莊家連${E.lian}拉${E.lian}` : '莊家', x.dt]] : [])].map(l => `<span>${esc(l[0])} <b>${l[1]}</b></span>`).join('')}${!x.l.length && !x.dt ? '<span>只算底</span>' : ''}</p></div>`;
   const d = [0,1,2,3].map(s => w.reduce((a, x) => a + x.p[s], 0)), rank = [0,1,2,3].sort((a, b) => G.m.sc[b] - G.m.sc[a]);
   const canShow = seated && !w.some(x => x.s === mySeat()) && !G.sh?.[mySeat()];
-  $('res').innerHTML = `<h2>${G.m.over ? '這一場打完了' : E.r.k === 'draw' ? '流局' : w.length > 1 ? '一炮多響' : w[0].f < 0 ? '自摸' : '胡牌'}</h2>${w.map(row).join('') || '<p>摸到只剩保留的牌，沒有人胡。</p>'}<table>${rank.map(s => `<tr><th>${WIND[s]}</th><td>${name(s)}</td><td class="${d[s] < 0 ? 'neg' : ''}">${d[s] > 0 ? '+' : ''}${d[s]}</td><td><b>${G.m.sc[s]}</b></td></tr>`).join('')}</table><div id="rb"><button class="tile" id="look">看桌面</button>${canShow ? '<button class="tile" id="open1">攤牌</button>' : ''}${seated ? `<button class="tile" id="next">${myReadyOn() ? `等大家（${ok4().split(',').slice(0, 2).join('/')}）` : G.m.over ? '回到房間' : G.m.re ? '重新抽位' : '下一局'}</button>` : ''}</div>`;
+  const signed = n => (n > 0 ? '+' : '') + n, tone = n => n < 0 ? 'neg' : n > 0 ? 'pos' : 'zero';
+  $('res').innerHTML = `<h2>${G.m.over ? '這一場打完了' : E.r.k === 'draw' ? '流局' : w.length > 1 ? '一炮多響' : w[0].f < 0 ? '自摸' : '胡牌'}</h2>${w.map(row).join('') || '<p>摸到只剩保留的牌，沒有人胡。</p>'}<table>${rank.map(s => `<tr><th>${WIND[s]}</th><td>${name(s)}</td><td class="${tone(d[s])}">${signed(d[s])}</td><td><b class="${tone(G.m.sc[s])}">${signed(G.m.sc[s])}</b></td></tr>`).join('')}</table><div id="rb"><button class="tile" id="look">看桌面</button>${canShow ? '<button class="tile" id="open1">攤牌</button>' : ''}${seated ? `<button class="tile" id="next">${myReadyOn() ? `等大家（${ok4().split(',').slice(0, 2).join('/')}）` : G.m.over ? '本場總結' : G.m.re ? '重新抽位' : '下一局'}</button>` : ''}</div><div id="resarch"><button class="tile" id="resrec">牌桌紀錄</button><button class="tile" id="resrep">洗牌回放</button></div>`;
   $('look').onclick = () => { resHide = true; hud(); }; if ($('open1')) $('open1').onclick = () => { send1('show'); resHide = true; hud(); };
   if (table.proof) { const box = document.createElement('p'); box.id = 'proof'; box.textContent = '正在核對牌牆指紋…'; $('res').append(box); verifyProof(table.proof).then(ok => { box.textContent = ok ? '牌牆指紋相符，這一局沒有中途換牌。' : '牌牆指紋不符。'; }); }
-  const rec = document.createElement('button'); rec.className = 'tile'; rec.id = 'resrec'; rec.textContent = '牌桌紀錄';
-  const rep = document.createElement('button'); rep.className = 'tile'; rep.id = 'resrep'; rep.textContent = '洗牌回放';
-  $('rb')?.append(rec, rep);
-  rec.onclick = () => { if (typeof openSummary === 'function') openSummary('rec'); };
-  rep.onclick = () => { if (typeof openSummary === 'function') openSummary('rep', table?.hist?.ready?.slice(-1)[0] || 0); };
-  const b = $('next'); if (b) b.onclick = () => { audio(); pressReady(); sync(); };
+  $('resrec').onclick = () => { if (typeof openSummary === 'function') openSummary('rec'); };
+  $('resrep').onclick = () => { if (typeof openSummary === 'function') openSummary('rep', table?.hist?.ready?.slice(-1)[0] || 0); };
+  const b = $('next'); if (b) b.onclick = () => { audio(); if (G.m.over && typeof openSummary === 'function') openSummary('rec'); pressReady(); sync(); };
 }
 
 /* ---------- 牌面 ---------- */
@@ -7876,7 +7903,7 @@ const send = () => {
 
 /* ---------- 介面 ---------- */
 $('pseats').innerHTML = [0,1,2,3].map(i => `<div class="ps" id="ps${i}" style="--c:${COL[i]}"><button type="button" class="psmain"><b></b><span></span></button><span class="bub" hidden></span><button type="button" class="kick" hidden>×</button></div>`).join('');
-$('seats').innerHTML = [0,1,2,3].map(i => `<div class="seat" id="seat${i}"><span class="n"></span><div><b></b><em></em><u>莊</u></div><i class="spk" aria-hidden="true"></i><span class="dai" hidden>代打中</span><span class="bub" hidden></span><button type="button" class="kick" hidden>×</button><i class="dtbar" hidden aria-hidden="true"><b></b></i></div>`).join('');
+$('seats').innerHTML = [0,1,2,3].map(i => `<div class="seat" id="seat${i}" style="--c:${COL[i]}" role="button" tabindex="0" aria-label="查看本場正負點數"><i class="av" aria-hidden="true"></i><span class="n"></span><div><b></b><em></em><u>莊</u></div><i class="spk" aria-hidden="true"></i><span class="dai" hidden>代打中</span><span class="bub" hidden></span><button type="button" class="kick" hidden>×</button><i class="dtbar" hidden aria-hidden="true"><b></b></i></div>`).join('');
 function paintDecisionBars() {
   const t = table, timer = t?.decisionTimer;
   const now = estimateServerNow(t?.serverNow, t?.serverAt, performance.now());
@@ -7934,6 +7961,7 @@ function placeSeats() {
     }
     el.style.transform = `translate(-50%,-50%) translate(${x}px,${y}px)`; seatXY[i] = [x, y]; }
   placeBadge();
+  if (typeof placeScorePop === 'function') placeScorePop();
 }
 const set = (el, s) => { if (el.textContent !== s) el.textContent = s; };
 let infoOpen = false;
@@ -7947,7 +7975,10 @@ function hud() {
   for (let i = 0; i < 4; i++) { const id = G.seats[i], el = $('seat'+i), p = peers.find(p => p.peer === id); const kickable = tableSeatKickVisible();
     const dai = !!(id && autopilotOn(G, i) && !(isAuto(id) || G.ap?.[i]));
     el.className = 'seat' + (id ? '' : ' free') + (id && act && rdOf(id) === G.k ? ' ok' : '') + (id === t.me ? ' me' : '') + (G.ph ? ' on' : '') + (dealerBadgeOn(G, t.E, i) ? ' boss' : '') + (G.ph === PH.play && t.E && t.E.t === i && t.E.s !== 'claim' ? ' turn' : '') + ((i-mySeat()+4) % 2 ? ' side' : '') + (dai ? ' dai' : '');
-    const [nm, sub] = el.children; set(nm, id ? who(id) : '沒人'); set(sub.children[0], named ? WIND[i] : ''); set(sub.children[1], id && G.m && P5(G.ph) ? String(G.m.sc[i]) : '');
+    const nm = el.querySelector('.n'), windEl = el.querySelector('div > b'), scEl = el.querySelector('em'), av = el.querySelector('.av');
+    const label = id ? who(id) : '沒人';
+    set(nm, label); set(windEl, named ? WIND[i] : ''); set(scEl, id && G.m && P5(G.ph) ? ((G.m.sc[i] > 0 ? '+' : '') + G.m.sc[i]) : '');
+    if (av) set(av, id ? ([...label][0] || WIND[i]) : '');
     const badge = el.querySelector('.dai'); if (badge) badge.hidden = !dai;
     const kb = el.querySelector('.kick'); if (kb) { kb.hidden = !kickable; kb.dataset.seat = String(i); kb.dataset.id = id || ''; } }
   $('meter').hidden = !hot(G.ph) && G.ph !== PH.pick; $('meter').className = G.ph === PH.wash ? '' : 'draw'; $('tools').hidden = G.ph !== PH.wash || !seated;
@@ -7966,6 +7997,7 @@ function hud() {
   $('bot').hidden = !amHost; $('bot').disabled = !amHost || !seated || ids.length > 3; b.disabled = G.ph === 0 && ids.length < 4 && !pressed;
   hudPlay(who); hudWash(); hudAutoPlay(); if (typeof hudTing === 'function') hudTing(); if (G.ph === PH.stir || G.ph === PH.pick) { $('mixbar').style.width = G.ph === PH.stir ? G.sr*100 + '%' : '100%'; set($('mixt'), G.ph === PH.stir ? '搓亂四張風牌' : !seated || picker(G) !== mySeat() ? (picker(G) < 0 ? '抽完了' : '輪到 ' + who(G.seats[picker(G)])) : '點一張抽位'); }
   if (typeof maybeShowRoomEnd === 'function') maybeShowRoomEnd();
+  if (typeof hudScorePop === 'function') hudScorePop();
 }
 const askBot = i => { if (!table || (table.G.host || table.G.owner) !== table.me) return; mine.ab = [mine.ab[0]+1, i]; say({ k: 'ab', i }); sync(); };
 $('bot').onclick = () => askBot(-1);
@@ -8628,7 +8660,10 @@ function maybeShowRoomEnd() {
   if (btn) btn.hidden = !(table && table.G && (table.G.host === table.me || table.G.owner === table.me) && !ended && table.G.ph !== 0);
   const recb = $('openrec');
   if (recb) recb.hidden = !(table?.hist?.ready?.length);
-  if (ended && !sumOpen && !maybeShowRoomEnd.seen) { maybeShowRoomEnd.seen = true; openSummary('rec'); }
+  if (ended) {
+    const res = $('res'); if (res) res.hidden = true;
+    if (!sumOpen && !maybeShowRoomEnd.seen) { maybeShowRoomEnd.seen = true; openSummary('rec'); }
+  }
   if (!ended) maybeShowRoomEnd.seen = false;
 }
 function bindSummaryUi() {
@@ -8654,6 +8689,170 @@ function bindSummaryUi() {
     if (m.t === 'arch' && m.ok !== false) { sumArchive = m.rounds ? m : (m.archive || sumArchive); if (sumOpen) paintSummary(); }
     if (m.t === 'replay' && m.replay) { sumReplay = m.replay; sumFrames = unpackReplayFrames(m.replay.packed); if (sumOpen) paintSummary(); }
   });
+}
+
+/* 點名牌看本場正負點數。局中只讀已結束各局的分數差，不拿牌面或回放。 */
+const SCORE_WIND = '東南西北';
+const SCORE_COL = ['#ffd24a', '#64b8ff', '#ff94bd', '#86e0b4'];
+
+function fmtScore(n) {
+  const v = Number.isFinite(+n) ? Math.trunc(+n) : 0;
+  return (v > 0 ? '+' : '') + v;
+}
+function scoreTone(n) {
+  const v = Number.isFinite(+n) ? Math.trunc(+n) : 0;
+  return v > 0 ? 'pos' : v < 0 ? 'neg' : 'zero';
+}
+function clampPop(x, y, pw, ph, W, H, pad = 8) {
+  const maxX = Math.max(pad, (W || 0) - (pw || 0) - pad);
+  const maxY = Math.max(pad, (H || 0) - (ph || 0) - pad);
+  return [Math.min(maxX, Math.max(pad, x)), Math.min(maxY, Math.max(pad, y))];
+}
+function popAnchor(seatBox, pw, ph, W, H, pad = 8) {
+  const cx = ((seatBox?.l || 0) + (seatBox?.r || 0)) / 2;
+  const below = (seatBox?.b || 0) + 8;
+  const above = (seatBox?.t || 0) - (ph || 0) - 8;
+  let x = cx - (pw || 0) / 2;
+  let y = below;
+  if (y + (ph || 0) > (H || 0) - pad && above >= pad) y = above;
+  return clampPop(x, y, pw, ph, W, H, pad);
+}
+
+function roundRows(hist) {
+  const rounds = Array.isArray(hist?.rounds) ? hist.rounds : [];
+  return rounds.filter(r => r && r.done !== false && !r.aborted).map(r => ({
+    i: r.i | 0,
+    deltas: Array.isArray(r.deltas) ? r.deltas.slice(0, 4) : [0, 0, 0, 0]
+  }));
+}
+
+function seatScoreModel(seat, G, hist, E, name) {
+  const s = seat | 0;
+  const live = G?.m && Array.isArray(G.m.sc) ? G.m.sc[s] : null;
+  const stored = Array.isArray(hist?.scores) ? hist.scores[s] : 0;
+  const score = Number.isFinite(live) ? live : (stored || 0);
+  const statsSrc = Array.isArray(hist?.stats) ? hist.stats[s] : null;
+  const dealer = typeof dealerBadgeOn === 'function' ? dealerBadgeOn(G, E, s) : !!(G?.m && G.m.dl === s);
+  const rounds = roundRows(hist);
+  return {
+    seat: s,
+    name: name || hist?.names?.[s] || G?.names?.[s] || (SCORE_WIND[s] + '家'),
+    wind: SCORE_WIND[s] || '',
+    dealer,
+    score,
+    win: statsSrc?.win | 0,
+    zimo: statsSrc?.zimo | 0,
+    fang: statsSrc?.fang | 0,
+    rounds,
+    pending: !rounds.length
+  };
+}
+
+function scorePopHtml(model, escFn) {
+  const esc = typeof escFn === 'function' ? escFn : (s => String(s ?? ''));
+  const tone = scoreTone(model.score);
+  const rounds = model.pending
+    ? '<p class="spempty">本場尚未結算</p>'
+    : `<ol class="sprounds">${model.rounds.map(r => {
+        const d = r.deltas[model.seat] | 0;
+        return `<li><span>第 ${r.i} 局</span><b class="${scoreTone(d)}">${fmtScore(d)}</b></li>`;
+      }).join('')}</ol>`;
+  return `<header><i class="spav" style="--c:${SCORE_COL[model.seat] || SCORE_COL[0]}">${esc([...String(model.name)][0] || model.wind)}</i><div><b>${esc(model.name)}</b><span>${esc(model.wind)}家${model.dealer ? ' · 莊' : ''}</span></div></header>
+<p class="splab">本場正負點數</p>
+<p class="spscore ${tone}">${fmtScore(model.score)}</p>
+<p class="spstats"><span>胡 <b>${model.win}</b></span><span>自摸 <b>${model.zimo}</b></span><span>放槍 <b>${model.fang}</b></span></p>
+${rounds}`;
+}
+
+let scorePopSeat = -1;
+
+function scorePopOpen() { return scorePopSeat >= 0; }
+
+function closeScorePop() {
+  scorePopSeat = -1;
+  const pop = typeof $ === 'function' ? $('scorepop') : document.getElementById('scorepop');
+  const bg = typeof $ === 'function' ? $('scorepopbg') : document.getElementById('scorepopbg');
+  if (pop) { pop.hidden = true; pop.replaceChildren(); }
+  if (bg) bg.hidden = true;
+}
+
+function placeScorePop() {
+  if (!scorePopOpen()) return;
+  const pop = document.getElementById('scorepop');
+  const seatEl = document.getElementById('seat' + scorePopSeat);
+  if (!pop || pop.hidden || !seatEl || seatEl.hidden) { closeScorePop(); return; }
+  const box = typeof stageRect === 'function' ? stageRect(seatEl) : (() => {
+    const r = seatEl.getBoundingClientRect();
+    return { l: r.left, t: r.top, r: r.right, b: r.bottom };
+  })();
+  const pw = pop.offsetWidth || 220, ph = pop.offsetHeight || 180;
+  const sw = typeof W === 'number' ? W : (document.getElementById('stage')?.clientWidth || innerWidth);
+  const sh = typeof H === 'number' ? H : (document.getElementById('stage')?.clientHeight || innerHeight);
+  const [x, y] = popAnchor(box, pw, ph, sw, sh, 8);
+  pop.style.left = x + 'px';
+  pop.style.top = y + 'px';
+}
+
+function paintScorePop() {
+  if (!scorePopOpen() || !table) { closeScorePop(); return; }
+  const pop = document.getElementById('scorepop');
+  const bg = document.getElementById('scorepopbg');
+  if (!pop) return;
+  const G = table.G, seat = scorePopSeat, id = G?.seats?.[seat];
+  const plate = document.getElementById('seat' + seat)?.querySelector('.n')?.textContent?.trim();
+  let name = plate && plate !== '沒人' ? plate : '';
+  if (!name && id) {
+    if ((typeof isAuto === 'function' && isAuto(id)) || G.ap?.[seat]) name = '託管中';
+    else if (typeof isBot === 'function' && isBot(id)) name = G.personas?.[seat] || G.names?.[seat] || ('電腦' + String(id)[3]);
+    else if (id === table.me) name = table.name;
+    else name = (G.names?.[seat] && G.names[seat] !== '代打中') ? G.names[seat] : (SCORE_WIND[seat] + '家');
+  }
+  if (!name) name = SCORE_WIND[seat] + '家';
+  const model = seatScoreModel(seat, G, table.hist, table.E, name);
+  pop.innerHTML = scorePopHtml(model, typeof esc === 'function' ? esc : undefined);
+  pop.hidden = false;
+  if (bg) bg.hidden = false;
+  pop.dataset.seat = String(seat);
+  placeScorePop();
+}
+
+function toggleScorePop(seat) {
+  if (!table || table.G?.ph === 0) return;
+  if (scorePopSeat === seat) { closeScorePop(); return; }
+  scorePopSeat = seat | 0;
+  paintScorePop();
+}
+
+function bindScorePop() {
+  if (bindScorePop.done) return;
+  bindScorePop.done = true;
+  for (let i = 0; i < 4; i++) {
+    const el = document.getElementById('seat' + i);
+    if (!el) continue;
+    el.setAttribute('role', 'button');
+    el.setAttribute('tabindex', '0');
+    el.setAttribute('aria-label', '查看本場正負點數');
+    const open = e => {
+      if (e.target.closest?.('.kick')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      toggleScorePop(i);
+    };
+    el.addEventListener('pointerdown', e => { e.stopPropagation(); });
+    el.addEventListener('click', open);
+    el.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleScorePop(i); }
+    });
+  }
+  const bg = document.getElementById('scorepopbg');
+  if (bg) bg.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); closeScorePop(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && scorePopOpen()) { e.preventDefault(); closeScorePop(); } });
+}
+
+function hudScorePop() {
+  if (!table || table.G?.ph === 0 || document.getElementById('seats')?.hidden) { if (scorePopOpen()) closeScorePop(); return; }
+  if (document.getElementById('sum') && !document.getElementById('sum').hidden) { if (scorePopOpen()) closeScorePop(); return; }
+  if (scorePopOpen()) paintScorePop();
 }
 
 }
