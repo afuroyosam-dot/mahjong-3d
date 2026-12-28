@@ -28,6 +28,13 @@ async function checkHud(page, label) {
   await page.waitForSelector('#mic', { timeout: 8000 });
   const micText = await page.$eval('#mic', el => el.textContent.trim());
   assert.equal(micText, '麥克風關', label + ' 初始應為麥克風關');
+  const aiPower = await page.$eval('#aipower', el => {
+    const r = el.getBoundingClientRect();
+    return { text: el.textContent.trim(), w: r.width, h: r.height, x: r.left, y: r.top, right: r.right, vw: innerWidth };
+  });
+  assert.match(aiPower.text, /AI 互動關|AI 啟動中|AI 互動中/);
+  assert.ok(aiPower.w > 8 && aiPower.h > 8, label + ' AI 按鈕要看得到');
+  assert.ok(aiPower.x >= 0 && aiPower.y >= 0 && aiPower.right <= aiPower.vw + 2, label + ' AI 按鈕不可跑出畫面');
   const box = await page.$eval('#mic', el => {
     const r = el.getBoundingClientRect();
     return { w: r.width, h: r.height, x: r.left, y: r.top };
@@ -47,18 +54,23 @@ async function checkHud(page, label) {
     memToggle: document.getElementById('memtoggle')?.textContent,
     memWipe: document.getElementById('memwipe')?.textContent,
     memCopy: document.getElementById('memcopy')?.textContent,
-    memPaste: document.getElementById('mempaste')?.getAttribute('placeholder')
+    memPaste: document.getElementById('mempaste')?.getAttribute('placeholder'),
+    rosterSlots: document.querySelectorAll('#roster .slot').length,
+    memView: document.querySelectorAll('#memview details').length
   }));
   assert.match(panel.ptt, /自由開麥|按住說話/);
   assert.equal(panel.chat, '100');
   assert.equal(panel.call, '100');
-  assert.match(panel.ai, /AI 牌咖聊天/);
+  assert.match(panel.ai, /AI 互動/);
   assert.equal(panel.memTitle, 'AI 記憶');
   assert.match(panel.memCode, /^mem_/);
   assert.match(panel.memToggle, /記錄角色記憶/);
   assert.match(panel.memWipe, /清除我的 AI 記憶/);
   assert.equal(panel.memCopy, '複製');
   assert.match(panel.memPaste, /記憶碼/);
+  await page.waitForFunction(() => document.getElementById('roster')?.dataset.ready === '1' && document.querySelectorAll('#roster .slot').length === 3, { timeout: 6000 });
+  assert.equal(await page.$$eval('#roster .slot', els => els.length), 3);
+  assert.equal(await page.$$eval('#memview details', els => els.length), 6);
   await page.click('#memtoggle');
   const off = await page.$eval('#memtoggle', el => el.textContent);
   assert.match(off, /記錄角色記憶 關/);
@@ -67,6 +79,12 @@ async function checkHud(page, label) {
   const armed = await page.$eval('#memwipe', el => el.textContent);
   assert.match(armed, /再按一次確認清除/);
   await page.click('#memcopy');
+  await page.click('#aipower');
+  await page.waitForFunction(() => /AI 啟動中|AI 互動中|AI 啟動失敗/.test(document.getElementById('aipower')?.textContent || ''), { timeout: 4000 });
+  await page.waitForFunction(() => document.getElementById('aipower')?.textContent.includes('AI 互動中'), { timeout: 8000 });
+  const ready = await page.$eval('#aipower', el => el.classList.contains('ready'));
+  assert.equal(ready, true, label + ' 就緒後按鈕應轉綠');
+  await page.click('#aipower');
 
   await page.evaluate(() => {
     window.mjMic.showBubble(1, '衝啊今晚手氣旺', 4000);

@@ -1,5 +1,6 @@
 /* 防自觸：報牌／流程語音／AI 聊天播放期間暫停收音，並過濾剛唸過的牌名回音。 */
 export const GATE_TAIL_MS = 400;
+export const AI_GATE_TAIL_MS = 250;
 export const ECHO_WINDOW_MS = 1500;
 
 export const TILE_SPEECH = {
@@ -47,19 +48,18 @@ export function setGameVoiceBusy(gate, busy, now, clip) {
   if (!gate) return;
   gate.gameVoiceBusy = !!busy;
   if (busy && clip) noteCallout(gate, now, clip);
-  if (!busy && !gate.aiVoiceBusy) gate.busyUntil = now + GATE_TAIL_MS;
 }
 
 export function setAiVoiceBusy(gate, busy, now) {
   if (!gate) return;
   gate.aiVoiceBusy = !!busy;
-  if (!busy && !gate.gameVoiceBusy) gate.busyUntil = now + GATE_TAIL_MS;
+  if (!busy) gate.busyUntil = now + AI_GATE_TAIL_MS;
 }
 
 export function gateBusy(gate, now) {
   if (!gate) return false;
   pruneCallouts(gate, now);
-  return !!(gate.gameVoiceBusy || gate.aiVoiceBusy || now < gate.busyUntil);
+  return !!(gate.aiVoiceBusy || now < gate.busyUntil);
 }
 
 export function pruneCallouts(gate, now) {
@@ -84,9 +84,21 @@ export function isCalloutEcho(gate, now, text) {
   return false;
 }
 
+export function isBareCalloutSpeech(text) {
+  const raw = normSpeech(text);
+  if (!raw) return false;
+  const names = Object.values(TILE_SPEECH);
+  if (names.some(n => raw === n)) return true;
+  for (const aliases of Object.values(TILE_ALIASES)) {
+    if (aliases.some(a => raw === a)) return true;
+  }
+  return false;
+}
+
 export function shouldAcceptSpeech(gate, now, text) {
   if (gateBusy(gate, now)) return false;
   if (isCalloutEcho(gate, now, text)) return false;
+  if (gate?.gameVoiceBusy && isBareCalloutSpeech(text)) return false;
   const t = String(text || '').trim();
   return t.length >= 1;
 }

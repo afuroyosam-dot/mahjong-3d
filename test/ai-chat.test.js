@@ -77,7 +77,7 @@ assert.notEqual(line2, line);
 
 let now = 1_000_000;
 const spoken = [];
-const director = makeDirector({ now: () => now, rng: () => 0, tts: { apiKey: '' } });
+const director = makeDirector({ now: () => now, rng: () => 0.5, tts: { apiKey: '' } });
 const first = await director.onPlayerSpeech(table, '阿雄你好啊', p => spoken.push(p));
 assert.ok(first);
 assert.equal(first.t, 'ai_speak');
@@ -166,7 +166,7 @@ const llmFetch = async (url, opt) => {
 const spokenMem = [];
 const directorMem = makeDirector({
   now: () => now + 40000,
-  rng: () => 0,
+  rng: () => 0.5,
   tts: { apiKey: '', env: {} },
   llm: { env: { ...runpodEnv, MEMORY_DATA_DIR: memDir, LLM_TIMEOUT_MS: '12000' }, fetch: llmFetch, timeout: 2000 }
 });
@@ -229,7 +229,11 @@ const status = aiPublicStatus({
   ELEVENLABS_API_KEY: 'el-secret',
   CUSTOM_TTS_API_KEY: 'tts-secret'
 });
-assert.deepEqual(status, { llmProvider: 'runpod', ttsProvider: 'elevenlabs', memoryEnabled: true });
+assert.equal(status.llmProvider, 'runpod');
+assert.equal(status.ttsProvider, 'elevenlabs');
+assert.equal(status.memoryEnabled, true);
+assert.ok(['idle', 'warming', 'ready', 'error'].includes(status.readyState));
+assert.equal(typeof status.readyAt, 'number');
 const statusBlob = JSON.stringify(status);
 assert.equal(statusBlob.includes('rp-secret-key'), false);
 assert.equal(statusBlob.includes('el-secret'), false);
@@ -251,6 +255,8 @@ try {
   assert.equal(body.llmProvider, 'runpod');
   assert.equal(body.ttsProvider, 'elevenlabs');
   assert.equal(body.memoryEnabled, true);
+  assert.ok(['idle', 'warming', 'ready', 'error'].includes(body.readyState));
+  assert.equal(typeof body.readyAt, 'number');
   const liveBlob = JSON.stringify(body);
   assert.equal(liveBlob.includes('rp-secret-live'), false);
   assert.equal(liveBlob.includes('el-secret-live'), false);

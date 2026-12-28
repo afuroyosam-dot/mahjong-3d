@@ -62,6 +62,10 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 .seat.talk .spk{display:inline-block}
 .seat .bub,.ps .bub{display:none;position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);width:max-content;max-width:12em;padding:4px 8px;border-radius:10px;background:#fff6e6;color:#3a0f1a;font-size:13px;font-weight:700;line-height:1.25;white-space:nowrap;box-shadow:0 6px 14px #0007;z-index:6}
 .seat .bub:not([hidden]),.ps .bub:not([hidden]){display:block}
+#aipower{min-width:5.8em;padding:6px 10px;font-size:13px;background:#3a0f1acc;color:var(--dim)}
+#aipower.starting{background:#8a5a12;color:#fff;animation:micpulse 1.1s ease-in-out infinite}
+#aipower.ready{background:#1c8a62;color:#fff}
+#aipower.error{background:#8a2233;color:#fff}
 #mic{min-width:5.6em;padding:6px 10px;font-size:13px}
 #mic.live{background:#1c8a62;color:#fff;animation:micpulse 1.1s ease-in-out infinite}
 #mic.gated{background:#8a5a12;color:#fff}
@@ -82,9 +86,20 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 #aimem b{font-size:13px}
 #aimem .memrow{display:flex;gap:6px;align-items:center}
 #aimem code{flex:1;font-size:12px;color:var(--ink);overflow:hidden;text-overflow:ellipsis}
-#aimem input{width:100%;min-height:32px;border-radius:8px;background:#3a0f1acc;padding:4px 8px}
+#aimem input,#aimem select{width:100%;min-height:32px;border-radius:8px;background:#3a0f1acc;padding:4px 8px;color:var(--ink);-webkit-user-select:text;user-select:text}
 #aimem small{color:var(--dim);font-size:11px}
-.land #mic{min-width:4.8em;font-size:12px;padding:5px 8px}
+#aimem .slot{display:grid;gap:4px;padding:6px;border-radius:8px;background:#240b1366}
+#aimem .slothead{display:flex;gap:6px;align-items:center}
+#aimem .slothead span{font-size:12px;color:var(--dim);min-width:2.4em}
+#aimem details{border-radius:8px;background:#240b1366;padding:4px 6px}
+#aimem details summary{cursor:pointer;font-size:13px}
+#aimem ul{margin:4px 0 0;padding:0;list-style:none;display:grid;gap:3px}
+#aimem li{display:flex;gap:6px;align-items:flex-start;font-size:12px;line-height:1.3}
+#aimem li span{flex:1}
+#aimem li button{min-height:24px;min-width:24px;padding:0 6px;border-radius:6px;background:#3a0f1acc}
+.land #aimem .slot,.land #aimem details{padding:4px}
+.land #aimem input,.land #aimem select{min-height:28px;font-size:12px}
+.land #mic,.land #aipower{min-width:4.8em;font-size:12px;padding:5px 8px}
 .seat .kick,.ps .kick{display:none;min-width:36px;min-height:36px;padding:0 8px;border-radius:8px;background:#c4212d;color:#fff;font:700 16px/1 var(--sans);box-shadow:none}
 .seat .kick{display:none!important;pointer-events:none!important}
 .ps.hostkick{pointer-events:auto}
@@ -247,6 +262,7 @@ body.shake #stage{animation:shake .42s ease-in-out}
     <button class="tile" id="playauto" hidden aria-pressed="false">自動代打</button>
     <select class="flat" id="voice2" aria-label="語音"></select>
     <button class="flat" id="mic" aria-pressed="false">麥克風關</button>
+    <button class="flat" id="aipower" aria-pressed="false">AI 互動關</button>
     <button class="flat" id="snd" aria-pressed="true" aria-expanded="false" aria-controls="sndpanel">聲音開</button>
   </div>
   <div id="sndpanel" hidden>
@@ -254,14 +270,18 @@ body.shake #stage{animation:shake .42s ease-in-out}
     <button type="button" id="micmode" aria-pressed="false">自由開麥</button>
     <label>人聲／牌咖聊天<input id="chatvol" type="range" min="0" max="100" value="100"></label>
     <label>報牌語音<input id="callvol" type="range" min="0" max="100" value="100"></label>
-    <button type="button" id="aichat" aria-pressed="true">AI 牌咖聊天 開</button>
+    <button type="button" id="aichat" aria-pressed="false">AI 互動關</button>
     <div id="aimem">
       <b>AI 記憶</b>
       <div class="memrow"><span>記憶碼</span><code id="memcode">—</code><button type="button" id="memcopy">複製</button></div>
       <input id="mempaste" maxlength="48" placeholder="貼上其他裝置的記憶碼" aria-label="貼上記憶碼">
       <button type="button" id="memtoggle" aria-pressed="true">記錄角色記憶 開</button>
       <button type="button" id="memwipe">清除我的 AI 記憶</button>
-      <small>阿雄、小柔、阿凱只記得你這份私人記憶，不會看到手牌。</small>
+      <b>角色陣容</b>
+      <div id="roster"></div>
+      <b>查看 AI 記了什麼</b>
+      <div id="memview"></div>
+      <small>你選的三位牌咖只記得你這份私人記憶，不會看到手牌。</small>
     </div>
   </div>
   <button class="tile" id="preset" hidden>洗牌預設<small></small></button>

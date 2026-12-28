@@ -43,7 +43,7 @@ npm test
 | `MEMORY_DATA_DIR` | 每位玩家的私人角色記憶 JSON 目錄 | `data/memory` |
 | `ICE_SERVERS_JSON` | WebRTC STUN/TURN 清單 JSON | Google / Cloudflare STUN |
 
-`GET /healthz` 回 `ok`，可給主機做健康檢查。`GET /api/ai-status` 回 `{ llmProvider, ttsProvider, memoryEnabled }`，不含任何金鑰。
+`GET /healthz` 回 `ok`，可給主機做健康檢查。`GET /api/ai-status` 回 `{ llmProvider, ttsProvider, memoryEnabled, readyState, readyAt }`，不含任何金鑰。`POST /api/ai-warmup` 會預熱目前設定的對話模型，並回報 `idle | warming | ready | error`。`GET /api/ai-templates` 回六位牌咖模板。`GET/PUT /api/ai-memory/:playerMemoryId` 讀寫該玩家的私人陣容與角色記憶；`PUT /api/ai-memory/:playerMemoryId/roster` 儲存三個座位模板；`DELETE /api/ai-memory/:playerMemoryId/entry` 刪除單則事實或恩怨。
 
 語音合成只把 AI 要唸的那一句台詞送給 TTS；角色記憶留在伺服器磁碟，不會寫進 TTS 請求。
 

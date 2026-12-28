@@ -34,7 +34,10 @@ export function makeMicSystem(hooks = {}) {
   let micOn = false, ptt = storeGet('mj-ptt', '0') === '1', holding = false;
   let chatVol = +storeGet('mj-chat-vol', '1') || 1;
   let callVol = +storeGet('mj-call-vol', '1') || 1;
-  let aiChat = storeGet('mj-ai-chat', '1') !== '0';
+  let aiChat = storeGet('mj-ai-chat', '0') === '1';
+  let aiState = aiChat ? 'starting' : 'off';
+  let aiPoll = 0;
+  let greetedReady = false;
   let memoryId = ensurePlayerMemoryId();
   let memoryOn = window.__mjMemoryOn !== false;
   let wipeArmed = 0;
@@ -99,14 +102,12 @@ export function makeMicSystem(hooks = {}) {
   function noteGameVoice(busy, clip) {
     const now = performance.now();
     setGameVoiceBusy(gate, busy, now, clip);
-    if (busy) pauseListen();
-    else setTimeout(() => { if (!gateBusy(gate, performance.now())) resumeListen(); paintMicBtn(); }, GATE_TAIL_MS + 20);
     paintMicBtn();
   }
   function noteAiVoice(busy) {
     setAiVoiceBusy(gate, busy, performance.now());
     if (busy) pauseListen();
-    else setTimeout(() => { if (!gateBusy(gate, performance.now())) resumeListen(); paintMicBtn(); }, GATE_TAIL_MS + 20);
+    else setTimeout(() => { if (!gateBusy(gate, performance.now())) resumeListen(); paintMicBtn(); }, AI_GATE_TAIL_MS + 20);
     paintMicBtn();
   }
 
@@ -170,7 +171,7 @@ export function makeMicSystem(hooks = {}) {
     rec = new SR();
     rec.lang = 'zh-TW'; rec.continuous = true; rec.interimResults = false;
     rec.onresult = e => {
-      if (!micOn || gated() || (ptt && !holding)) return;
+      if (!micOn || gateBusy(gate, performance.now()) || (ptt && !holding)) return;
       const last = e.results[e.results.length - 1];
       const text = last?.[0]?.transcript || '';
       if (text) acceptText(text);
@@ -180,13 +181,18 @@ export function makeMicSystem(hooks = {}) {
     try { rec.start(); recOn = true; } catch { startVad(); }
   }
 
+  let silentSince = 0;
   function startVad() {
     if (vadTimer) return;
     vadTimer = setInterval(() => {
-      if (!micOn || gated() || (ptt && !holding) || !stream) return;
-      if (localLv > 0.07) beginChunk();
-      else if (mediaRec && mediaRec.state === 'recording' && localLv < 0.035) endChunk();
-    }, 180);
+      if (!micOn || (ptt && !holding) || !stream) return;
+      if (gate.aiVoiceBusy) return;
+      if (localLv > 0.07) { silentSince = 0; beginChunk(); }
+      else if (mediaRec && mediaRec.state === 'recording' && localLv < 0.035) {
+        if (!silentSince) silentSince = Date.now();
+        else if (Date.now() - silentSince >= 520) { silentSince = 0; endChunk(); }
+      }
+    }, 120);
   }
 
   function beginChunk() {
@@ -198,7 +204,7 @@ export function makeMicSystem(hooks = {}) {
       mediaRec.onstop = async () => {
         const blob = new Blob(chunks, { type: mediaRec?.mimeType || 'audio/webm' });
         mediaRec = null;
-        if (blob.size < 800 || gated()) return;
+        if (blob.size < 800 || gate.aiVoiceBusy) return;
         try {
           const r = await fetch('/api/stt', { method: 'POST', headers: { 'content-type': blob.type || 'audio/webm' }, body: blob });
           const j = await r.json();
@@ -235,7 +241,7 @@ export function makeMicSystem(hooks = {}) {
 
   function paintPanel() {
     const pttBtn = $('micmode'); if (pttBtn) { pttBtn.textContent = ptt ? '按住說話' : '自由開麥'; pttBtn.setAttribute('aria-pressed', ptt ? 'true' : 'false'); }
-    const ai = $('aichat'); if (ai) { ai.textContent = aiChat ? 'AI 牌咖聊天 開' : 'AI 牌咖聊天 關'; ai.setAttribute('aria-pressed', aiChat ? 'true' : 'false'); }
+    paintAiPower();
     if ($('chatvol')) $('chatvol').value = String(Math.round(chatVol * 100));
     if ($('callvol')) $('callvol').value = String(Math.round(callVol * 100));
     if ($('memcode')) $('memcode').textContent = maskMemoryId(memoryId);
@@ -268,7 +274,8 @@ export function makeMicSystem(hooks = {}) {
     });
     $('sndmaster')?.addEventListener('click', () => hooks.toggleSound?.());
     $('micmode')?.addEventListener('click', () => setPtt(!ptt));
-    $('aichat')?.addEventListener('click', () => { aiChat = !aiChat; storeSet('mj-ai-chat', aiChat ? '1' : '0'); paintPanel(); });
+    $('aichat')?.addEventListener('click', () => toggleAiChat());
+    $('aipower')?.addEventListener('click', () => toggleAiChat());
     $('memcopy')?.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(memoryId); hooks.note?.('記憶碼已複製，可在其他裝置貼上。'); }
       catch { hooks.note?.('記憶碼：' + memoryId); }
@@ -277,7 +284,7 @@ export function makeMicSystem(hooks = {}) {
       const next = String(e.target.value || '').trim();
       if (!MEM_RE.test(next)) { hooks.note?.('記憶碼格式不對。'); return; }
       memoryId = next; storeSet('mj-player-memory-id', memoryId); e.target.value = '';
-      syncMemory(); paintPanel(); hooks.note?.('已換上這組記憶碼。');
+      syncMemory(); paintPanel(); refreshMemoryUi(); hooks.note?.('已換上這組記憶碼。');
     });
     $('memtoggle')?.addEventListener('click', () => {
       memoryOn = !memoryOn; storeSet('mj-memory-on', memoryOn ? '1' : '0');
@@ -296,6 +303,7 @@ export function makeMicSystem(hooks = {}) {
       } catch {}
       hooks.memoryWipe?.(memoryId);
       if (btn) btn.textContent = '清除我的 AI 記憶';
+      refreshMemoryUi();
       hooks.note?.('已清除你的 AI 記憶。');
     });
     $('chatvol')?.addEventListener('input', e => { chatVol = (+e.target.value || 0) / 100; storeSet('mj-chat-vol', String(chatVol)); chat.setVolume(chatVol); hooks.setChatVol?.(chatVol); });
@@ -305,10 +313,181 @@ export function makeMicSystem(hooks = {}) {
       if (p.contains(e.target) || e.target.id === 'snd') return;
       p.hidden = true;
     });
-    paintPanel(); paintMicBtn();
+    $('snd')?.addEventListener('click', () => { if (!$('sndpanel')?.hidden) refreshMemoryUi(); });
+    $('roster')?.addEventListener('change', onRosterEdit);
+    $('roster')?.addEventListener('input', onRosterEdit);
+    $('memview')?.addEventListener('click', onMemoryDelete);
+    $('memview')?.addEventListener('toggle', e => { if (e.target?.open) refreshMemoryUi(); }, true);
+    paintPanel(); paintMicBtn(); paintAiPower();
     chat.setVolume(chatVol);
     hooks.setChatVol?.(chatVol);
     hooks.setCallVol?.(callVol);
+    if (aiChat) toggleAiChat(true);
+  }
+
+  let templates = [];
+  let banterLevels = ['安靜', '適中', '愛嘴'];
+  let roster = [
+    { actor: 'hardy', name: '阿雄', note: '', banter: '適中' },
+    { actor: 'lucy', name: '小柔', note: '', banter: '適中' },
+    { actor: 'xiaobao', name: '阿凱', note: '', banter: '適中' }
+  ];
+  let memoryView = null;
+  let rosterSaveTimer = 0;
+  let rosterDirty = false;
+
+  function templateOf(actor) { return templates.find(t => t.actor === actor) || { actor, name: actor, title: '' }; }
+
+  async function refreshMemoryUi() {
+    try {
+      if (!templates.length) {
+        const cat = await fetch('/api/ai-templates').then(r => r.json());
+        templates = cat.templates || [];
+        if (Array.isArray(cat.defaultRoster) && cat.defaultRoster.length === 3) roster = cat.defaultRoster;
+        if (Array.isArray(cat.banter)) banterLevels = cat.banter;
+      }
+      const res = await fetch('/api/ai-memory/' + encodeURIComponent(memoryId));
+      if (res.ok) {
+        const data = await res.json();
+        if (!rosterDirty && Array.isArray(data.roster) && data.roster.length === 3) roster = data.roster;
+        memoryView = data;
+      }
+    } catch {}
+    paintRoster();
+    paintMemoryViewer();
+    if ($('roster')) $('roster').dataset.ready = '1';
+  }
+
+  function paintRoster() {
+    const box = $('roster'); if (!box) return;
+    const used = new Set(roster.map(s => s.actor));
+    box.innerHTML = roster.map((slot, i) => {
+      const opts = templates.map(t => {
+        const taken = used.has(t.actor) && t.actor !== slot.actor;
+        return `<option value="${t.actor}" ${t.actor === slot.actor ? 'selected' : ''} ${taken ? 'disabled' : ''}>${t.name}（${t.title}）</option>`;
+      }).join('');
+      const banter = banterLevels.map(b => `<option value="${b}" ${b === slot.banter ? 'selected' : ''}>${b}</option>`).join('');
+      return `<div class="slot" data-slot="${i}"><div class="slothead"><span>座位${i + 1}</span><select data-k="actor" aria-label="座位${i + 1}角色">${opts}</select></div><input data-k="name" maxlength="10" value="${escapeAttr(slot.name)}" placeholder="自訂名字" aria-label="座位${i + 1}名字"><input data-k="note" maxlength="80" value="${escapeAttr(slot.note)}" placeholder="關係備註，最多80字" aria-label="座位${i + 1}備註"><select data-k="banter" aria-label="座位${i + 1}嘴砲頻率">${banter}</select></div>`;
+    }).join('');
+  }
+
+  function paintMemoryViewer() {
+    const box = $('memview'); if (!box) return;
+    const personas = memoryView?.personas || {};
+    const order = templates.length ? templates : roster.map(s => ({ actor: s.actor, name: s.name }));
+    box.innerHTML = order.map(t => {
+      const p = personas[t.actor] || { summary: '', facts: [], grudges: [] };
+      const slot = roster.find(s => s.actor === t.actor);
+      const title = slot?.name || t.name;
+      const facts = (p.facts || []).map((f, i) => `<li><span>${escapeHtml(f)}</span><button type="button" data-actor="${t.actor}" data-kind="fact" data-index="${i}" aria-label="忘掉這則">×</button></li>`).join('') || '<li><span>還沒記下事情</span></li>';
+      const grudges = (p.grudges || []).map((g, i) => `<li><span>${escapeHtml(g)}</span><button type="button" data-actor="${t.actor}" data-kind="grudge" data-index="${i}" aria-label="忘掉這則恩怨">×</button></li>`).join('') || '<li><span>還沒記下恩怨</span></li>';
+      return `<details data-actor="${t.actor}"><summary>${escapeHtml(title)}</summary><p>${escapeHtml(p.summary || '還沒有關係摘要')}</p><ul>${facts}${grudges}</ul></details>`;
+    }).join('');
+  }
+
+  function escapeHtml(s) { return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function escapeAttr(s) { return escapeHtml(s); }
+
+  function readRosterFromUi() {
+    const slots = [...($('roster')?.querySelectorAll('.slot') || [])];
+    return slots.map((el, i) => ({
+      actor: el.querySelector('[data-k=actor]')?.value || roster[i].actor,
+      name: el.querySelector('[data-k=name]')?.value || '',
+      note: el.querySelector('[data-k=note]')?.value || '',
+      banter: el.querySelector('[data-k=banter]')?.value || '適中'
+    }));
+  }
+
+  function onRosterEdit(e) {
+    const next = readRosterFromUi();
+    const actors = next.map(s => s.actor);
+    if (new Set(actors).size !== 3) { paintRoster(); hooks.note?.('同一桌不能坐兩個一樣的角色。'); return; }
+    roster = next;
+    rosterDirty = true;
+    if (e?.target?.dataset?.k === 'actor') {
+      const t = templateOf(e.target.value);
+      const slot = e.target.closest('.slot');
+      const name = slot?.querySelector('[data-k=name]');
+      if (name && (!name.value || templates.some(x => x.name === name.value))) name.value = t.name;
+      roster = readRosterFromUi();
+      paintRoster();
+    }
+    clearTimeout(rosterSaveTimer);
+    rosterSaveTimer = setTimeout(saveRosterNow, 280);
+  }
+
+  async function saveRosterNow() {
+    try {
+      const res = await fetch('/api/ai-memory/' + encodeURIComponent(memoryId) + '/roster', {
+        method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ roster })
+      });
+      const data = await res.json();
+      if (data?.ok) { memoryView = data; if (data.roster) roster = data.roster; rosterDirty = false; paintRoster(); paintMemoryViewer(); }
+    } catch {}
+  }
+
+  async function onMemoryDelete(e) {
+    const btn = e.target.closest('button[data-kind]');
+    if (!btn) return;
+    try {
+      const res = await fetch('/api/ai-memory/' + encodeURIComponent(memoryId) + '/entry', {
+        method: 'DELETE', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ actor: btn.dataset.actor, kind: btn.dataset.kind, index: +btn.dataset.index })
+      });
+      const data = await res.json();
+      if (data?.ok) { memoryView = data; paintMemoryViewer(); }
+    } catch {}
+  }
+
+  function paintAiPower() {
+    const label = aiHudLabel(aiChat ? aiState : 'off');
+    for (const id of ['aipower', 'aichat']) {
+      const btn = $(id); if (!btn) continue;
+      btn.textContent = label;
+      btn.setAttribute('aria-pressed', aiChat ? 'true' : 'false');
+      btn.classList.toggle('starting', aiChat && (aiState === 'starting' || aiState === 'warming'));
+      btn.classList.toggle('ready', aiChat && aiState === 'ready');
+      btn.classList.toggle('error', aiChat && aiState === 'error');
+    }
+  }
+
+  function greetReady() {
+    if (greetedReady) return;
+    greetedReady = true;
+    hooks.note?.('AI 互動聊天已就緒');
+    const personas = hooks.tablePersonas?.() || [];
+    const seats = hooks.tableSeats?.() || [];
+    const seat = personas.findIndex((n, s) => n && /^bot\d$/.test(seats[s] || ''));
+    if (seat >= 0) showBubble(seat, (personas[seat] || '牌咖') + '在聽', 2600);
+  }
+
+  async function pollAiReady() {
+    try {
+      const st = await fetch('/api/ai-status').then(r => r.json());
+      if (!aiChat) return;
+      if (st.readyState === 'ready') { aiState = 'ready'; paintAiPower(); greetReady(); return; }
+      if (st.readyState === 'error') { aiState = 'error'; paintAiPower(); return; }
+      aiState = st.readyState === 'warming' ? 'starting' : 'starting';
+      paintAiPower();
+    } catch {}
+    if (aiChat && aiState !== 'ready' && aiState !== 'error') aiPoll = setTimeout(pollAiReady, 700);
+  }
+
+  async function toggleAiChat(force) {
+    const next = force == null ? !aiChat : !!force;
+    aiChat = next;
+    storeSet('mj-ai-chat', aiChat ? '1' : '0');
+    clearTimeout(aiPoll);
+    if (!aiChat) {
+      aiState = 'off'; greetedReady = false; paintAiPower();
+      hooks.aiChatPref?.(false);
+      return;
+    }
+    aiState = 'starting'; greetedReady = false; paintAiPower();
+    hooks.aiChatPref?.(true);
+    hooks.aiWarmup?.();
+    try { await fetch('/api/ai-warmup', { method: 'POST' }); } catch {}
+    pollAiReady();
   }
 
   async function playAiSpeak(msg) {
@@ -330,20 +509,33 @@ export function makeMicSystem(hooks = {}) {
       const raw = Uint8Array.from(atob(msg.audioB64), c => c.charCodeAt(0));
       if (ac) {
         const buf = await ac.decodeAudioData(raw.buffer.slice(0));
-        const src = ac.createBufferSource(), g = ac.createGain();
-        src.buffer = buf; g.gain.value = chatVol; src.connect(g).connect(ac.destination); src.start();
+        const src = ac.createBufferSource(), g = ac.createGain(), comp = ac.createDynamicsCompressor();
+        src.buffer = buf; g.gain.value = aiSpeakGain(chatVol);
+        comp.threshold.value = -18; comp.knee.value = 12; comp.ratio.value = 3; comp.attack.value = 0.003; comp.release.value = 0.18;
+        src.connect(g).connect(comp).connect(ac.destination); src.start();
         aiSpeak[seat] = { until: performance.now() + buf.duration * 1000 + 200 };
         src.onended = done;
         return;
       }
       const a = new Audio(URL.createObjectURL(new Blob([raw], { type: 'audio/mpeg' })));
-      a.volume = chatVol; a.onended = done; await a.play();
+      a.volume = Math.min(1, aiSpeakGain(chatVol)); a.onended = done; await a.play();
     } catch { setTimeout(done, 1600); }
   }
 
   function onNet(msg) {
     if (!msg) return;
-    if (msg.t === 'ai_speak') { playAiSpeak(msg); return; }
+    if (msg.t === 'ai_thinking') { showBubble(msg.seat, '…', 8000); return; }
+    if (msg.t === 'ai_ready') {
+      if (!aiChat) return;
+      if (msg.readyState === 'ready' || msg.ok) { aiState = 'ready'; paintAiPower(); greetReady(); }
+      else if (msg.readyState === 'error') { aiState = 'error'; paintAiPower(); }
+      return;
+    }
+    if (msg.t === 'ai_speak') {
+      playAiSpeak(msg);
+      if (!$('sndpanel')?.hidden) setTimeout(refreshMemoryUi, 400);
+      return;
+    }
     if (String(msg.t || '').startsWith('rtc_')) chat.onSignal(msg);
   }
 
@@ -369,6 +561,8 @@ export function makeMicSystem(hooks = {}) {
     get callVol() { return callVol; },
     get chatVol() { return chatVol; },
     get aiChat() { return aiChat; },
+    get aiState() { return aiState; },
+    toggleAiChat,
     get memoryId() { return memoryId; },
     get memoryOn() { return memoryOn; },
     gated, paintMicBtn
