@@ -140,6 +140,7 @@ function hudTing() {
   }
   if (info.hint && tingHintKey !== String(table.E.q)) tingHintKey = String(table.E.q);
   if (!info.hint) tingHintKey = '';
+  if (typeof placeSortBtn === 'function') placeSortBtn();
   placeTingHud();
   paintTingMarks();
   highlightTingWin();
@@ -178,15 +179,18 @@ function placeTingHud() {
   const panel = $('tingpanel');
   if (panel && !panel.hidden) {
     panel.style.top = ''; panel.style.bottom = ''; panel.style.left = '';
-    const blockers = ['playauto', 'sortb', 'tingbtn', 'bar', 'seat0', 'seat1', 'seat2', 'seat3']
-      .map(id => tingBox($(id))).filter(Boolean);
-    for (let n = 0; n < 8; n++) {
+    const blockerIds = ['playauto', 'sortb', 'tingbtn', 'bar', 'seat0', 'seat1', 'seat2', 'seat3'];
+    for (let n = 0; n < 10; n++) {
       const box = tingBox(panel); if (!box) break;
-      const hit = blockers.find(b => tingHits(box, b));
-      if (!hit) break;
+      const hitId = blockerIds.find(id => tingHits(box, tingBox($(id))));
+      if (!hitId) break;
       if (document.body.classList.contains('land')) {
-        const cur = parseFloat(panel.style.left || getComputedStyle(panel).left) || 8;
-        panel.style.left = (cur + 10) + 'px';
+        if (hitId === 'playauto' && typeof stageRect === 'function') {
+          panel.style.left = (stageRect($('playauto')).r + 8) + 'px';
+        } else {
+          const cur = parseFloat(panel.style.left || getComputedStyle(panel).left) || 8;
+          panel.style.left = (cur + 12) + 'px';
+        }
       } else {
         const cur = parseFloat(panel.style.bottom || getComputedStyle(panel).bottom) || 260;
         panel.style.bottom = (cur + 8) + 'px';
