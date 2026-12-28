@@ -39,8 +39,8 @@ function packPose(pose) {
   const qdot = Math.abs(a[0].q[0] * b[0].q[0] + a[0].q[1] * b[0].q[1] + a[0].q[2] * b[0].q[2] + a[0].q[3] * b[0].q[3]);
   const ang = 2 * Math.acos(Math.min(1, qdot));
   const degPerSec = ang / 0.4 * 180 / Math.PI;
-  assert.ok(degPerSec < 160, '靜止持骰轉速應能看清牌面，實際 ' + degPerSec.toFixed(1) + ' deg/s');
-  assert.ok(degPerSec > 35, '靜止持骰仍應緩慢轉動，實際 ' + degPerSec.toFixed(1) + ' deg/s');
+  assert.ok(degPerSec < 72, '靜止持骰轉速應能看清牌面，實際 ' + degPerSec.toFixed(1) + ' deg/s');
+  assert.ok(degPerSec > 16, '靜止持骰仍應緩慢轉動，實際 ' + degPerSec.toFixed(1) + ' deg/s');
 }
 
 console.log('dice interp ok');
