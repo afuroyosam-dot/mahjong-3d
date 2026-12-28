@@ -5,7 +5,7 @@ window.claude = (() => {
   let ws = null, me = '', token = '', up = false, wait = 500, ready;
   const first = new Promise(r => ready = r);
   const conn = new Set(), lobbySubs = new Set();
-  let lobbyTables = [], tableHandler = null, poseHandler = null, rejectHandler = null, kickHandler = null, washHandler = null, rtcHandler = null, tableCode = '', lastSt = null, lastPose = null;
+  let lobbyTables = [], tableHandler = null, poseHandler = null, rejectHandler = null, kickHandler = null, washHandler = null, rtcHandler = null, archHandler = null, tableCode = '', lastSt = null, lastPose = null;
   const tabId = (() => { try { let id = sessionStorage.getItem('mj-tab'); if (!id) { id = Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem('mj-tab', id); } return id; } catch { return 'tab'; } })();
   const readToken = () => {
     try {
@@ -48,6 +48,7 @@ window.claude = (() => {
       }
       if (m.t === 'lb') { lobbyTables = m.tables || []; lobbySubs.forEach(f => f(lobbyTables)); return; }
       if (m.t === 'st') { lastSt = m; tableHandler?.(m); return; }
+      if (m.t === 'arch' || m.t === 'replay') { archHandler?.(m); return; }
       if (m.t === 'wi' || m.t === 'wc' || m.t === 'w0' || m.t === 'wp') { washHandler?.(m); return; }
       if (m.t === 'pong') return;
       if (m.t === 'no') { rejectHandler?.(m); return; }
@@ -91,6 +92,17 @@ window.claude = (() => {
     onReject(f) { rejectHandler = f; },
     onKick(f) { kickHandler = f; },
     onRtc(f) { rtcHandler = f; },
+    onArch(f) { archHandler = f; },
+    async fetchArchive(code) {
+      const c = String(code || tableCode).replace(/^table-/, '');
+      const r = await fetch('/api/archive/' + c);
+      return r.json();
+    },
+    async fetchReplay(code, round) {
+      const c = String(code || tableCode).replace(/^table-/, '');
+      const r = await fetch('/api/archive/' + c + '/replay/' + round);
+      return r.json();
+    },
     rtc(m) { post(m); },
     speech(text) { post({ t: 'player_speech', text }); },
     bargeIn() { post({ t: 'ai_barge_in' }); },

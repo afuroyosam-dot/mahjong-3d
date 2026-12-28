@@ -26,6 +26,8 @@ const STT_MAX = 1500 * 1024;
 
 const X = await loadEngine();
 const tables = new Map();
+const archives = new Map();
+const ARCHIVE_TTL = 45 * 60 * 1000;
 const users = new Map();
 const byId = new Map();
 const lobby = new Set();
@@ -43,6 +45,28 @@ function readBody(q, limit) {
 const server = http.createServer(async (q, s) => {
   let p, voiceV = ''; try { const u = new URL(q.url, 'http://x'); p = decodeURIComponent(u.pathname); voiceV = u.searchParams.get('v') || ''; } catch { s.writeHead(400).end(); return; }
   if (p === '/healthz') { s.end('ok'); return; }
+  const archRoute = /^\/api\/archive\/(?:table-)?(\d{4})(?:\/replay\/(\d+))?$/.exec(p);
+  if (archRoute) {
+    const code = 'table-' + archRoute[1], roundNo = archRoute[2] ? +archRoute[2] : 0;
+    const json = (codeN, obj) => s.writeHead(codeN, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' }).end(JSON.stringify(obj));
+    const tb = tables.get(code);
+    const stored = archives.get(code);
+    if (tb) {
+      if (!roundNo) { json(200, tb.archivePayload()); return; }
+      const r = tb.replayPayload(roundNo);
+      json(r.ok ? 200 : 403, r);
+      return;
+    }
+    if (stored && Date.now() - stored.at < ARCHIVE_TTL) {
+      if (!roundNo) { json(200, stored.archive); return; }
+      const replay = stored.replays[roundNo];
+      if (!replay) { json(404, { ok: false, why: '沒有這一局的回放' }); return; }
+      json(200, { ok: true, replay, record: stored.records[roundNo] || null });
+      return;
+    }
+    json(404, { ok: false, why: '找不到這間房間的紀錄' });
+    return;
+  }
   if (p === '/api/rtc-config') {
     s.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' }).end(JSON.stringify({ iceServers: iceServersFromEnv() }));
     return;
@@ -227,6 +251,20 @@ function pushTable(tb) {
   if (tb.G.ph === 2) tb.washNeedSnap = false;
 }
 
+function stashArchive(tb) {
+  if (!tb?.roomEnded) return;
+  const archive = tb.archivePayload();
+  const replays = {}, records = {};
+  for (const n of archive.ready || []) {
+    const r = tb.replayPayload(n);
+    if (r.ok) { replays[n] = r.replay; records[n] = r.record; }
+  }
+  archives.set(tb.code, { at: Date.now(), archive, replays, records });
+}
+function sweepArchives() {
+  const now = Date.now();
+  for (const [code, a] of archives) if (now - a.at > ARCHIVE_TTL) archives.delete(code);
+}
 function ensureTable(code) {
   let tb = tables.get(code);
   if (!tb) { tb = new Table(X, code, { fast: FAST }); tables.set(code, tb); }
@@ -396,6 +434,8 @@ wss.on('connection', ws => {
       const r = tb.intent(u.id, m);
       if (!r.ok) send(u, { t: 'no', why: r.why || '不行' });
       else {
+        if (m.k === 'arch') send(u, { t: 'arch', ...(r.archive || tb.archivePayload()) });
+        if (m.k === 'replay') send(u, { t: 'replay', round: m.r | 0, replay: r.replay, record: r.record });
         tb.dirty = true;
         if (m.k !== 'h' && m.k !== 'wi') {
           tb.forcePush = true; tb.forceJson = true;
@@ -436,7 +476,11 @@ setInterval(() => {
       return u?.aiChatOn;
     });
     if (aiOn) for (const ev of evs) director.onGameEvent(tb, ev, payload => castTable(tb, payload)).catch(() => {});
-    if (tb.closeIfDeserted()) { director.drop(code); tables.delete(code); castLobby(); continue; }
+    if (tb.archiveExpired?.()) { archives.delete(code); }
+    if (tb.closeIfDeserted()) {
+      if (tb.roomEnded) stashArchive(tb);
+      director.drop(code); tables.delete(code); castLobby(); continue;
+    }
     const sim = tb.needsSim();
     const simGap = FAST ? 33 : (tb.G.ph === 11 || tb.G.ph === 12 ? 25 : 33);
     if (!tb.dirty && !sim) continue;
@@ -447,7 +491,8 @@ setInterval(() => {
 }, FAST ? 20 : 25);
 
 setInterval(() => { for (const ws of wss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.ping(); } }, 10000);
+setInterval(sweepArchives, 60 * 1000);
 
 server.listen(PORT, '0.0.0.0', () => console.log(`手洗麻將：http://localhost:${PORT}`));
 
-export { tables, users };
+export { tables, users, archives };
