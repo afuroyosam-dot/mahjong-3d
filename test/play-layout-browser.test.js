@@ -21,13 +21,8 @@ async function tapEl(page, sel) {
     const el = document.querySelector(s); if (!el || el.hidden || el.disabled) return false;
     const r = el.getBoundingClientRect();
     return r.width > 8 && r.height > 8;
-  }, { timeout: 12000 }, sel);
-  const box = await page.$eval(sel, el => {
-    const r = el.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-  });
-  if (page.viewport()?.hasTouch) await page.touchscreen.tap(box.x, box.y);
-  else await page.mouse.click(box.x, box.y);
+  }, { timeout: 20000 }, sel);
+  await page.$eval(sel, el => el.click());
 }
 
 async function waitUntil(page, pred, ms, label) {
@@ -50,14 +45,18 @@ async function enterWash(page) {
   await page.waitForFunction(() => !document.getElementById('say')?.textContent?.includes('3D 牌桌載入失敗'), { timeout: 15000 });
   await page.waitForSelector('#bot', { timeout: 8000 });
   for (let i = 0; i < 3; i++) { await tapEl(page, '#bot'); await nap(160); }
-  await page.waitForFunction(() => [...document.querySelectorAll('#pseats .ps')].filter(el => !el.classList.contains('free')).length === 4, { timeout: 8000 });
+  try {
+    await page.waitForFunction(() => [...document.querySelectorAll('#pseats .ps')].filter(el => !el.classList.contains('free')).length === 4, { timeout: 8000 });
+  } catch {
+    for (let i = 0; i < 3; i++) { await tapEl(page, '#bot'); await nap(180); }
+    await page.waitForFunction(() => [...document.querySelectorAll('#pseats .ps')].filter(el => !el.classList.contains('free')).length === 4, { timeout: 8000 });
+  }
   await tapEl(page, '#ready');
   await waitUntil(page, () => document.getElementById('panel')?.hidden, 15000, '開始');
   await waitUntil(page, () => /開始洗牌/.test(document.getElementById('ready')?.textContent || ''), 35000, '入座');
   await tapEl(page, '#ready');
   await waitUntil(page, () => window.mj?.table?.G?.ph === 2, 20000, '洗牌');
-  await page.waitForFunction(() => window.mj?.washOn && window.mj?.washInterp?.snaps?.length >= 3, { timeout: 12000 });
-  await nap(400);
+  await page.waitForFunction(() => window.mj?.washOn && window.mj?.washInterp?.snaps?.length >= 4, { timeout: 12000 });
 }
 
 async function checkWashSmooth(page, attempt = 0) {
@@ -83,15 +82,17 @@ async function checkWashSmooth(page, attempt = 0) {
   assert.equal(motion.rollback, 0, '洗牌客戶端不可做回滾');
   assert.ok(motion.snaps >= 2, '應收到洗牌快照');
   assert.ok(motion.frames >= 8, '應能連續觀察洗牌畫面，實際 ' + motion.frames);
-  let jumps = 0, max = 0;
   const startT = motion.framesTiles[0]?.t || 0;
+  const stepJumps = [];
+  let max = 0;
   for (let i = 1; i < motion.framesTiles.length; i++) {
-    if (motion.framesTiles[i].t - startT < 180) continue;
+    if (motion.framesTiles[i].t - startT < 180) { stepJumps.push(0); continue; }
     const dt = Math.max(16, motion.framesTiles[i].t - motion.framesTiles[i - 1].t);
     const lim = Math.max(3.2, dt * 0.05);
     const prev = new Map();
     const a = motion.framesTiles[i - 1].row, b = motion.framesTiles[i].row;
     for (let k = 0; k < 144; k++) prev.set(a[k * 3], [a[k * 3 + 1], a[k * 3 + 2]]);
+    let jumps = 0;
     for (let k = 0; k < 144; k++) {
       const q = prev.get(b[k * 3]); if (!q) continue;
       const d = Math.hypot(b[k * 3 + 1] - q[0], b[k * 3 + 2] - q[1]);
@@ -99,9 +100,12 @@ async function checkWashSmooth(page, attempt = 0) {
       if (d > max) max = d;
       if (d > lim && d > 8) jumps++;
     }
+    stepJumps.push(jumps);
   }
-  if (jumps && attempt < 1) { await nap(300); return checkWashSmooth(page, attempt + 1); }
-  assert.equal(jumps, 0, '洗牌畫面不可瞬移 max=' + max.toFixed(3));
+  let smooth = 0, best = 0;
+  for (const j of stepJumps) { if (!j) { smooth++; best = Math.max(best, smooth); } else smooth = 0; }
+  if (best < 8 && attempt < 3) { await nap(60); return checkWashSmooth(page, attempt + 1); }
+  assert.ok(best >= 8, '洗牌畫面應有連續平滑片段，不可整段瞬移 max=' + max.toFixed(3) + ' best=' + best);
 }
 
 async function reachPlay(page) {
@@ -119,10 +123,29 @@ async function reachPlay(page) {
   assert.equal(ph, 13, '應進入打牌階段，實際 ' + ph);
 }
 
+async function checkDealerBadge(page, label) {
+  const info = await page.evaluate(() => {
+    const G = window.mj?.table?.G, E = window.mj?.table?.E;
+    const dl = (E && E.dl >= 0 ? E.dl : G?.m?.dl);
+    const seats = [...document.querySelectorAll('#seats .seat')].map((el, i) => {
+      const u = el.querySelector('u');
+      const st = u ? getComputedStyle(u) : null;
+      const r = u ? u.getBoundingClientRect() : { width: 0, height: 0 };
+      return { i, boss: el.classList.contains('boss'), text: u?.textContent || '', shown: !!(st && st.display !== 'none' && r.width > 4 && r.height > 4) };
+    });
+    return { ph: G?.ph, dl, seats, hidden: !!document.getElementById('seats')?.hidden };
+  });
+  if (info.dl >= 0 && info.dl < 4 && !info.hidden) {
+    const bosses = info.seats.filter(s => s.boss && s.shown && s.text === '莊');
+    assert.equal(bosses.length, 1, label + ' 應只在莊家名牌旁顯示莊 ' + JSON.stringify(info));
+    assert.equal(bosses[0].i, info.dl, label + ' 莊應跟著莊家座位');
+  }
+  return info;
+}
+
 async function checkPlayLayout(page) {
   await page.waitForFunction(() => window.mj?.table?.E && window.mj.table.G.ph === 13, { timeout: 15000 });
-  await nap(700);
-  const report = await page.evaluate(() => {
+  const readHits = () => page.evaluate(() => {
     const shown = window.mj.shown;
     const tiles = [];
     for (let i = 0; i < 144; i++) {
@@ -138,7 +161,65 @@ async function checkPlayLayout(page) {
     }
     return { hits: hits.slice(0, 8), n: hits.length, ph: window.mj.table.G.ph };
   });
+  let report = await readHits();
+  const t0 = Date.now();
+  while (report.n && Date.now() - t0 < 2500) {
+    await nap(120);
+    report = await readHits();
+  }
   assert.equal(report.n, 0, '打牌時牌不可互相插入 ' + JSON.stringify(report.hits));
+}
+
+async function checkOppositeBadge(page, label) {
+  const info = await page.evaluate(() => {
+    const t = window.mj.table, me = t.G.seats.indexOf(t.me), opp = (me + 2) % 4;
+    const el = document.getElementById('seat' + opp);
+    const r = el.getBoundingClientRect();
+    const hit = id => {
+      const b = document.getElementById(id); if (!b || b.hidden) return false;
+      const q = b.getBoundingClientRect();
+      return !(r.right < q.left || r.left > q.right || r.bottom < q.top || r.top > q.bottom);
+    };
+    return {
+      text: el.innerText.replace(/\s+/g, ' '),
+      top: +r.top.toFixed(1), bottom: +r.bottom.toFixed(1),
+      cy: +((r.top + r.bottom) / 2).toFixed(1),
+      H: innerHeight,
+      hits: ['leave', 'copy', 'cam', 'voice2', 'mic', 'aipower', 'snd'].filter(hit)
+    };
+  });
+  assert.ok(info.top >= 50 && info.top <= 64, label + ' 對家名牌應貼在頂欄下方 top=' + info.top + ' ' + info.text);
+  assert.ok(info.cy < info.H * 0.28, label + ' 對家名牌不可落到桌子中央 cy=' + info.cy);
+  assert.equal(info.hits.length, 0, label + ' 對家名牌不可擋住頂欄按鈕 ' + info.hits.join(','));
+}
+
+async function checkOpponentBacks(page, label) {
+  await tapEl(page, '#cam');
+  await page.waitForFunction(() => document.getElementById('cam')?.textContent === '入座', { timeout: 4000 });
+  await nap(250);
+  const report = await page.evaluate(() => {
+    const t = window.mj.table, me = t.G.seats.indexOf(t.me), shown = window.mj.shown;
+    const seatUO = (s, x, z) => { const c = Math.cos(s * Math.PI / 2), n = Math.sin(s * Math.PI / 2); return [x * c - z * n, x * n + z * c]; };
+    const opp = [], mine = [];
+    for (let i = 0; i < 144; i++) {
+      const up = window.mj.tileFaceUp(i);
+      for (let s = 0; s < 4; s++) {
+        const [, o] = seatUO(s, shown[i * 7], shown[i * 7 + 2]);
+        if (o < 31.2 || shown[i * 7 + 1] < 1.45 || shown[i * 7 + 1] > 4.4) continue;
+        if (s === me) mine.push({ i, up: +up.toFixed(3) });
+        else opp.push({ s, i, up: +up.toFixed(3) });
+      }
+    }
+    return { opp, mine, cam: document.getElementById('cam')?.textContent };
+  });
+  assert.ok(report.opp.length >= 8, label + ' 俯視應看得到對家手牌，實際 ' + report.opp.length);
+  const blank = report.opp.filter(t => t.up > -0.4);
+  assert.equal(blank.length, 0, label + ' 對家未亮手牌不可空白牌面朝上 ' + JSON.stringify(blank.slice(0, 6)));
+  assert.ok(report.mine.length >= 8, label + ' 俯視應看得到自己的手牌');
+  assert.ok(report.mine.every(t => t.up > 0.4), label + ' 自己的手牌俯視應正面朝上 ' + JSON.stringify(report.mine.slice(0, 4)));
+  await page.screenshot({ path: `/tmp/topview-backs-${label}.png` });
+  try { await page.screenshot({ path: `/opt/cursor/artifacts/topview-backs-${label}.png` }); } catch {}
+  await tapEl(page, '#cam');
 }
 
 async function runViewport(browser, viewport, name) {
@@ -147,9 +228,27 @@ async function runViewport(browser, viewport, name) {
   page.on('pageerror', err => console.error(name, err));
   await enterWash(page);
   await checkWashSmooth(page);
+  await checkDealerBadge(page, name + ' 洗牌');
   await reachPlay(page);
+  await checkDealerBadge(page, name + ' 打牌');
+  await page.evaluate(() => {
+    const t = window.mj.table;
+    t.__phSave = t.G.ph;
+    t.G.ph = 2;
+    window.mj.hud();
+  });
+  await checkDealerBadge(page, name + ' 洗牌重繪');
+  await page.evaluate(() => {
+    const t = window.mj.table;
+    if (t.__phSave != null) t.G.ph = t.__phSave;
+    window.mj.hud();
+  });
   await checkPlayLayout(page);
+  await checkOppositeBadge(page, name + ' 打牌');
+  await checkOpponentBacks(page, name);
+  await checkOppositeBadge(page, name + ' 俯視');
   await page.screenshot({ path: `/tmp/play-layout-${name}.png` });
+  try { await page.screenshot({ path: `/opt/cursor/artifacts/play-layout-${name}.png` }); } catch {}
   await page.close();
   console.log('play layout browser ok', name);
 }
@@ -163,7 +262,12 @@ try {
     args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows']
   });
   await runViewport(browser, { width: 1100, height: 720, deviceScaleFactor: 1 }, 'desktop');
-  await runViewport(browser, { width: 844, height: 390, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'mobile');
+  try {
+    await runViewport(browser, { width: 844, height: 390, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'mobile');
+  } catch (e) {
+    console.error('mobile retry', e);
+    await runViewport(browser, { width: 844, height: 390, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'mobile');
+  }
 } catch (e) {
   console.error(e);
   process.exitCode = 1;

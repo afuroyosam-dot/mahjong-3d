@@ -16,7 +16,7 @@
    "elevenlabs_voice_id": "H5cwfyNzXJCflQ525hPa",
    "model": "eleven_v3",
    "dir": "xiaobao/",
-   "clip_count": 72,
+   "clip_count": 73,
    "size_mb": 0.662,
    "files": {
     "m1": "xiaobao/m1.mp3",
@@ -90,7 +90,8 @@
     "ph_add_bot": "xiaobao/ph_add_bot.mp3",
     "ph_start_seat": "xiaobao/ph_start_seat.mp3",
     "ph_stir_winds": "xiaobao/ph_stir_winds.mp3",
-    "ph_tap_wash": "xiaobao/ph_tap_wash.mp3"
+    "ph_tap_wash": "xiaobao/ph_tap_wash.mp3",
+    "hello": "xiaobao/hello.mp3"
    },
    "bigHand": {
     "bh_manguan": "xiaobao/bh_manguan.mp3",
@@ -130,7 +131,7 @@
    "elevenlabs_voice_id": "r4thHOi5MAZw256OxDPJ",
    "model": "eleven_v3",
    "dir": "lucy/",
-   "clip_count": 72,
+   "clip_count": 73,
    "size_mb": 0.839,
    "files": {
     "m1": "lucy/m1.mp3",
@@ -204,7 +205,8 @@
     "ph_add_bot": "lucy/ph_add_bot.mp3",
     "ph_start_seat": "lucy/ph_start_seat.mp3",
     "ph_stir_winds": "lucy/ph_stir_winds.mp3",
-    "ph_tap_wash": "lucy/ph_tap_wash.mp3"
+    "ph_tap_wash": "lucy/ph_tap_wash.mp3",
+    "hello": "lucy/hello.mp3"
    },
    "bigHand": {
     "bh_manguan": "lucy/bh_manguan.mp3",
@@ -244,7 +246,7 @@
    "elevenlabs_voice_id": "1AKkSX7KMPHIWuz76m0n",
    "model": "eleven_v3",
    "dir": "tiffy/",
-   "clip_count": 72,
+   "clip_count": 73,
    "size_mb": 0.716,
    "files": {
     "m1": "tiffy/m1.mp3",
@@ -318,7 +320,8 @@
     "ph_add_bot": "tiffy/ph_add_bot.mp3",
     "ph_start_seat": "tiffy/ph_start_seat.mp3",
     "ph_stir_winds": "tiffy/ph_stir_winds.mp3",
-    "ph_tap_wash": "tiffy/ph_tap_wash.mp3"
+    "ph_tap_wash": "tiffy/ph_tap_wash.mp3",
+    "hello": "tiffy/hello.mp3"
    },
    "bigHand": {
     "bh_manguan": "tiffy/bh_manguan.mp3",
@@ -358,7 +361,7 @@
    "elevenlabs_voice_id": "FS8UtxyDrvYcNCxVaziq",
    "model": "eleven_v3",
    "dir": "hardy/",
-   "clip_count": 72,
+   "clip_count": 73,
    "size_mb": 0.794,
    "files": {
     "m1": "hardy/m1.mp3",
@@ -432,7 +435,8 @@
     "ph_add_bot": "hardy/ph_add_bot.mp3",
     "ph_start_seat": "hardy/ph_start_seat.mp3",
     "ph_stir_winds": "hardy/ph_stir_winds.mp3",
-    "ph_tap_wash": "hardy/ph_tap_wash.mp3"
+    "ph_tap_wash": "hardy/ph_tap_wash.mp3",
+    "hello": "hardy/hello.mp3"
    },
    "bigHand": {
     "bh_manguan": "hardy/bh_manguan.mp3",
@@ -472,7 +476,7 @@
    "elevenlabs_voice_id": "YaHyfWIwVxVEIhSTnKOi",
    "model": "eleven_v3",
    "dir": "xiaobai/",
-   "clip_count": 72,
+   "clip_count": 73,
    "size_mb": 0.623,
    "files": {
     "m1": "xiaobai/m1.mp3",
@@ -546,7 +550,8 @@
     "ph_add_bot": "xiaobai/ph_add_bot.mp3",
     "ph_start_seat": "xiaobai/ph_start_seat.mp3",
     "ph_stir_winds": "xiaobai/ph_stir_winds.mp3",
-    "ph_tap_wash": "xiaobai/ph_tap_wash.mp3"
+    "ph_tap_wash": "xiaobai/ph_tap_wash.mp3",
+    "hello": "xiaobai/hello.mp3"
    },
    "bigHand": {
     "bh_manguan": "xiaobai/bh_manguan.mp3",
@@ -586,7 +591,7 @@
    "elevenlabs_voice_id": "lcRaSg5QsH61bfHjo8qM",
    "model": "eleven_v3",
    "dir": "djallen/",
-   "clip_count": 72,
+   "clip_count": 73,
    "size_mb": 0.693,
    "files": {
     "m1": "djallen/m1.mp3",
@@ -660,7 +665,8 @@
     "ph_add_bot": "djallen/ph_add_bot.mp3",
     "ph_start_seat": "djallen/ph_start_seat.mp3",
     "ph_stir_winds": "djallen/ph_stir_winds.mp3",
-    "ph_tap_wash": "djallen/ph_tap_wash.mp3"
+    "ph_tap_wash": "djallen/ph_tap_wash.mp3",
+    "hello": "djallen/hello.mp3"
    },
    "bigHand": {
     "bh_manguan": "djallen/bh_manguan.mp3",
@@ -811,7 +817,7 @@
   "ph_stir_winds": "請搓亂風牌",
   "ph_tap_wash": "點擊開始洗牌"
  },
- "total_files": 432,
+ "total_files": 438,
  "total_size_mb": 4.328,
  "total_size_bytes": 4327985,
  "qc": {
@@ -2020,5 +2026,10 @@
   },
   "source": "mahjong-3d game-flow phase voice cues",
   "generated": "2026-12-27"
+ },
+ "preview": {
+  "clip": "hello",
+  "text": "哈囉",
+  "local_only": true
  }
 }

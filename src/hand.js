@@ -44,6 +44,23 @@ function handDragKind(dx, dyUp, moved, autoSort) {
 function handAreaHit(b) { return b >= 0; }
 function handTileDist(dx, dy) { return Math.hypot(dx, dy); }
 function handTileHit(dist, mobile) { return dist <= (mobile ? 78 : 68); }
+function handPoseSignature(ids, kindOfId) {
+  return (ids || []).map(id => id + ':' + (kindOfId ? kindOfId(id) : 0)).join(',');
+}
+function pinRestingTiles(shown, target, insts, eps) {
+  eps = eps == null ? 0.14 : eps;
+  let n = 0;
+  for (const i of insts || []) {
+    const o = i * 7;
+    const d = Math.hypot(shown[o] - target[o], shown[o + 1] - target[o + 1], shown[o + 2] - target[o + 2]);
+    if (d <= eps) {
+      shown[o] = target[o]; shown[o + 1] = target[o + 1]; shown[o + 2] = target[o + 2];
+      shown[o + 3] = target[o + 3]; shown[o + 4] = target[o + 4]; shown[o + 5] = target[o + 5]; shown[o + 6] = target[o + 6];
+      n++;
+    }
+  }
+  return n;
+}
 function handSwipeDiscard(opt) {
   const o = opt || {};
   if (!o.moved) return !!(o.was && o.tap !== false);

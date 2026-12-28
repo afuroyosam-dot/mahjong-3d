@@ -130,16 +130,23 @@ function resolve(E, force) { // 有人喊牌或時間到時呼叫；處理完回
   if (E.r || (E.s !== 'claim' && E.s !== 'rob')) return false;
   const ord = [1,2,3].map(d => (E.lf+d) % 4);
   if (force) for (const p of ord) if (options(E, p)) act(E, p, 'pass');
-  const pend = ord.map(p => [p, options(E, p)]).filter(x => x[1]), said = a => ord.filter(p => E.rs[p]?.[0] === a), ph = pend.filter(x => x[1].hu).map(x => x[0]);
-  let hu = said('hu');
+  const pending = p => options(E, p);
+  const said = (p, a) => E.rs[p]?.[0] === a;
+  const pend = ord.map(p => [p, pending(p)]).filter(x => x[1]), ph = pend.filter(x => x[1].hu).map(x => x[0]);
+  let hu = ord.filter(p => said(p, 'hu'));
   if (hu.length) { if (on(E.rule, 'multi')) { if (ph.length) return false; } else { if (ph.some(p => ord.indexOf(p) < ord.indexOf(hu[0]))) return false; hu = [hu[0]]; } win(E, hu, false); return true; }
   if (ph.length) return false;
   if (E.s === 'rob') { const p = E.lf, m = E.m[p].find(m => m.t === 'p' && kOf(m.i[0]) === kOf(E.l)); m.t = 'j'; m.i.push(E.l); E.l = -1; kong(E, p, 0); E.q++; return true; }
   const k = kOf(E.l), grab = (p, t, ids) => { E.d.splice(E.d.indexOf(E.l), 1); E.m[p].push({ t, i: ids }); E.fst = 0; E.fd[p] = 0; Object.assign(E, { s: 'act', t: p, dr: -1, nz: 0, ak: 0, nd: -1 }); };
-  for (const p of ord) { const a = E.rs[p]?.[0]; if (a === 'pon') { grab(p, 'p', [...pull(E, p, k, 2), E.l]); E.l = -1; E.q++; return true; }
-    if (a === 'kan') { grab(p, 'k', [...pull(E, p, k, 3), E.l]); E.l = -1; kong(E, p, 1); E.q++; return true; } }
-  if (pend.some(x => x[1].pon)) return false;
-  const c = said('chi')[0]; if (c !== undefined) { const n = k % 9, [a, b] = [[-2,-1],[-1,1],[1,2]].map(([a, b]) => [k+a, k+b, n+a >= 0 && n+b < 9]).filter(([a, b, ok]) => ok && E.h[c].some(i => kOf(i) === a) && E.h[c].some(i => kOf(i) === b))[E.rs[c][1]];
+  for (const p of ord) {
+    const o = pending(p);
+    if (o && (o.hu || o.pon || o.kan)) return false; // 上位還沒決定胡／碰／槓時，不可讓下位先吃走
+    if (said(p, 'pon')) { grab(p, 'p', [...pull(E, p, k, 2), E.l]); E.l = -1; E.q++; return true; }
+    if (said(p, 'kan')) { grab(p, 'k', [...pull(E, p, k, 3), E.l]); E.l = -1; kong(E, p, 1); E.q++; return true; }
+  }
+  if (pend.some(x => x[1].pon || x[1].kan || x[1].hu)) return false;
+  const c = ord.find(p => said(p, 'chi'));
+  if (c !== undefined) { const n = k % 9, [a, b] = [[-2,-1],[-1,1],[1,2]].map(([a, b]) => [k+a, k+b, n+a >= 0 && n+b < 9]).filter(([a, b, ok]) => ok && E.h[c].some(i => kOf(i) === a) && E.h[c].some(i => kOf(i) === b))[E.rs[c][1]];
     grab(c, 'c', [pull(E, c, a, 1)[0], E.l, pull(E, c, b, 1)[0]]); E.nd = k; E.l = -1; E.q++; return true; }
   if (pend.length) return false;
   if (!canDraw(E)) { E.r = { k: 'draw', w: [] }; E.s = 'end'; } else { E.s = 'draw'; E.t = (E.lf+1) % 4; } E.q++; return true;
