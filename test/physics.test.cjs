@@ -1,5 +1,5 @@
 // 物理：骰子公平、搓牌會蓋牌、牌不出桌、砌牌 144 張全蓋
-const R=require('@dimforge/rapier3d-compat'),A=require('assert');const M=require('./load.cjs')(['sim.js'],'makeSim,freshLayout,spot,upY');
+const R=require('@dimforge/rapier3d-compat'),A=require('assert');const M=require('./load.cjs')(['dice-physics.js','sim.js'],'makeSim,freshLayout,spot,upY,DICE_ARENA');
 R.init().then(()=>{const s=M.makeSim(R),P=M.freshLayout();s.load(P);s.release();
  for(let f=0;f<1200;f++){for(let h=0;h<4;h++){const a=h*1.5708+f/120,r=17+9*Math.sin(f/160+h),q=s.hands.get(h)||{m:0};q.tx=r*Math.sin(a)*1.2+7*Math.cos(f/10+h);q.tz=r*Math.cos(a)+7*Math.sin(f/10+h);s.hands.set(h,q)}s.step(1/60)}
  s.read(P);let up=0;for(let i=0;i<144;i++){A(Math.abs(P[i*7])<36&&Math.abs(P[i*7+2])<36);if(M.upY(P,i)>0)up++}console.log('搓 20 秒後仍朝上',up);A(up<50);

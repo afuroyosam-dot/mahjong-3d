@@ -8,6 +8,7 @@ import {
   washSeed as washPhysSeed, WASH_CHECK_EVERY, ACT_SLAP, ACT_FLIP, quantizeHand, toQ,
   makeStirSim
 } from '../shared/wash-physics.js';
+import { clampDiceThrow } from './dice-physics.js';
 
 export const PH = { look: 0, turn: 1, wash: 2, build: 3, done: 4, clear: 5, stir: 6, line: 7, pick: 8, open: 9, seated: 10, dice: 11, deal: 12, play: 13, end: 14 };
 const STIR = 5, BTN = [PH.look, PH.seated, PH.wash, PH.end];
@@ -44,7 +45,7 @@ export class Table {
     this.ghosts = new Map(); // token → {id, seat, name, bot}
     this.host = null; this.ord = 0; this.kicked = new Set(); this.goal = {}; this.loose = {};
     this.washT = 0; this.idle = {}; this.seenActs = {};
-    this.rollT = 0; this.askT = 0; this.gotT = 0; this.dealT = 0; this.stepT = 0; this.pickT = 0; this.openT = 0;
+    this.rollT = 0; this.askT = 0; this.gotT = 0; this.dealT = 0; this.stepT = 0; this.pickT = 0; this.openT = 0; this.diceHold = null;
     this.hash = null; this.salt = null; this.wallOrder = null; this.proof = null;
     this.gathering = false; this.dirty = true; this.forcePush = true; this.lastPush = 0; this.lastJson = 0; this.nb = null;
     this._hide = null; this.hh = null; this.poseSeq = 0; this.poseKeyAt = 0; this.posePh = -1; this.poseGather = -1;
@@ -369,10 +370,18 @@ export class Table {
       if (p.id !== this.owner || G.ph !== 0) return { ok: false, why: '只有桌主能改規則' };
       G.rule = cleanRule(m.rule); G.k++; this.clearReady(); this.dirty = true; return { ok: true };
     }
+    if (k === 'dh') {
+      if (G.ph !== PH.dice || p.seat !== G.ds || this.rollT || G.dv || !Array.isArray(m.v)) return { ok: false, why: '現在不能搖骰' };
+      const v = m.v;
+      this.diceHold = { x: num(v[0], -13, 13), z: num(v[1], -13, 13), vx: num(v[2], -180, 180), vz: num(v[3], -180, 180), t: num(v[4], 0, 1e9) || now };
+      this.sim.holdDice(this.diceHold.x, this.diceHold.z, this.diceHold.vx, this.diceHold.vz, this.diceHold.t);
+      G.dc = this.packDice(); this.dirty = true; return { ok: true };
+    }
     if (k === 'dice') {
       if (G.ph !== PH.dice || p.seat !== G.ds || this.rollT || !Array.isArray(m.v)) return { ok: false, why: '現在不能擲骰' };
-      const v = m.v, sp = Math.hypot(v[2], v[3]) || 1, s = num(sp, 65, 150) / sp;
-      this.sim.throwDice(num(v[0], -15, 15), num(v[1], -15, 15), num(v[2] * s, -150, 150) || 0, num(v[3] * s, -150, 150) || 0, num(v[4], 0, 1e9));
+      const v = m.v, c = clampDiceThrow(v[0], v[1], v[2], v[3]);
+      this.diceHold = null;
+      this.sim.throwDice(c.x, c.z, c.vx, c.vz, num(v[4], 0, 1e9));
       this.rollT = now; this.dirty = true; return { ok: true };
     }
     if (k === 'show') {
@@ -406,6 +415,7 @@ export class Table {
     if (seat < 0) return { ok: false, why: '還沒入座' };
     const a = String(m.a || ''), q = m.q | 0;
     if (a === 'dice') return this.intent(p.id, { k: 'dice', v: m.v });
+    if (a === 'dh') return this.intent(p.id, { k: 'dh', v: m.v });
     if (a === 'show') return this.intent(p.id, { k: 'show' });
     if (p.autoplay) return { ok: false, why: '代打中，請先關閉自動代打' };
     if (G.ph !== PH.play || !E) return { ok: false, why: '還沒開始打牌' };
@@ -480,7 +490,7 @@ export class Table {
   packDice() { return this.sim.dice.map(b => { const t = b.translation(), r = b.rotation(); return [t.x * 50, t.y * 50, t.z * 50, r.x * 999, r.y * 999, r.z * 999, r.w * 999].map(Math.round); }).flat(); }
   parkDice(s, corner) { this.sim.diceAt([0, 1, 2].map(k => { const [x, , z] = corner ? this.X.spot(s, -31 + k * 1.9, 27.6) : this.X.spot(s, (k - 1) * 2, 14); return [x, .8, z]; })); this.G.dc = this.packDice(); }
   askDice(purpose, from) {
-    const G = this.G; G.ph = PH.dice; G.dp = purpose; G.df = from; G.ds = from; G.dv = 0; this.rollT = 0; this.askT = this.t(); this.parkDice(G.ds); G.k++; this.dirty = true;
+    const G = this.G; G.ph = PH.dice; G.dp = purpose; G.df = from; G.ds = from; G.dv = 0; this.rollT = 0; this.diceHold = null; this.askT = this.t(); this.parkDice(G.ds); G.k++; this.dirty = true;
   }
   rolled(v) {
     const G = this.G, sum = v[0] + v[1] + v[2], who = (G.df + sum - 1) % 4;
@@ -601,14 +611,17 @@ export class Table {
     const G = this.G, X = this.X;
     const diceWait = this.fast ? 400 : 12000, botDice = this.fast ? 80 : 1950;
     if (G.ph === PH.dice) {
+      if (!this.rollT && !G.dv && this.diceHold) {
+        const h = this.diceHold; this.sim.holdDice(h.x, h.z, h.vx, h.vz, now); G.dc = this.packDice(); this.dirty = true;
+      }
       if (!this.rollT && !G.dv && now - this.askT > (isCpu(G.seats[G.ds]) || this.mindlessSeat(G.ds) || this.autoPlaySeat(G.ds) || !G.seats[G.ds] ? botDice : diceWait)) {
-        const [x, , z] = X.spot(G.ds, 0, 12), a = Math.sin(now * .0037) * .35, c = Math.cos(a), n = Math.sin(a); this.sim.throwDice(x, z, -(x * c - z * n) * 7, -(z * c + x * n) * 7, now); this.rollT = now;
+        const [x, , z] = X.spot(G.ds, 0, 12), a = Math.sin(now * .0037) * .35, c = Math.cos(a), n = Math.sin(a); this.diceHold = null; this.sim.throwDice(x, z, -(x * c - z * n) * 7, -(z * c + x * n) * 7, now); this.rollT = now;
       }
       if (this.rollT && !G.dv) {
         G.dc = this.packDice();
-        if (now - this.rollT > 500) { const v = this.sim.readDice(); if (v) { G.dv = v; this.gotT = now; this.dirty = true; } else if (v === 0 || now - this.rollT > 7000) { this.rollT = 0; this.askT = now; this.parkDice(G.ds); G.bad = (G.bad || 0) + 1; this.dirty = true; } }
+        if (now - this.rollT > 500) { const v = this.sim.readDice(); if (v) { G.dv = v; this.gotT = now; this.dirty = true; } else if (v === 0 || now - this.rollT > 7000) { this.rollT = 0; this.askT = now; this.diceHold = null; this.parkDice(G.ds); G.bad = (G.bad || 0) + 1; this.dirty = true; } }
       }
-      if (G.dv && now - this.gotT > (this.fast ? 80 : 1950)) { const v = G.dv; this.rollT = 0; this.rolled(v); }
+      if (G.dv && now - this.gotT > (this.fast ? 80 : 3200)) { const v = G.dv; this.rollT = 0; this.rolled(v); }
       return;
     }
     this.tidy(now); const E = this.E; if (!E) return;

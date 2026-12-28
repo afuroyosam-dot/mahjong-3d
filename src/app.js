@@ -815,7 +815,7 @@ function hostPlay(now) { // 主機每一格
     if (!t.rollT && !G.dv && now - t.askT > (isBot(G.seats[G.ds]) || !G.seats[G.ds] ? 1950 : 12000)) { // 電腦或逾時：固定的力道，骰子的角度取決於放開的那一刻
       const [x, , z] = spot(G.ds, 0, 12), a = Math.sin(now*.0037)*.35, c = Math.cos(a), n = Math.sin(a); sim.throwDice(x, z, -(x*c - z*n)*7, -(z*c + x*n)*7, now); t.rollT = now; }
     if (t.rollT && !G.dv) { G.dc = packDice(); if (now - t.rollT > 500) { const v = sim.readDice(); if (v) { G.dv = v; t.gotT = now; pushGame(); } else if (v === 0 || now - t.rollT > 7000) { t.rollT = 0; t.askT = now; parkDice(G.ds); G.bad = (G.bad || 0) + 1; pushGame(); } } }
-    if (G.dv && now - t.gotT > 1950) { const v = G.dv; t.rollT = 0; rolled(v); }
+    if (G.dv && now - t.gotT > 3200) { const v = G.dv; t.rollT = 0; rolled(v); }
     return;
   }
   tidy(now); const E = t.E; if (!E) return;
@@ -835,7 +835,7 @@ function bloom(now, wait) { // 走一步補花，並讓大家看到是誰、什�
 }
 function command(seat, c) { // 玩家送來的意圖，一律先檢查合不合法
   const G = table.G, E = table.E; if (!Array.isArray(c)) return; const [, q, a, v, x] = c;
-  if (a === 'dice') { if (G.ph === PH.dice && seat === G.ds && !table.rollT && Array.isArray(v)) { const sp = Math.hypot(v[2], v[3]) || 1, k = num(sp, 65, 150)/sp; sim.throwDice(num(v[0], -15, 15), num(v[1], -15, 15), num(v[2]*k, -150, 150) || 0, num(v[3]*k, -150, 150) || 0, num(v[4], 0, 1e9)); table.rollT = performance.now(); } return; }
+  if (a === 'dice') { if (G.ph === PH.dice && seat === G.ds && !table.rollT && Array.isArray(v)) { const c = clampDiceThrow(v[0], v[1], v[2], v[3]); sim.throwDice(c.x, c.z, c.vx, c.vz, num(v[4], 0, 1e9)); table.rollT = performance.now(); } return; }
   if (a === 'show') { if (G.ph === PH.end && E?.r && G.sh && !G.sh[seat]) { G.sh[seat] = 1; spread(E); pushGame(); } return; }
   if (G.ph !== PH.play || !E || q !== E.q && !(E.s === 'claim' || E.s === 'rob')) return;
   perform(seat, String(a), a === 'd' || a === 'kong' || a === 'chi' ? num(v, 0, 143) | 0 : undefined, Array.isArray(x) ? x : null);
@@ -895,7 +895,7 @@ function handSlots() {
 }
 function grab(e) {
   const t = table, G = t.G, me = mySeat();
-  if (G.ph === PH.dice && G.ds === me && !G.dv) { const [x, z] = at(e, 3); drag = { dice: 1, x, z, tr: [[x, z, e.timeStamp]] }; return true; }
+  if (G.ph === PH.dice && G.ds === me && !G.dv) { const [x, z] = at(e, 3); drag = { dice: 1, x, z, vx: 0, vz: 0, tr: [[x, z, e.timeStamp]] }; window.claude?.table?.send({ k: 'dh', v: [x, z, 0, 0, Math.round(e.timeStamp || performance.now())] }); return true; }
   if (G.ph !== PH.play) return false; const E = t.E; if (!E) return false;
   const [px, py] = local(e); let b = -1, bd = 1e9; for (const id of (t.view?.hid?.[me] || [])) { const i = instOf.get(id); if (i === undefined) continue; const v = new THREE.Vector3(visPos[i*3], visPos[i*3+1], visPos[i*3+2]).project(cam), dx = (v.x+1)/2*W-px, dy = (1-v.y)/2*H-py, d = handTileDist(dx, dy); if (d < bd) { bd = d; b = id; } }
   if (!handTileHit(bd, isMobile())) b = -1;
@@ -907,6 +907,11 @@ function haul(e) {
   if (drag.peek) { const [px, py] = local(e); if (!peek && drag.py - py > 14 && drag.py - py > Math.abs(px - drag.px)*.6) peek = {};
     if (peek) { peek.u = num((px/W - .5)*56, -25, 25); peek.o = num((py/H - .52)*60, -25, 25); } return; } // 手指在哪，就看桌面的哪裡
   const p = at(e, drag.dice ? 3 : 2.5); drag.x = p[0]; drag.z = p[1]; drag.tr.push([p[0], p[1], e.timeStamp]); if (drag.tr.length > 6) drag.tr.shift();
+  if (drag.dice) {
+    const a = drag.tr[0], b = drag.tr[drag.tr.length - 1], dt = a && b ? Math.max(.016, (b[2] - a[2]) / 1000) : 1;
+    drag.vx = a ? (b[0] - a[0]) / dt : 0; drag.vz = a ? (b[1] - a[1]) / dt : 0;
+    const now = performance.now(); if (now - (drag.sent || 0) > 40) { drag.sent = now; window.claude?.table?.send({ k: 'dh', v: [drag.x, drag.z, drag.vx, drag.vz, Math.round(e.timeStamp || now)] }); }
+  }
   if (!drag.dice) {
     const [px, py] = local(e); drag.ly = py; if (Math.hypot(px-drag.px, py-drag.py) > 9) drag.moved = 1;
     if (drag.hand && drag.moved) {
@@ -927,7 +932,7 @@ function haul(e) {
 function release(e) {
   const d = drag, was = peek; drag = null; peek = null; if (!d || e.type !== 'pointerup') return;
   if (d.peek) { if (was) return; if (d.tap) return pickWind(d.tap, d.px, d.py); sel = d.b >= 0 && sel !== d.b ? d.b : -1; return; } const a = d.tr[0], b = d.tr[d.tr.length-1], dt = a && b ? Math.max(.016, (b[2]-a[2])/1000) : 1, vx = a ? Math.round((b[0]-a[0])/dt) : 0, vz = a ? Math.round((b[1]-a[1])/dt) : 0;
-  if (d.dice) { const s = mySeat(), still = Math.hypot(vx, vz) < 8; send1('dice', [d.x, d.z, still ? -Math.sin(s*Math.PI/2)*70 : vx, still ? -Math.cos(s*Math.PI/2)*70 : vz, Math.round(e.timeStamp)]); return; }
+  if (d.dice) { const s = mySeat(), still = Math.hypot(vx, vz) < 8, c = clampDiceThrow(d.x, d.z, still ? -Math.sin(s*Math.PI/2)*70 : vx, still ? -Math.cos(s*Math.PI/2)*70 : vz); send1('dice', [c.x, c.z, c.vx, c.vz, Math.round(e.timeStamp)]); return; }
   if (d.hand && d.mode === 'horiz') { sel = d.i; return; }
   if (!myTurn()) return; const s = mySeat(), out = d.moved ? d.x*Math.sin(s*Math.PI/2) + d.z*Math.cos(s*Math.PI/2) : 99, fwd = -(vx*Math.sin(s*Math.PI/2) + vz*Math.cos(s*Math.PI/2));
   const dk = kindAt[instOf.get(d.i)] ?? kOf(d.i);
@@ -1156,6 +1161,7 @@ function atlas() {
 
 /* ---------- 3D 場景 ---------- */
 let glow, diceM = [], ren, scene, cam, body, face, tex, handM = [], camT = 0, ray, W = 1, H = 1;
+let diceCamNow = null, diceSettledAt = 0, diceRollSeen = 0;
 const camPos = {};
 function stage() {
   const T = THREE; const mobile = matchMedia('(pointer:coarse)').matches || Math.min(innerWidth, innerHeight) <= 540;
@@ -1285,7 +1291,8 @@ function shuffleFrame(dist, el, th, fov, oy) { // 洗牌時整張桌子留在畫
 }
 function aim(now, dt) {
   const inRoom = !!table; let el, th, dist, ly = 0, ox = 0, oy = 0, fov = 32;
-  const shuffleCam = inRoom && !topView && (prac || hot(table.G.ph));
+  const shuffleCam = inRoom && !topView && (prac || table.G.ph === PH.wash);
+  const stirCam = inRoom && !topView && table.G.ph === PH.stir;
   if (inRoom) { el = topView ? (P5(table.G.ph) ? 1.3 : 1.5) : W < H ? .62 : .58; if (shuffleCam) el = Math.min(1.02, el + .22); fov = topView ? 32 : W < H ? 62 : 50; th = mySeat()*Math.PI/2; }
   else { el = .62; th = .5 + (calm ? 0 : Math.sin(now/9000)*.16); if (lobbySide.matches) ox = -Math.min(420, W*.46)/2; else oy = H*.3; }
   if (inRoom) { // 整張桌子剛好放進 HUD 之間
@@ -1300,7 +1307,25 @@ function aim(now, dt) {
   } else dist = W < 760 ? 62 : 84;
   let tx = 0, tz = 0; if (peek && inRoom) { el = 1.36; fov = 32; dist = 58; ox = oy = 0; const a = Math.cos(th), b = Math.sin(th); tx = peek.u*a + peek.o*b; tz = -peek.u*b + peek.o*a; }
   document.body.classList.toggle('peek', !!peek);
-  const go = { el, th, dist, ox, oy, fov, tx, tz }; const f = camT ? 1 - Math.exp(-dt*(peek ? 9 : 6)) : 1;
+  diceCamNow = null;
+  if (inRoom && !peek) {
+    const G = table.G, dc = G.dc, thrown = !!(dc && G.ph === PH.dice && !G.dv && (dc[1] > 70 || dc[8] > 70 || dc[15] > 70 || Math.abs(dc[0]) > 80 || Math.abs(dc[7]) > 80));
+    if (G.ph !== PH.dice) { diceSettledAt = 0; diceRollSeen = 0; }
+    else {
+      if (thrown) diceRollSeen = now;
+      if (G.dv && !diceSettledAt) diceSettledAt = now;
+      if (!G.dv) diceSettledAt = 0;
+    }
+    const settledMs = diceSettledAt ? now - diceSettledAt : -1;
+    if (diceCloseupWanted({ ph: G.ph, rolling: thrown || (!!diceRollSeen && !G.dv), settledMs, topView })) {
+      const shot = diceCloseupShot({ dc, W, H, land, seat: mySeat(), rolling: thrown || !G.dv, settledMs });
+      if (shot) { diceCamNow = shot; el = shot.el; th = shot.th; dist = shot.dist; tx = shot.tx; tz = shot.tz; fov = shot.fov; ox = shot.ox; oy = shot.oy; ly = shot.ly; }
+    } else if (stirCam) {
+      const shot = stirCloseShot({ W, H, land, seat: mySeat(), topView });
+      if (shot) { el = shot.el; th = shot.th; dist = shot.dist; tx = shot.tx; tz = shot.tz; fov = shot.fov; ox = shot.ox; oy = shot.oy; ly = shot.ly; }
+    }
+  }
+  const go = { el, th, dist, ox, oy, fov, tx, tz }; const f = camT ? 1 - Math.exp(-dt*(peek ? 9 : diceCamNow || stirCam ? 7.2 : 6)) : 1;
   for (const k in go) { let d = go[k] - (camPos[k] ?? go[k]); if (k === 'th') d = Math.atan2(Math.sin(d), Math.cos(d)); camPos[k] = camT ? camPos[k] + d*f : go[k]; } camT = 1;
   const c = camPos; cam.fov = c.fov; cam.position.set(c.tx + Math.sin(c.th)*Math.cos(c.el)*c.dist, Math.sin(c.el)*c.dist, c.tz + Math.cos(c.th)*Math.cos(c.el)*c.dist);
   cam.up.set(-Math.sin(c.th)*.001, 1, -Math.cos(c.th)*.001); cam.lookAt(c.tx, ly, c.tz); cam.setViewOffset(W, H, c.ox, c.oy, W, H); cam.updateMatrixWorld();
@@ -1407,7 +1432,7 @@ function frame(now) {
   glow.visible = mk >= 0;
   if (mk >= 0) { glow.position.set(shown[mk*7], E.s === 'draw' ? shown[mk*7+1] + 1.06 : .06, shown[mk*7+2]); glow.scale.setScalar(E.s === 'draw' ? .85 : 1); glow.rotation.y = Math.atan2(2*(shown[mk*7+6]*shown[mk*7+4]+shown[mk*7+3]*shown[mk*7+5]), 1-2*(shown[mk*7+3]**2+shown[mk*7+4]**2)); glow.material.opacity = .75 + .25*Math.sin(now/160); }
   const dc = t?.G.dc; diceM.forEach((m, k) => { m.visible = !!dc && !!t; if (!m.visible) return; const a = dc.slice(k*7, k*7+7), f2 = !m.userData.on ? 1 : f; m.position.lerp(new THREE.Vector3(a[0]/50, a[1]/50, a[2]/50), f2); m.quaternion.slerp(new THREE.Quaternion(a[3], a[4], a[5], a[6]).normalize(), f2);
-    if (drag?.dice) m.position.set(drag.x + (k-1)*1.8, 4, drag.z); }); diceM.forEach(m => m.userData.on = m.visible);
+    if (drag?.dice) { const pose = diceHoldPose(drag.x, drag.z, drag.vx || 0, drag.vz || 0, now)[k]; m.position.set(pose.p[0], pose.p[1], pose.p[2]); m.quaternion.set(pose.q[0], pose.q[1], pose.q[2], pose.q[3]); } }); diceM.forEach(m => m.userData.on = m.visible);
   body.instanceMatrix.needsUpdate = true; face.instanceMatrix.array.set(M);
   if (face) { const F = face.instanceMatrix.array, off = face.geometry.getAttribute('aOff');
     for (let i = 0; i < N; i++) { const k = prac ? kindOf(i) : (washOn && washView ? washRenderKind(i, washView, washFlip, washKind, kindAt) : kindAt[i]);
@@ -1891,5 +1916,5 @@ import(CDN + 'three@0.170.0/build/three.module.min.js').then(m => { THREE = m; s
   return import(CDN + '@dimforge/rapier3d-compat@0.14.0/rapier.es.js'); })
   .then(async m => { R = m.default?.init ? m.default : m; await R.init(); sim = makeSim(R); hud(); })
   .catch(e => { console.error(e); $('net').textContent = '3D 牌桌載入失敗，請重新整理再試一次。'; if (table) { table.note = '3D 牌桌載入失敗，請重新整理再試一次。'; table.noteT = performance.now() + 1e9; hud(); } });
-window.mj = { faces: () => { const E = table.E, F = face.instanceMatrix.array; return E.h.map(h => h.filter(i => F[i*16] || F[i*16+5] || F[i*16+9]).length); }, options, bot, get mic() { return micSys; }, get table() { return table; }, get sim() { return sim; }, get target() { return target; }, shown, get peers() { return peers; }, get poseBin() { return poseBin; }, get poseDelay() { return poseDelay; }, get poseCount() { return poseCount; }, get predOn() { return predOn; }, get pred() { return pred; }, get washOn() { return washOn; }, get washSim() { return washView; }, get washView() { return washView; }, get washFace() { return washView?.face; }, get washInterp() { return washInterp; }, get washRollbackWork() { return washRollbackWork; }, get idAt() { return idAt; }, get washKind() { return washKind; }, get washFlip() { return washFlip; }, get washServerTick() { return washServerTick; }, washRenderKind: i => washRenderKind(i, washView, washFlip, washKind, kindAt), get hands() { return mine.hands; }, get handOrder() { return handOrder.slice(); }, get autoSort() { return autoSort; }, setAutoSort, sortHand: sortHandNow, huTier, huVoiceKey, huTags, hud, ico, paintCry, handLim, at: p => { const v = new THREE.Vector3(...p).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; }, client: p => { const [x, y] = mj.at(p); return rot ? [H-y, x] : [x, y]; } };
+window.mj = { faces: () => { const E = table.E, F = face.instanceMatrix.array; return E.h.map(h => h.filter(i => F[i*16] || F[i*16+5] || F[i*16+9]).length); }, options, bot, get mic() { return micSys; }, get table() { return table; }, get sim() { return sim; }, get target() { return target; }, shown, get peers() { return peers; }, get poseBin() { return poseBin; }, get poseDelay() { return poseDelay; }, get poseCount() { return poseCount; }, get predOn() { return predOn; }, get pred() { return pred; }, get washOn() { return washOn; }, get washSim() { return washView; }, get washView() { return washView; }, get washFace() { return washView?.face; }, get washInterp() { return washInterp; }, get washRollbackWork() { return washRollbackWork; }, get idAt() { return idAt; }, get washKind() { return washKind; }, get washFlip() { return washFlip; }, get washServerTick() { return washServerTick; }, washRenderKind: i => washRenderKind(i, washView, washFlip, washKind, kindAt), get hands() { return mine.hands; }, get handOrder() { return handOrder.slice(); }, get autoSort() { return autoSort; }, setAutoSort, sortHand: sortHandNow, huTier, huVoiceKey, huTags, hud, ico, paintCry, handLim, get diceCam() { return diceCamNow; }, get cam() { return cam ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, dist: camPos.dist, fov: cam.fov } : null; }, at: p => { const v = new THREE.Vector3(...p).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; }, client: p => { const [x, y] = mj.at(p); return rot ? [H-y, x] : [x, y]; } };
 }

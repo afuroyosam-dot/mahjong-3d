@@ -167,7 +167,7 @@ export function washAutoHands(seat, seed, el) {
 export function stirAutoHandTick(seat, seed, tick) {
   const ph = (u01(seed + seat * 9) % 1024);
   const a = ((tick * 15 + ph) & ANG_MASK);
-  const r = 4.2 + 3.4 * (SIN[(tick * 5 + ph) & ANG_MASK] / ONE);
+  const r = 3.1 + 2.3 * (SIN[(tick * 5 + ph) & ANG_MASK] / ONE);
   return clampHand(fromQ(qmul(COS[a], Math.round(r * ONE))), fromQ(qmul(SIN[a], Math.round(r * ONE * 0.92))));
 }
 
@@ -782,9 +782,11 @@ export function benchWash(steps = 180) {
 }
 
 export const STIR_WINDS = [108, 112, 116, 120];
-const STIR_RP = Math.round(13.2 * ONE);
+export const STIR_BOUND_CM = 8.2;
+export const STIR_RP_CM = 9.0;
+const STIR_RP = Math.round(STIR_RP_CM * ONE);
 const STIR_RP2 = STIR_RP * STIR_RP;
-const STIR_BOUND = Math.round(12.2 * ONE);
+const STIR_BOUND = Math.round(STIR_BOUND_CM * ONE);
 
 function stirWindList(ids) {
   const src = Array.isArray(ids) && ids.length === 4 ? ids : STIR_WINDS;
@@ -911,14 +913,17 @@ export function makeStirSim(windIds) {
       if (hs > vmax) { vx[i] = Math.trunc(vx[i] * vmax / hs); vz[i] = Math.trunc(vz[i] * vmax / hs); }
       x[i] += Math.trunc(vx[i] / 60);
       z[i] += Math.trunc(vz[i] / 60);
-      const r = hypotQSafe(x[i], z[i]);
-      if (r > STIR_BOUND) {
-        x[i] = Math.trunc(x[i] * STIR_BOUND / r);
-        z[i] = Math.trunc(z[i] * STIR_BOUND / r);
-        vx[i] = Math.trunc(vx[i] * 40 / 100);
-        vz[i] = Math.trunc(vz[i] * 40 / 100);
-      }
+      pinStirBound(i);
       y[i] = REST_Y;
+    }
+  }
+  function pinStirBound(i) {
+    const r = hypotQSafe(x[i], z[i]);
+    if (r > STIR_BOUND) {
+      x[i] = Math.trunc(x[i] * STIR_BOUND / r);
+      z[i] = Math.trunc(z[i] * STIR_BOUND / r);
+      vx[i] = Math.trunc(vx[i] * 40 / 100);
+      vz[i] = Math.trunc(vz[i] * 40 / 100);
     }
   }
   function step(frame) {
@@ -931,6 +936,7 @@ export function makeStirSim(windIds) {
     integrate();
     collideWinds();
     collideWinds();
+    for (const i of WINDS) pinStirBound(i);
     pinFrozen();
     tick++;
     return tick;
