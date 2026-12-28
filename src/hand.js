@@ -1,13 +1,17 @@
 /* 本機手牌視覺排序：只改自己看到的排列，不改伺服器牌序、牌號，也不影響別人看到的桌面。 */
-function stdHandOrder(ids, kindOfId) {
-  return (ids || []).slice().sort((a, b) => (kindOfId(a) - kindOfId(b)) || (a - b));
+function stdHandOrder(ids, kindOfId, tieOfId) {
+  const tie = typeof tieOfId === 'function' ? tieOfId : (id => id);
+  return (ids || []).slice().sort((a, b) => (kindOfId(a) - kindOfId(b)) || (tie(a) - tie(b)) || (a - b));
 }
-function autoSortedHand(ids, drawn, kindOfId) {
+function autoSortedHand(ids, drawn, kindOfId, tieOfId) {
   const list = Array.isArray(ids) ? ids.slice() : [];
   if (drawn != null && drawn >= 0 && list.includes(drawn)) {
-    return [...stdHandOrder(list.filter(id => id !== drawn), kindOfId), drawn];
+    return [...stdHandOrder(list.filter(id => id !== drawn), kindOfId, tieOfId), drawn];
   }
-  return stdHandOrder(list, kindOfId);
+  return stdHandOrder(list, kindOfId, tieOfId);
+}
+function handAutoSignature(ids, drawn, kindOfId) {
+  return (ids || []).map(id => (kindOfId ? kindOfId(id) : 0)).slice().sort((a, b) => a - b).join(',') + '#' + (drawn == null ? -1 : drawn) + '#' + (ids || []).length;
 }
 function syncHandOrder(prev, ids, opt) {
   const list = Array.isArray(ids) ? ids.slice() : [];
@@ -50,6 +54,9 @@ function handPoseSignature(ids, kindOfId) {
 function handTileFlying(o, y, oHand) {
   oHand = oHand == null ? 33.35 : oHand;
   return o < oHand - 3.6 || y > 3.55 || y < 1.52;
+}
+function handKeepFlight(o, y, oHand) {
+  return handTileFlying(o, y, oHand) && handApproach(o, y, oHand) < 0.98;
 }
 function handApproach(o, y, oHand) {
   oHand = oHand == null ? 33.35 : oHand;

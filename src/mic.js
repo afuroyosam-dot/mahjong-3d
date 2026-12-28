@@ -48,7 +48,7 @@ export function makeMicSystem(hooks = {}) {
   let lastHumanSpeech = 0;
   let lastSentText = '', lastSentAt = 0;
   let interimText = '', interimTimer = 0;
-  let bargeHeldSince = 0, aiSpeaking = false, aiLine = '', aiTurnId = 0;
+  let bargeHeldSince = 0, aiSpeaking = false, aiLine = '', aiTurnId = 0, aiSpeakStartedAt = 0;
   let pcmState = makePcmScheduler();
   const pcmSources = [];
   let pcmGain = null, pcmComp = null, pcmSeat = -1, pcmEnded = 0, pcmExpected = 0;
@@ -116,6 +116,7 @@ export function makeMicSystem(hooks = {}) {
   function noteAiVoice(busy) {
     setAiVoiceBusy(gate, busy, performance.now());
     aiSpeaking = !!busy;
+    if (busy) aiSpeakStartedAt = performance.now();
     if (!busy) {
       bargeHeldSince = 0;
       setTimeout(() => { if (!gateBusy(gate, performance.now())) resumeListen(); paintMicBtn(); }, AI_GATE_TAIL_MS + 20);
@@ -144,6 +145,12 @@ export function makeMicSystem(hooks = {}) {
         localAn.getByteTimeDomainData(data);
         let sum = 0; for (let i = 0; i < data.length; i++) { const v = (data[i] - 128) / 128; sum += v * v; }
         localLv = micOn && (!ptt || holding) ? Math.sqrt(sum / data.length) : 0;
+        if (localLv > 0.08) speechHeardAt = performance.now();
+        if (!iosVad && !forceVad && rec && speechHeardAt && performance.now() - speechHeardAt < 900 && performance.now() - lastTranscriptAt > 2200 && localLv > 0.07) {
+          forceVad = true;
+          try { rec.stop(); } catch {}
+          startVad();
+        }
         watchBargeEnergy();
         paintSpeak();
         meterRaf = requestAnimationFrame(tick);
@@ -187,6 +194,7 @@ export function makeMicSystem(hooks = {}) {
     if (!shouldAcceptSpeech(gate, now, line)) return;
     lastHumanSpeech = now;
     rememberSent(line);
+    hooks.note?.('聽到了');
     hooks.sendSpeech?.(line);
   }
 
@@ -212,9 +220,10 @@ export function makeMicSystem(hooks = {}) {
   }
 
   function startRecogniser() {
+    if (iosVad || forceVad) { startVad(); return; }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { startVad(); return; }
-    if (rec) { try { rec.start(); recOn = true; } catch {} return; }
+    if (rec) { try { rec.start(); recOn = true; } catch { forceVad = true; startVad(); } return; }
     rec = new SR();
     rec.lang = 'zh-TW'; rec.continuous = true; rec.interimResults = true;
     rec.onresult = e => {
@@ -226,6 +235,7 @@ export function makeMicSystem(hooks = {}) {
         if (e.results[i].isFinal) finalText += piece;
         else interim += piece;
       }
+      if (finalText || interim) lastTranscriptAt = performance.now();
       if (finalText) {
         clearInterimTimer();
         interimText = '';
@@ -234,17 +244,18 @@ export function makeMicSystem(hooks = {}) {
       }
       if (interim) armInterimFlush(interim);
     };
-    rec.onend = () => { recOn = false; if (micOn && (!gated() || gate.aiVoiceBusy) && (!ptt || holding)) try { rec.start(); recOn = true; } catch {} };
-    rec.onerror = () => { recOn = false; };
-    try { rec.start(); recOn = true; } catch { startVad(); }
+    rec.onend = () => { recOn = false; if (forceVad) { startVad(); return; } if (micOn && (!gated() || gate.aiVoiceBusy) && (!ptt || holding)) try { rec.start(); recOn = true; } catch { forceVad = true; startVad(); } };
+    rec.onerror = () => { recOn = false; forceVad = true; startVad(); };
+    try { rec.start(); recOn = true; } catch { forceVad = true; startVad(); }
   }
 
-  let silentSince = 0;
+  let silentSince = 0, forceVad = false, speechHeardAt = 0, lastTranscriptAt = 0;
+  const iosVad = typeof preferVadStt === 'function' && preferVadStt(navigator.userAgent, navigator.platform, navigator.maxTouchPoints);
   function startVad() {
     if (vadTimer) return;
     vadTimer = setInterval(() => {
       if (!micOn || (ptt && !holding) || !stream) return;
-      if (localLv > 0.07) { silentSince = 0; beginChunk(); }
+      if (localLv > 0.07) { silentSince = 0; speechHeardAt = Date.now(); beginChunk(); }
       else if (mediaRec && mediaRec.state === 'recording' && localLv < 0.035) {
         if (!silentSince) silentSince = Date.now();
         else if (Date.now() - silentSince >= 520) { silentSince = 0; endChunk(); }
@@ -256,16 +267,18 @@ export function makeMicSystem(hooks = {}) {
     if (mediaRec || !stream) return;
     chunks = [];
     try {
-      mediaRec = new MediaRecorder(stream);
+      const mime = typeof recorderMime === 'function' ? recorderMime(t => window.MediaRecorder?.isTypeSupported?.(t)) : '';
+      mediaRec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
       mediaRec.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
       mediaRec.onstop = async () => {
-        const blob = new Blob(chunks, { type: mediaRec?.mimeType || 'audio/webm' });
+        const type = mediaRec?.mimeType || mime || 'audio/mp4';
+        const blob = new Blob(chunks, { type });
         mediaRec = null;
         if (blob.size < 800) return;
         try {
-          const r = await fetch('/api/stt', { method: 'POST', headers: { 'content-type': blob.type || 'audio/webm' }, body: blob });
+          const r = await fetch('/api/stt', { method: 'POST', headers: { 'content-type': blob.type || type }, body: blob });
           const j = await r.json();
-          if (j?.text) acceptText(j.text);
+          if (j?.text) { lastTranscriptAt = performance.now(); acceptText(j.text); }
         } catch {}
       };
       mediaRec.start();
@@ -501,6 +514,8 @@ export function makeMicSystem(hooks = {}) {
     for (const id of ['aipower', 'aichat']) {
       const btn = $(id); if (!btn) continue;
       btn.textContent = label;
+      btn.title = typeof aiHudHint === 'function' ? aiHudHint(aiChat ? aiState : 'off') : label;
+      btn.setAttribute('aria-label', btn.title);
       btn.setAttribute('aria-pressed', aiChat ? 'true' : 'false');
       btn.classList.toggle('starting', aiChat && (aiState === 'starting' || aiState === 'warming'));
       btn.classList.toggle('ready', aiChat && aiState === 'ready');
@@ -543,7 +558,7 @@ export function makeMicSystem(hooks = {}) {
     aiState = 'starting'; greetedReady = false; paintAiPower();
     hooks.aiChatPref?.(true);
     hooks.aiWarmup?.();
-    try { await fetch('/api/ai-warmup', { method: 'POST' }); } catch {}
+    fetch('/api/ai-warmup', { method: 'POST' }).catch(() => {});
     pollAiReady();
   }
 
@@ -627,7 +642,7 @@ export function makeMicSystem(hooks = {}) {
     if (ptt && !holding) { bargeHeldSince = 0; return; }
     if (localLv > BARGE_LEVEL) {
       if (!bargeHeldSince) bargeHeldSince = performance.now();
-      if (shouldEnergyBargeIn({ aiSpeaking, micOn, muted: false, ptt, holding, localLv, heldMs: performance.now() - bargeHeldSince })) {
+      if (shouldEnergyBargeIn({ aiSpeaking, micOn, muted: false, ptt, holding, localLv, heldMs: performance.now() - bargeHeldSince, sinceSpeakMs: performance.now() - aiSpeakStartedAt })) {
         bargeInNow();
       }
     } else bargeHeldSince = 0;
@@ -635,6 +650,7 @@ export function makeMicSystem(hooks = {}) {
 
   async function playBackchannel(msg) {
     if (!aiChat) return;
+    if (typeof BACKCHANNEL_ENABLED !== 'undefined' && !BACKCHANNEL_ENABLED) return;
     const actor = msg.actor || '';
     const now = performance.now();
     if (!shouldPlayBackchannel({ from: msg.from, actor, lastAt: bcLastAt, now })) return;
@@ -673,6 +689,7 @@ export function makeMicSystem(hooks = {}) {
     hooks.unlockAudio?.();
     const ac = hooks.getAudioContext?.();
     if (!ac) return;
+    if (ac.state === 'suspended') try { ac.resume?.(); } catch {}
     fadeOutBackchannel();
     const samples = decodePcmB64(msg.audioB64);
     if (!samples.length) return;
@@ -700,7 +717,11 @@ export function makeMicSystem(hooks = {}) {
 
   async function playAiSpeak(msg) {
     if (!aiChat) { showBubble(msg.seat, msg.text, 2800); return; }
+    stopPcmPlayback();
     fadeOutBackchannel();
+    hooks.unlockAudio?.();
+    const ac0 = hooks.getAudioContext?.();
+    if (ac0?.state === 'suspended') try { ac0.resume?.(); } catch {}
     const seat = msg.seat | 0;
     aiTurnId = msg.turnId || aiTurnId;
     aiLine = String(msg.text || '');

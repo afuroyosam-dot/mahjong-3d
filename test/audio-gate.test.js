@@ -49,7 +49,7 @@ assert.equal(calloutGain(true, 1, true), 0.55 * 0.25);
 assert.equal(calloutGain(false, 1, false), 0);
 assert.equal(aiSpeakGain(1), 1.9);
 assert.equal(aiHudLabel('off'), 'AI 互動關');
-assert.equal(aiHudLabel('starting'), 'AI 啟動中…');
+assert.equal(aiHudLabel('starting'), 'AI 啟動中(約2分)');
 assert.equal(aiHudLabel('ready'), 'AI 互動中');
 
 console.log('audio gate ok');

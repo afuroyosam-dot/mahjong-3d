@@ -1,14 +1,16 @@
 /* AI 串流語音：PCM16 → Float32、無縫排程、插話打斷、搶先斷句、墊話過場。 */
 export const PCM_SAMPLE_RATE = 24000;
 export const PCM_LEAD_SEC = 0.02;
-export const BARGE_LEVEL = 0.14;
-export const BARGE_HOLD_MS = 220;
+export const BARGE_LEVEL = 0.30;
+export const BARGE_HOLD_MS = 520;
+export const BARGE_GRACE_MS = 700;
 export const INTERIM_FLUSH_MS = 500;
 export const INTERIM_DEDUP_MS = 2500;
 export const INTERIM_MIN_CHARS = 2;
 export const BC_COOLDOWN_MS = 3000;
 export const BC_FADE_SEC = 0.04;
 export const BC_CLIPS = ['bc_1', 'bc_2', 'bc_3', 'bc_4'];
+export const BACKCHANNEL_ENABLED = false;
 
 export function pcm16leToFloat32(bytes) {
   const src = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
@@ -58,9 +60,25 @@ export function shouldEnergyBargeIn(opts = {}) {
   if (!opts.aiSpeaking) return false;
   if (!opts.micOn || opts.muted) return false;
   if (opts.ptt && !opts.holding) return false;
+  if ((Number(opts.sinceSpeakMs) || 0) < BARGE_GRACE_MS) return false;
   const lv = Number(opts.localLv) || 0;
   const held = Number(opts.heldMs) || 0;
   return lv > BARGE_LEVEL && held >= BARGE_HOLD_MS;
+}
+
+export function preferVadStt(ua, platform, maxTouchPoints) {
+  const s = String(ua || '');
+  if (/iPhone|iPad|iPod/i.test(s)) return true;
+  if (String(platform || '') === 'MacIntel' && (Number(maxTouchPoints) || 0) > 1) return true;
+  return false;
+}
+
+export function recorderMime(isTypeSupported) {
+  const cands = ['audio/mp4', 'audio/aac', 'audio/webm;codecs=opus', 'audio/webm'];
+  for (const t of cands) {
+    try { if (typeof isTypeSupported !== 'function' || isTypeSupported(t)) return t; } catch {}
+  }
+  return 'audio/mp4';
 }
 
 export function shouldTranscriptBargeIn(opts = {}) {
@@ -100,6 +118,7 @@ export function pickBackchannel(rng = Math.random) {
 }
 
 export function shouldPlayBackchannel(opts = {}) {
+  if (opts.enabled !== true && !BACKCHANNEL_ENABLED) return false;
   if (opts.from !== 'speech' && opts.fromSpeech !== true) return false;
   if (!opts.actor) return false;
   const now = Number(opts.now) || 0;

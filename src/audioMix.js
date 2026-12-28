@@ -14,7 +14,13 @@ export function aiSpeakGain(chatVol) {
 }
 
 export function aiHudLabel(state) {
-  if (state === 'starting' || state === 'warming') return 'AI 啟動中…';
+  if (state === 'starting' || state === 'warming') return 'AI 啟動中(約2分)';
+  if (state === 'ready') return 'AI 互動中';
+  if (state === 'error') return 'AI 啟動失敗';
+  return 'AI 互動關';
+}
+export function aiHudHint(state) {
+  if (state === 'starting' || state === 'warming') return 'AI 啟動中（約 2 分鐘，冷啟動完成後會自動轉綠）';
   if (state === 'ready') return 'AI 互動中';
   if (state === 'error') return 'AI 啟動失敗';
   return 'AI 互動關';

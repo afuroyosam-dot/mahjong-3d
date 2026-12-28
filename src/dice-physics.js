@@ -66,17 +66,17 @@ export function diceHoldPose(x, z, vx, vz, ms) {
   z = clamp(Number(z) || 0, -DICE_POS_LIM, DICE_POS_LIM);
   vx = Number(vx) || 0; vz = Number(vz) || 0;
   const sp = hypot2(vx, vz), t = (Number(ms) || 0) / 1000;
-  const shake = Math.min(1.8, 0.35 + sp / 70);
+  const shake = Math.min(1.35, 0.28 + sp / 95);
   const out = [];
   for (let k = 0; k < 3; k++) {
-    const a = t * (3.4 + k * 0.8) + k * 2.15;
-    const ox = Math.cos(a) * (DICE_HOLD_SEP * 0.52) + Math.sin(t * 5.2 + k) * 0.10 * shake;
-    const oz = Math.sin(a * 1.13) * (DICE_HOLD_SEP * 0.52) + Math.cos(t * 4.6 + k) * 0.10 * shake;
-    const oy = DICE_HOLD_Y + Math.abs(Math.sin(t * (6.0 + k * 1.05) + k)) * (0.16 + 0.18 * shake);
-    const spin = t * (3.8 + sp * 0.034 + k * 0.95);
+    const a = t * (1.42 + k * 0.28) + k * 2.15;
+    const ox = Math.cos(a) * (DICE_HOLD_SEP * 0.52) + Math.sin(t * 2.15 + k) * 0.07 * shake;
+    const oz = Math.sin(a * 1.13) * (DICE_HOLD_SEP * 0.52) + Math.cos(t * 1.92 + k) * 0.07 * shake;
+    const oy = DICE_HOLD_Y + Math.abs(Math.sin(t * (2.45 + k * 0.38) + k)) * (0.11 + 0.12 * shake);
+    const spin = t * (1.38 + sp * 0.011 + k * 0.28);
     const q = qNorm(qMul(
       qAxis(0.35 + vz * 0.01, 1, 0.25 - vx * 0.01, spin + k),
-      qAxis(1, 0.2, 0.4, spin * 0.73 + k * 1.4)
+      qAxis(1, 0.2, 0.4, spin * 0.62 + k * 1.4)
     ));
     out.push({ p: [x + ox, oy, z + oz], q });
   }
@@ -117,4 +117,75 @@ export function diceCluster(dc) {
   let spread = 0;
   for (const p of d) spread = Math.max(spread, Math.hypot(p.x - cx, p.z - cz));
   return { cx, cy, cz, spread, dice: d };
+}
+
+function lerpDiceDc(A, B, t) {
+  const out = new Array(21);
+  for (let k = 0; k < 3; k++) {
+    const o = k * 7;
+    out[o] = A[o] + (B[o] - A[o]) * t;
+    out[o + 1] = A[o + 1] + (B[o + 1] - A[o + 1]) * t;
+    out[o + 2] = A[o + 2] + (B[o + 2] - A[o + 2]) * t;
+    let ax = A[o + 3] / 999, ay = A[o + 4] / 999, az = A[o + 5] / 999, aw = A[o + 6] / 999;
+    let bx = B[o + 3] / 999, by = B[o + 4] / 999, bz = B[o + 5] / 999, bw = B[o + 6] / 999;
+    let d = ax * bx + ay * by + az * bz + aw * bw, s = 1;
+    if (d < 0) { d = -d; s = -1; }
+    let u = 1 - t, v = t;
+    if (d < 0.9995) { const ang = Math.acos(Math.min(1, d)), k0 = Math.sin(ang) || 1; u = Math.sin((1 - t) * ang) / k0; v = Math.sin(t * ang) / k0; }
+    let x = ax * u + bx * v * s, y = ay * u + by * v * s, z = az * u + bz * v * s, w = aw * u + bw * v * s;
+    const l = Math.hypot(x, y, z, w) || 1;
+    out[o + 3] = x / l * 999; out[o + 4] = y / l * 999; out[o + 5] = z / l * 999; out[o + 6] = w / l * 999;
+  }
+  return out;
+}
+
+export function makeDiceInterp() {
+  const snaps = [];
+  let delay = 76;
+  let lastLocal = 0;
+  const gaps = [];
+  return {
+    get delay() { return delay; },
+    get count() { return snaps.length; },
+    clear() { snaps.length = 0; lastLocal = 0; gaps.length = 0; delay = 76; },
+    push(dc, localNow) {
+      if (!Array.isArray(dc) || dc.length < 21) { snaps.length = 0; return false; }
+      const ts = Number(localNow) || 0;
+      if (snaps.length && ts + 0.01 < snaps[snaps.length - 1].ts) return false;
+      if (snaps.length && Math.abs(ts - snaps[snaps.length - 1].ts) < 3) snaps.pop();
+      snaps.push({ ts, dc: dc.slice(0, 21) });
+      while (snaps.length > 14) snaps.shift();
+      if (lastLocal) {
+        gaps.push(Math.max(0, ts - lastLocal));
+        if (gaps.length > 12) gaps.shift();
+        const avg = gaps.reduce((a, b) => a + b, 0) / gaps.length;
+        let mx = 0; for (const g of gaps) if (g > mx) mx = g;
+        delay = Math.max(64, Math.min(118, 74 + Math.max(0, mx - avg) * 0.55));
+      }
+      lastLocal = ts;
+      return true;
+    },
+    sample(localNow) {
+      if (!snaps.length) return null;
+      const newest = snaps[snaps.length - 1], oldest = snaps[0];
+      const renderT = (Number(localNow) || 0) - delay;
+      if (snaps.length === 1 || renderT <= oldest.ts) return oldest.dc.slice();
+      if (renderT >= newest.ts) {
+        if (snaps.length >= 2) {
+          const A = snaps[snaps.length - 2], B = newest;
+          const extra = Math.min(40, renderT - B.ts);
+          const span = Math.max(8, B.ts - A.ts);
+          return lerpDiceDc(A.dc, B.dc, 1 + extra / span);
+        }
+        return newest.dc.slice();
+      }
+      for (let i = 0; i < snaps.length - 1; i++) {
+        if (renderT >= snaps[i].ts && renderT <= snaps[i + 1].ts) {
+          const span = Math.max(1, snaps[i + 1].ts - snaps[i].ts);
+          return lerpDiceDc(snaps[i].dc, snaps[i + 1].dc, (renderT - snaps[i].ts) / span);
+        }
+      }
+      return newest.dc.slice();
+    }
+  };
 }

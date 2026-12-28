@@ -276,17 +276,27 @@ export async function synthesizeTts(actor, text, opts = {}) {
   return b64;
 }
 
+export function sttFileMeta(mime) {
+  const m = String(mime || '').toLowerCase();
+  if (m.includes('mp4') || m.includes('m4a') || m.includes('aac')) {
+    return { mime: m.includes('aac') && !m.includes('mp4') ? 'audio/aac' : 'audio/mp4', name: m.includes('aac') && !m.includes('mp4') ? 'speech.aac' : 'speech.mp4' };
+  }
+  if (m.includes('mpeg') || m.includes('mp3')) return { mime: 'audio/mpeg', name: 'speech.mp3' };
+  if (m.includes('wav')) return { mime: 'audio/wav', name: 'speech.wav' };
+  return { mime: m || 'audio/webm', name: 'speech.webm' };
+}
+
 export async function transcribeScribe(buf, mime, opts = {}) {
   const apiKey = opts.apiKey ?? process.env.ELEVENLABS_API_KEY;
   if (!apiKey || !buf || !buf.length) return '';
   const fetchFn = opts.fetch || fetch;
-  const timeout = opts.timeout ?? 8000;
+  const timeout = opts.timeout ?? 15000;
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), timeout);
+  const meta = sttFileMeta(mime);
   try {
     const form = new FormData();
-    const type = mime || 'audio/webm';
-    form.append('file', new Blob([buf], { type }), type.includes('mp4') ? 'speech.mp4' : 'speech.webm');
+    form.append('file', new Blob([buf], { type: meta.mime }), meta.name);
     form.append('model_id', 'scribe_v1');
     form.append('language_code', 'zho');
     const res = await fetchFn('https://api.elevenlabs.io/v1/speech-to-text', {
@@ -295,10 +305,16 @@ export async function transcribeScribe(buf, mime, opts = {}) {
       body: form,
       signal: ac.signal
     });
-    if (!res.ok) return '';
+    if (!res.ok) {
+      console.log('[aiChat] stt error', { status: res.status, mime: meta.mime, bytes: buf.length });
+      return '';
+    }
     const data = await res.json();
-    return String(data?.text || '').trim();
-  } catch {
+    const text = String(data?.text || '').trim();
+    console.log('[aiChat] stt', { mime: meta.mime, bytes: buf.length, text: text.slice(0, 40) });
+    return text;
+  } catch (e) {
+    console.log('[aiChat] stt error', { mime: meta.mime, bytes: buf.length, err: String(e?.message || e) });
     return '';
   } finally {
     clearTimeout(timer);

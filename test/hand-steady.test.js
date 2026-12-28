@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { loadEngine } from '../src/engine.js';
 
 const require = createRequire(import.meta.url);
-const H = require('./load.cjs')(['hand.js'], 'handPoseSignature,pinRestingTiles,handTileFlying,handApproach,lerpHandValue,viewportChanged');
+const H = require('./load.cjs')(['hand.js'], 'handPoseSignature,pinRestingTiles,handTileFlying,handApproach,handKeepFlight,lerpHandValue,viewportChanged');
 const X = await loadEngine();
 
 const ids = [11, 22, 33, 44];
@@ -69,6 +69,9 @@ assert.deepEqual(handA, handB, '別人摸牌或換階段不可改變本家手牌
 {
   assert.equal(H.handTileFlying(20, 2.2, 33.35), true, '還在牌牆附近的摸牌應視為飛行中');
   assert.equal(H.handTileFlying(33.35, 2.2, 33.35), false, '已到手牌列的牌不可再當成飛行');
+  assert.equal(H.handKeepFlight(20, 4.1, 33.35), true, '從牌牆浮起的摸牌不可被手牌層提前吸走');
+  assert.equal(H.handKeepFlight(26, 3.8, 33.35), true, '飛過桌面途中仍應保持飛行姿勢');
+  assert.equal(H.handKeepFlight(33.2, 2.2, 33.35), false, '落到自己手牌列後才接手視覺槽位');
   assert.ok(H.handApproach(33.2, 2.2, 33.35) > 0.9, '接近手牌列時應幾乎完全接手視覺槽位');
   const mid = H.lerpHandValue(0, 10, 1 / 60, 16);
   assert.ok(mid > 0 && mid < 10, '理牌位移應逐幀靠近目標，不可瞬間跳過去');

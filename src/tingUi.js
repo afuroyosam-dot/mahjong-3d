@@ -75,7 +75,7 @@ function tingEnsureDom() {
     }
     if (!$('tingdock')) {
       const dock = document.createElement('div'); dock.id = 'tingdock'; dock.hidden = true;
-      dock.innerHTML = '<div id="tingwait" role="status"></div><button type="button" class="tile" id="autowait" aria-pressed="false">自動等胡 OFF</button>';
+      dock.innerHTML = '<div id="tingwait" role="status"></div><button type="button" id="autowait" aria-pressed="false" title="聽牌時自動打出摸牌"><span class="awlab">自動等胡</span><span class="awsw" aria-hidden="true"><i></i></span><span class="awst">OFF</span></button>';
       $('room').append(dock);
     }
   }
@@ -134,7 +134,9 @@ function hudTing() {
   if (waitEl) waitEl.textContent = info.tenpai ? formatTenpaiSummary(info.waits) : '';
   if (sw) {
     sw.setAttribute('aria-pressed', tingAutoWait ? 'true' : 'false');
-    sw.textContent = tingAutoWait ? '自動等胡 ON' : '自動等胡 OFF';
+    sw.title = tingAutoWait ? '自動等胡已開啟' : '聽牌時自動打出摸牌';
+    if (!sw.querySelector('.awsw')) sw.innerHTML = '<span class="awlab">自動等胡</span><span class="awsw" aria-hidden="true"><i></i></span><span class="awst">OFF</span>';
+    const st = sw.querySelector('.awst'); if (st) st.textContent = tingAutoWait ? 'ON' : 'OFF';
   }
   if (info.hint && tingHintKey !== String(table.E.q)) tingHintKey = String(table.E.q);
   if (!info.hint) tingHintKey = '';

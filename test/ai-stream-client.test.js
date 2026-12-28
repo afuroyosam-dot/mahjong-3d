@@ -4,14 +4,15 @@ import {
   pcm16leToFloat32, decodePcmB64, nextScheduleTime, chunkDurationSec, scheduleChunk,
   makePcmScheduler, isAiLineEcho, shouldEnergyBargeIn, shouldTranscriptBargeIn,
   shouldFlushInterim, isDuplicateUtterance, pickBackchannel, shouldPlayBackchannel,
-  backchannelUrl, BARGE_LEVEL, BARGE_HOLD_MS, INTERIM_FLUSH_MS, INTERIM_DEDUP_MS,
-  BC_COOLDOWN_MS, BC_FADE_SEC, PCM_SAMPLE_RATE
+  backchannelUrl, BARGE_LEVEL, BARGE_HOLD_MS, BARGE_GRACE_MS, INTERIM_FLUSH_MS, INTERIM_DEDUP_MS,
+  BC_COOLDOWN_MS, BC_FADE_SEC, PCM_SAMPLE_RATE, BACKCHANNEL_ENABLED, preferVadStt, recorderMime
 } from '../src/aiStream.js';
 import { aiSpeakGain, AI_CHAT_GAIN } from '../src/audioMix.js';
 
 assert.equal(PCM_SAMPLE_RATE, 24000);
-assert.equal(BARGE_LEVEL, 0.14);
-assert.equal(BARGE_HOLD_MS, 220);
+assert.equal(BARGE_LEVEL, 0.30);
+assert.equal(BARGE_HOLD_MS, 520);
+assert.equal(BARGE_GRACE_MS, 700);
 assert.equal(INTERIM_FLUSH_MS, 500);
 assert.equal(INTERIM_DEDUP_MS, 2500);
 assert.equal(BC_FADE_SEC, 0.04);
@@ -47,10 +48,14 @@ assert.equal(isAiLineEcho('衝啊今晚手氣旺', '衝啊今晚手氣旺'), tru
 assert.equal(isAiLineEcho('衝啊今晚', '衝啊今晚手氣旺'), true);
 assert.equal(isAiLineEcho('小柔等一下我有話講', '衝啊今晚手氣旺'), false);
 
-assert.equal(shouldEnergyBargeIn({ aiSpeaking: true, micOn: true, localLv: 0.2, heldMs: 220 }), true);
-assert.equal(shouldEnergyBargeIn({ aiSpeaking: true, micOn: true, localLv: 0.2, heldMs: 80 }), false);
-assert.equal(shouldEnergyBargeIn({ aiSpeaking: true, micOn: true, localLv: 0.05, heldMs: 400 }), false);
-assert.equal(shouldEnergyBargeIn({ aiSpeaking: true, micOn: false, localLv: 0.3, heldMs: 400 }), false);
+assert.equal(shouldEnergyBargeIn({ aiSpeaking: true, micOn: true, localLv: 0.36, heldMs: 520, sinceSpeakMs: 900 }), true);
+assert.equal(shouldEnergyBargeIn({ aiSpeaking: true, micOn: true, localLv: 0.36, heldMs: 80, sinceSpeakMs: 900 }), false);
+assert.equal(shouldEnergyBargeIn({ aiSpeaking: true, micOn: true, localLv: 0.18, heldMs: 800, sinceSpeakMs: 900 }), false, '喇叭回音不可輕易打斷 AI');
+assert.equal(shouldEnergyBargeIn({ aiSpeaking: true, micOn: true, localLv: 0.4, heldMs: 800, sinceSpeakMs: 200 }), false, 'AI 剛開口時不可被自己的聲音打斷');
+assert.equal(shouldEnergyBargeIn({ aiSpeaking: true, micOn: false, localLv: 0.4, heldMs: 800, sinceSpeakMs: 900 }), false);
+assert.equal(preferVadStt('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)', 'iPhone', 5), true);
+assert.equal(preferVadStt('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Win32', 0), false);
+assert.equal(recorderMime(t => t === 'audio/mp4'), 'audio/mp4');
 assert.equal(shouldTranscriptBargeIn({ aiSpeaking: true, text: '等我講完', aiLine: '衝啊今晚手氣旺' }), true);
 assert.equal(shouldTranscriptBargeIn({ aiSpeaking: true, text: '衝啊今晚手氣旺', aiLine: '衝啊今晚手氣旺' }), false);
 
@@ -63,10 +68,13 @@ assert.equal(isDuplicateUtterance('阿雄你好', '阿雄你好', 1000, 1800), t
 assert.equal(isDuplicateUtterance('阿雄你好', '阿雄你好', 1000, 1000 + INTERIM_DEDUP_MS + 10), false);
 assert.equal(isDuplicateUtterance('今天好衰', '阿雄你好', 1000, 1200), false);
 
-assert.equal(shouldPlayBackchannel({ from: 'speech', actor: 'hardy', lastAt: 0, now: 10 }), true);
-assert.equal(shouldPlayBackchannel({ from: 'event', actor: 'hardy', lastAt: 0, now: 10 }), false);
-assert.equal(shouldPlayBackchannel({ from: 'speech', actor: 'hardy', lastAt: 1000, now: 1000 + BC_COOLDOWN_MS - 10 }), false);
-assert.equal(shouldPlayBackchannel({ from: 'speech', actor: 'hardy', lastAt: 1000, now: 1000 + BC_COOLDOWN_MS + 10 }), true);
+assert.equal(BACKCHANNEL_ENABLED, false, 'AI 聊天預設應關閉罐頭墊話');
+assert.match(await import('node:fs').then(fs => fs.readFileSync(new URL('../src/mic.js', import.meta.url), 'utf8')), /BACKCHANNEL_ENABLED/);
+assert.equal(shouldPlayBackchannel({ from: 'speech', actor: 'hardy', lastAt: 0, now: 10 }), false);
+assert.equal(shouldPlayBackchannel({ enabled: true, from: 'speech', actor: 'hardy', lastAt: 0, now: 10 }), true);
+assert.equal(shouldPlayBackchannel({ enabled: true, from: 'event', actor: 'hardy', lastAt: 0, now: 10 }), false);
+assert.equal(shouldPlayBackchannel({ enabled: true, from: 'speech', actor: 'hardy', lastAt: 1000, now: 1000 + BC_COOLDOWN_MS - 10 }), false);
+assert.equal(shouldPlayBackchannel({ enabled: true, from: 'speech', actor: 'hardy', lastAt: 1000, now: 1000 + BC_COOLDOWN_MS + 10 }), true);
 assert.equal(pickBackchannel(() => 0), 'bc_1');
 assert.equal(pickBackchannel(() => 0.99), 'bc_4');
 assert.equal(backchannelUrl('lucy', 'bc_2', 'abcd1234'), '/voices/lucy/bc_2.mp3?v=abcd1234');
