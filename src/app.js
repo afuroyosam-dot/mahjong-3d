@@ -114,6 +114,8 @@ async function enter(code, create) {
   net?.onReject(m => { if (table) { table.note = m.why || '這個動作不行'; table.noteT = performance.now(); hud(); } });
   net?.onKick(m => kickedOut(m?.why || '你已被房主移出牌桌'));
   net?.onRtc(m => micSys?.onNet(m));
+  net?.onArch?.(m => { if (m.t === 'arch' && m.rounds) sumArchive = m; if (m.t === 'replay' && m.replay) { sumReplay = m.replay; sumFrames = unpackReplayFrames(m.replay.packed); } if (typeof paintSummary === 'function') paintSummary(); });
+  if (typeof bindSummaryUi === 'function') bindSummaryUi();
   if (enter.pending) { const st = enter.pending; enter.pending = null; applyState(st); }
   say({ k: 'n', n: name });
   say({ k: 'voice', v: voiceMode });
@@ -127,6 +129,7 @@ function applyState(st) {
   const was = t.G.ph; t.me = st.me || t.me; t.G = st.g || t.G; t.view = st.view; t.hash = st.hash; t.proof = st.proof; t.bh = st.bh; t.hh = st.hh;
   t.E = inflateView(st.view, t.G.rule);
   t.decisionTimer = st.decisionTimer || null;
+  t.hist = st.hist || t.hist; t.roomEnded = !!st.roomEnded;
   if (Number.isFinite(st.serverNow)) { t.serverNow = st.serverNow; t.serverAt = performance.now(); }
   if (st.wash) applyWashNet({ t: 'st', wash: st.wash });
   if (was !== t.G.ph) { phase(was); t.rd = 0; t.rdHold = 0; if (t.G.ph === PH.dice) { diceInterp?.clear(); diceShown = null; } }
@@ -137,6 +140,7 @@ function applyState(st) {
   if (st.dice) { t.G.dc = st.dice; if (typeof makeDiceInterp === 'function') { diceInterp ||= makeDiceInterp(); diceInterp.push(st.dice, performance.now()); } }
   else if (!st.dice && t.G.ph !== PH.dice) { diceInterp?.clear(); diceShown = null; }
   hud(); hearTable(); hearRoom(); micSys?.onTable(t.G, localSeat());
+  if (typeof maybeShowRoomEnd === 'function') maybeShowRoomEnd();
 }
 function pushPoseSample() {
   const now = performance.now();
@@ -555,7 +559,8 @@ function exit() {
   if (!table) return; $('bye').hidden = true; if ($('kickask')) $('kickask').hidden = true; const t = table; table = null; ptr.clear(); t.unsub(); t.room.leave().catch(() => {});
   lobby?.presence({ t: null }).catch(() => {});
   try { history.replaceState(null, '', location.pathname + location.search); } catch {}
-  target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); predOn = false; predSeeded = false; if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; handOrder = []; handManual = false; handRound = ''; handAutoSig = ''; diceInterp?.clear(); diceShown = null; $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; phaseVoiceTrack.reset(); roomVoiceTrack.reset(); stopVoice(true);
+  target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); predOn = false; predSeeded = false; if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; handOrder = []; handManual = false; handRound = ''; handAutoSig = ''; diceInterp?.clear(); diceShown = null;   $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; phaseVoiceTrack.reset(); roomVoiceTrack.reset(); stopVoice(true);
+  if (typeof closeSummary === 'function') closeSummary();
   micSys?.leave();
   handBoostLock = 0; handULimLock = 0; handFitKey = ''; handVisU.clear(); handVisS.clear();
   $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; fit(); drawLobby();
@@ -569,6 +574,7 @@ function kickedOut(why) {
   try { history.replaceState(null, '', location.pathname + location.search); } catch {}
   target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); predOn = false; predSeeded = false; if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; handOrder = []; handManual = false; handRound = ''; handAutoSig = ''; diceInterp?.clear(); diceShown = null; $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; phaseVoiceTrack.reset(); stopVoice(true);
   roomVoiceTrack.reset();
+  if (typeof closeSummary === 'function') closeSummary();
   micSys?.leave();
   handBoostLock = 0; handULimLock = 0; handFitKey = ''; handVisU.clear(); handVisS.clear();
   $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; if ($('code')) $('code').value = ''; fit(); drawLobby();
@@ -1142,6 +1148,11 @@ function drawResult(E, G, who, seated) {
   $('res').innerHTML = `<h2>${G.m.over ? '這一場打完了' : E.r.k === 'draw' ? '流局' : w.length > 1 ? '一炮多響' : w[0].f < 0 ? '自摸' : '胡牌'}</h2>${w.map(row).join('') || '<p>摸到只剩保留的牌，沒有人胡。</p>'}<table>${rank.map(s => `<tr><th>${WIND[s]}</th><td>${name(s)}</td><td class="${d[s] < 0 ? 'neg' : ''}">${d[s] > 0 ? '+' : ''}${d[s]}</td><td><b>${G.m.sc[s]}</b></td></tr>`).join('')}</table><div id="rb"><button class="tile" id="look">看桌面</button>${canShow ? '<button class="tile" id="open1">攤牌</button>' : ''}${seated ? `<button class="tile" id="next">${myReadyOn() ? `等大家（${ok4().split(',').slice(0, 2).join('/')}）` : G.m.over ? '回到房間' : G.m.re ? '重新抽位' : '下一局'}</button>` : ''}</div>`;
   $('look').onclick = () => { resHide = true; hud(); }; if ($('open1')) $('open1').onclick = () => { send1('show'); resHide = true; hud(); };
   if (table.proof) { const box = document.createElement('p'); box.id = 'proof'; box.textContent = '正在核對牌牆指紋…'; $('res').append(box); verifyProof(table.proof).then(ok => { box.textContent = ok ? '牌牆指紋相符，這一局沒有中途換牌。' : '牌牆指紋不符。'; }); }
+  const rec = document.createElement('button'); rec.className = 'tile'; rec.id = 'resrec'; rec.textContent = '牌桌紀錄';
+  const rep = document.createElement('button'); rep.className = 'tile'; rep.id = 'resrep'; rep.textContent = '洗牌回放';
+  $('rb')?.append(rec, rep);
+  rec.onclick = () => { if (typeof openSummary === 'function') openSummary('rec'); };
+  rep.onclick = () => { if (typeof openSummary === 'function') openSummary('rep', table?.hist?.ready?.slice(-1)[0] || 0); };
   const b = $('next'); if (b) b.onclick = () => { audio(); pressReady(); sync(); };
 }
 
@@ -1960,6 +1971,7 @@ function hud() {
   hudKickDrawer(who, amHost);
   $('bot').hidden = !amHost; $('bot').disabled = !amHost || !seated || ids.length > 3; b.disabled = G.ph === 0 && ids.length < 4 && !pressed;
   hudPlay(who); hudWash(); hudAutoPlay(); if (typeof hudTing === 'function') hudTing(); if (G.ph === PH.stir || G.ph === PH.pick) { $('mixbar').style.width = G.ph === PH.stir ? G.sr*100 + '%' : '100%'; set($('mixt'), G.ph === PH.stir ? '搓亂四張風牌' : !seated || picker(G) !== mySeat() ? (picker(G) < 0 ? '抽完了' : '輪到 ' + who(G.seats[picker(G)])) : '點一張抽位'); }
+  if (typeof maybeShowRoomEnd === 'function') maybeShowRoomEnd();
 }
 const askBot = i => { if (!table || (table.G.host || table.G.owner) !== table.me) return; mine.ab = [mine.ab[0]+1, i]; say({ k: 'ab', i }); sync(); };
 $('bot').onclick = () => askBot(-1);
@@ -2038,6 +2050,7 @@ $('stay').onclick = () => askLeave(false); $('go').onclick = () => { askLeave(fa
 $('bye').onclick = e => { if (e.target === $('bye')) askLeave(false); };
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('bye').hidden) askLeave(false); if (e.key === 'Escape' && $('kickask') && !$('kickask').hidden) askKick(false); });
 $('cam').onclick = () => { topView = !topView; $('cam').textContent = topView ? '入座' : '俯視'; };
+if (typeof bindSummaryUi === 'function') bindSummaryUi();
 function toggleMasterSound() { sound = !sound; $('snd').textContent = sound ? '聲音開' : '聲音關'; $('snd').setAttribute('aria-pressed', sound); if ($('sndmaster')) { $('sndmaster').textContent = sound ? '聲音開' : '聲音關'; $('sndmaster').setAttribute('aria-pressed', sound); } audio(); if (!sound) { voiceQ.length = 0; stopVoice(true); } }
 let micSys = null;
 $('copy').onclick = async () => { const t = table; try { await navigator.clipboard.writeText(t.code); t.note = '桌號複製好了，朋友在大廳輸入就能入座。'; } catch { t.note = `桌號是 ${t.code}，請朋友在大廳輸入。`; } t.noteT = performance.now(); hud(); };

@@ -268,6 +268,58 @@ body.shake #stage{animation:shake .42s ease-in-out}
 #res{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,calc(100% - 20px));max-height:calc(100% - 12px);overflow-y:auto;touch-action:pan-y;background:#4a0f1cf7;border-radius:16px;box-shadow:inset 0 0 0 2px #ffffff24,0 12px 40px #000a;padding:12px 20px 18px;z-index:4;display:grid;gap:8px;justify-items:center;text-align:center}
 #res h2{font:900 28px/1.1 var(--serif);margin:0}#res h3{font-size:17px;margin:0 0 4px}#res p{margin:0;display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center;font-size:16px}#res p b{color:#ffd86b}
 #res table{border-collapse:collapse;width:100%;max-width:400px;font-variant-numeric:tabular-nums}#res td,#res th{padding:2px 8px;text-align:right}#res td:nth-child(2){text-align:left}#res .neg{color:#ff9d9d}
+#openrec{position:absolute;left:14px;bottom:22px;z-index:5}
+#sum{position:absolute;inset:8px;z-index:8;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:8px;background:#3a0f1af5;border-radius:16px;box-shadow:inset 0 0 0 2px #ffffff24,0 12px 40px #000a;padding:10px 12px 12px;overflow:hidden}
+#sum[hidden]{display:none!important}
+#sumhead{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#sumhead h2{font:900 24px/1.1 var(--serif);margin:0;flex:1}
+#sumtabs{display:flex;gap:8px}#sumtabs .tile{padding:7px 14px;min-height:40px}
+#sumtabs .tile[aria-pressed=true]{background:var(--jade2);color:var(--ink)}
+#sumrec,#sumrep{min-height:0;overflow:auto;touch-action:pan-y;display:grid;gap:8px;align-content:start}
+#sumrep{grid-template-rows:auto minmax(180px,1fr) auto auto;height:100%}
+#sumstage{min-height:180px;height:100%;background:#6e1a28;border-radius:12px;overflow:hidden}
+#sumcv{display:block;width:100%;height:100%}
+#sumctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#sumctl .tile,#sumctl .chip{min-height:36px;padding:6px 10px}
+#sumspd{display:flex;gap:6px}
+.sumseatlab{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--dim)}
+#sumseat{min-height:36px;border-radius:8px;background:#3a0f1a;color:var(--ink);padding:4px 8px}
+#sumtime{display:grid;gap:4px}
+#sumscrub{width:100%}
+#summarks{position:relative;height:18px;font-size:11px;color:var(--dim)}
+#summarks i{position:absolute;transform:translateX(-50%);font-style:normal;white-space:nowrap}
+#summarks i:first-child{transform:none}
+#summarks i:last-child{transform:translateX(-100%)}
+.sumtab{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.sumtab th,.sumtab td{padding:4px 6px;text-align:right;border-bottom:1px solid #ffffff18}
+.sumtab td:nth-child(2),.sumtab th:nth-child(2){text-align:left}
+.sumround{background:#240b1366;border-radius:10px;padding:8px 10px;display:grid;gap:6px}
+.sumround header{display:grid;gap:4px}
+.sumdelta{display:flex;flex-wrap:wrap;gap:8px;font-size:13px;color:var(--dim)}
+.sumdelta .neg,.sumtab .neg{color:#ff9d9d}
+.sumwin{margin-top:8px;text-align:left}
+.sumtiles{display:flex;flex-wrap:wrap;gap:3px;margin:4px 0}
+.sumtiles i,#sumrec i{display:inline-block;width:22px;height:30px;border-radius:3px;background:var(--atlas) 0 0/800% 600%;box-shadow:0 0 0 1px #0003}
+.sumgoreplay{margin-top:8px;min-height:36px;padding:6px 12px}
+.sumempty{color:var(--dim)}
+#sumfoot{display:flex;justify-content:center}
+#endask{position:absolute;inset:0;background:#240b13cc;display:grid;place-items:center;z-index:9}
+#endask[hidden]{display:none!important}
+#endask>div{background:#4a0f1c;border-radius:16px;padding:16px 18px;display:grid;gap:10px;width:min(360px,calc(100% - 24px));text-align:center}
+#endask h2{margin:0;font:900 24px/1.1 var(--serif)}
+#endask div div{display:flex;gap:10px;justify-content:center}
+.land #sum{inset:6px;padding:8px;gap:6px}
+.land #sumhead h2{font-size:20px}
+.land #sumrep{grid-template-columns:minmax(0,1fr) minmax(168px,34%);grid-template-rows:auto minmax(0,1fr) auto;height:100%}
+.land #sumpick{grid-column:1/-1}
+.land #sumstage{grid-column:1;grid-row:2/4;min-height:0;height:100%}
+.land #sumctl{grid-column:2;grid-row:2;align-content:start}
+.land #sumtime{grid-column:2;grid-row:3}
+.land #sumrec{padding-bottom:8px}
+.land #sumctl .tile,.land #sumctl .chip{min-height:32px;font-size:13px;padding:4px 8px}
+.land #sumfoot .tile{min-height:36px;padding:6px 14px}
+.land #openrec{left:8px;bottom:12px}
+@media (max-height:400px){.land #sumhead h2{font-size:18px}.land #sumtabs .tile{min-height:34px;padding:5px 10px;font-size:14px}.land #sumctl .tile,.land #sumctl .chip{min-height:30px;font-size:12px}}
 /* 桌面上的房間介面 */
 #panel{position:absolute;left:0;top:0;display:flex;align-items:center;gap:10px;padding:5px 14px 11px 10px;border-radius:14px;background:#4a0f1cf2;box-shadow:inset 0 0 0 2px #ffffff24,0 6px 16px #0006;z-index:5}
 #pseats{display:flex;gap:4px}
@@ -306,6 +358,7 @@ body.shake #stage{animation:shake .42s ease-in-out}
     <button class="flat" id="mic" aria-pressed="false">麥克風關</button>
     <button class="flat" id="aipower" aria-pressed="false">AI 互動關</button>
     <button class="flat" id="snd" aria-pressed="true" aria-expanded="false" aria-controls="sndpanel">聲音開</button>
+    <button class="flat" id="endroom" hidden>結束房間</button>
   </div>
   <div id="sndpanel" hidden>
     <button type="button" id="sndmaster" aria-pressed="true">聲音開</button>
@@ -355,6 +408,49 @@ body.shake #stage{animation:shake .42s ease-in-out}
   <button class="tile" id="sortb" hidden aria-pressed="true">自動理牌</button>
   <button class="tile" id="back" hidden>結算</button>
   <div id="res" role="dialog" aria-label="結算" hidden></div>
+  <button class="tile" id="openrec" hidden>牌桌紀錄</button>
+  <div id="sum" role="dialog" aria-label="本場總結" hidden>
+    <div id="sumhead">
+      <h2>本場總結</h2>
+      <div id="sumtabs" role="tablist">
+        <button type="button" class="tile" id="sumtabrec" aria-pressed="true">牌桌紀錄</button>
+        <button type="button" class="tile" id="sumtabrep" aria-pressed="false">洗牌回放</button>
+      </div>
+      <button type="button" class="flat" id="sumstay">關閉</button>
+    </div>
+    <div id="sumrec">
+      <div id="sumstand"></div>
+      <div id="sumrounds"></div>
+    </div>
+    <div id="sumrep" hidden>
+      <div id="sumpick" role="group" aria-label="選擇局數"></div>
+      <div id="sumstage"><canvas id="sumcv" aria-label="洗牌回放俯視"></canvas></div>
+      <div id="sumctl">
+        <button type="button" class="tile" id="sumplay">暫停</button>
+        <div id="sumspd" role="group" aria-label="播放速度">
+          <button type="button" class="chip" data-s="1" aria-pressed="true">1x</button>
+          <button type="button" class="chip" data-s="2" aria-pressed="false">2x</button>
+          <button type="button" class="chip" data-s="4" aria-pressed="false">4x</button>
+        </div>
+        <button type="button" class="tile" id="sumface" aria-pressed="true">全開牌面</button>
+        <label class="sumseatlab">追蹤座位
+          <select id="sumseat">
+            <option value="-1">全部</option>
+            <option value="0">東家</option>
+            <option value="1">南家</option>
+            <option value="2">西家</option>
+            <option value="3">北家</option>
+          </select>
+        </label>
+      </div>
+      <div id="sumtime">
+        <input id="sumscrub" type="range" min="0" max="1" value="0" aria-label="回放進度">
+        <div id="summarks" aria-hidden="true"></div>
+      </div>
+    </div>
+    <div id="sumfoot"><button type="button" class="tile" id="sumclose">回到大廳</button></div>
+  </div>
+  <div id="endask" role="alertdialog" aria-labelledby="endh" hidden><div><h2 id="endh">要結束這間房間嗎？</h2><p>結束後大家可以看牌桌紀錄和洗牌回放。</p><div><button class="tile" id="endgo">結束房間</button><button class="tile" id="endstay">繼續打</button></div></div></div>
   <div id="meter" hidden><div><span id="mixbar"></span></div><span id="mixt"></span></div>
   <div id="dock">
     <p id="say" role="status"></p>
@@ -2401,7 +2497,7 @@ window.claude = (() => {
   let ws = null, me = '', token = '', up = false, wait = 500, ready;
   const first = new Promise(r => ready = r);
   const conn = new Set(), lobbySubs = new Set();
-  let lobbyTables = [], tableHandler = null, poseHandler = null, rejectHandler = null, kickHandler = null, washHandler = null, rtcHandler = null, tableCode = '', lastSt = null, lastPose = null;
+  let lobbyTables = [], tableHandler = null, poseHandler = null, rejectHandler = null, kickHandler = null, washHandler = null, rtcHandler = null, archHandler = null, tableCode = '', lastSt = null, lastPose = null;
   const tabId = (() => { try { let id = sessionStorage.getItem('mj-tab'); if (!id) { id = Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem('mj-tab', id); } return id; } catch { return 'tab'; } })();
   const readToken = () => {
     try {
@@ -2444,6 +2540,7 @@ window.claude = (() => {
       }
       if (m.t === 'lb') { lobbyTables = m.tables || []; lobbySubs.forEach(f => f(lobbyTables)); return; }
       if (m.t === 'st') { lastSt = m; tableHandler?.(m); return; }
+      if (m.t === 'arch' || m.t === 'replay') { archHandler?.(m); return; }
       if (m.t === 'wi' || m.t === 'wc' || m.t === 'w0' || m.t === 'wp') { washHandler?.(m); return; }
       if (m.t === 'pong') return;
       if (m.t === 'no') { rejectHandler?.(m); return; }
@@ -2487,6 +2584,17 @@ window.claude = (() => {
     onReject(f) { rejectHandler = f; },
     onKick(f) { kickHandler = f; },
     onRtc(f) { rtcHandler = f; },
+    onArch(f) { archHandler = f; },
+    async fetchArchive(code) {
+      const c = String(code || tableCode).replace(/^table-/, '');
+      const r = await fetch('/api/archive/' + c);
+      return r.json();
+    },
+    async fetchReplay(code, round) {
+      const c = String(code || tableCode).replace(/^table-/, '');
+      const r = await fetch('/api/archive/' + c + '/replay/' + round);
+      return r.json();
+    },
     rtc(m) { post(m); },
     speech(text) { post({ t: 'player_speech', text }); },
     bargeIn() { post({ t: 'ai_barge_in' }); },
@@ -5781,6 +5889,8 @@ async function enter(code, create) {
   net?.onReject(m => { if (table) { table.note = m.why || '這個動作不行'; table.noteT = performance.now(); hud(); } });
   net?.onKick(m => kickedOut(m?.why || '你已被房主移出牌桌'));
   net?.onRtc(m => micSys?.onNet(m));
+  net?.onArch?.(m => { if (m.t === 'arch' && m.rounds) sumArchive = m; if (m.t === 'replay' && m.replay) { sumReplay = m.replay; sumFrames = unpackReplayFrames(m.replay.packed); } if (typeof paintSummary === 'function') paintSummary(); });
+  if (typeof bindSummaryUi === 'function') bindSummaryUi();
   if (enter.pending) { const st = enter.pending; enter.pending = null; applyState(st); }
   say({ k: 'n', n: name });
   say({ k: 'voice', v: voiceMode });
@@ -5794,6 +5904,7 @@ function applyState(st) {
   const was = t.G.ph; t.me = st.me || t.me; t.G = st.g || t.G; t.view = st.view; t.hash = st.hash; t.proof = st.proof; t.bh = st.bh; t.hh = st.hh;
   t.E = inflateView(st.view, t.G.rule);
   t.decisionTimer = st.decisionTimer || null;
+  t.hist = st.hist || t.hist; t.roomEnded = !!st.roomEnded;
   if (Number.isFinite(st.serverNow)) { t.serverNow = st.serverNow; t.serverAt = performance.now(); }
   if (st.wash) applyWashNet({ t: 'st', wash: st.wash });
   if (was !== t.G.ph) { phase(was); t.rd = 0; t.rdHold = 0; if (t.G.ph === PH.dice) { diceInterp?.clear(); diceShown = null; } }
@@ -5804,6 +5915,7 @@ function applyState(st) {
   if (st.dice) { t.G.dc = st.dice; if (typeof makeDiceInterp === 'function') { diceInterp ||= makeDiceInterp(); diceInterp.push(st.dice, performance.now()); } }
   else if (!st.dice && t.G.ph !== PH.dice) { diceInterp?.clear(); diceShown = null; }
   hud(); hearTable(); hearRoom(); micSys?.onTable(t.G, localSeat());
+  if (typeof maybeShowRoomEnd === 'function') maybeShowRoomEnd();
 }
 function pushPoseSample() {
   const now = performance.now();
@@ -6222,7 +6334,8 @@ function exit() {
   if (!table) return; $('bye').hidden = true; if ($('kickask')) $('kickask').hidden = true; const t = table; table = null; ptr.clear(); t.unsub(); t.room.leave().catch(() => {});
   lobby?.presence({ t: null }).catch(() => {});
   try { history.replaceState(null, '', location.pathname + location.search); } catch {}
-  target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); predOn = false; predSeeded = false; if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; handOrder = []; handManual = false; handRound = ''; handAutoSig = ''; diceInterp?.clear(); diceShown = null; $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; phaseVoiceTrack.reset(); roomVoiceTrack.reset(); stopVoice(true);
+  target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); predOn = false; predSeeded = false; if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; handOrder = []; handManual = false; handRound = ''; handAutoSig = ''; diceInterp?.clear(); diceShown = null;   $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; phaseVoiceTrack.reset(); roomVoiceTrack.reset(); stopVoice(true);
+  if (typeof closeSummary === 'function') closeSummary();
   micSys?.leave();
   handBoostLock = 0; handULimLock = 0; handFitKey = ''; handVisU.clear(); handVisS.clear();
   $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; fit(); drawLobby();
@@ -6236,6 +6349,7 @@ function kickedOut(why) {
   try { history.replaceState(null, '', location.pathname + location.search); } catch {}
   target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); predOn = false; predSeeded = false; if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; handOrder = []; handManual = false; handRound = ''; handAutoSig = ''; diceInterp?.clear(); diceShown = null; $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; phaseVoiceTrack.reset(); stopVoice(true);
   roomVoiceTrack.reset();
+  if (typeof closeSummary === 'function') closeSummary();
   micSys?.leave();
   handBoostLock = 0; handULimLock = 0; handFitKey = ''; handVisU.clear(); handVisS.clear();
   $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; if ($('code')) $('code').value = ''; fit(); drawLobby();
@@ -6809,6 +6923,11 @@ function drawResult(E, G, who, seated) {
   $('res').innerHTML = `<h2>${G.m.over ? '這一場打完了' : E.r.k === 'draw' ? '流局' : w.length > 1 ? '一炮多響' : w[0].f < 0 ? '自摸' : '胡牌'}</h2>${w.map(row).join('') || '<p>摸到只剩保留的牌，沒有人胡。</p>'}<table>${rank.map(s => `<tr><th>${WIND[s]}</th><td>${name(s)}</td><td class="${d[s] < 0 ? 'neg' : ''}">${d[s] > 0 ? '+' : ''}${d[s]}</td><td><b>${G.m.sc[s]}</b></td></tr>`).join('')}</table><div id="rb"><button class="tile" id="look">看桌面</button>${canShow ? '<button class="tile" id="open1">攤牌</button>' : ''}${seated ? `<button class="tile" id="next">${myReadyOn() ? `等大家（${ok4().split(',').slice(0, 2).join('/')}）` : G.m.over ? '回到房間' : G.m.re ? '重新抽位' : '下一局'}</button>` : ''}</div>`;
   $('look').onclick = () => { resHide = true; hud(); }; if ($('open1')) $('open1').onclick = () => { send1('show'); resHide = true; hud(); };
   if (table.proof) { const box = document.createElement('p'); box.id = 'proof'; box.textContent = '正在核對牌牆指紋…'; $('res').append(box); verifyProof(table.proof).then(ok => { box.textContent = ok ? '牌牆指紋相符，這一局沒有中途換牌。' : '牌牆指紋不符。'; }); }
+  const rec = document.createElement('button'); rec.className = 'tile'; rec.id = 'resrec'; rec.textContent = '牌桌紀錄';
+  const rep = document.createElement('button'); rep.className = 'tile'; rep.id = 'resrep'; rep.textContent = '洗牌回放';
+  $('rb')?.append(rec, rep);
+  rec.onclick = () => { if (typeof openSummary === 'function') openSummary('rec'); };
+  rep.onclick = () => { if (typeof openSummary === 'function') openSummary('rep', table?.hist?.ready?.slice(-1)[0] || 0); };
   const b = $('next'); if (b) b.onclick = () => { audio(); pressReady(); sync(); };
 }
 
@@ -7627,6 +7746,7 @@ function hud() {
   hudKickDrawer(who, amHost);
   $('bot').hidden = !amHost; $('bot').disabled = !amHost || !seated || ids.length > 3; b.disabled = G.ph === 0 && ids.length < 4 && !pressed;
   hudPlay(who); hudWash(); hudAutoPlay(); if (typeof hudTing === 'function') hudTing(); if (G.ph === PH.stir || G.ph === PH.pick) { $('mixbar').style.width = G.ph === PH.stir ? G.sr*100 + '%' : '100%'; set($('mixt'), G.ph === PH.stir ? '搓亂四張風牌' : !seated || picker(G) !== mySeat() ? (picker(G) < 0 ? '抽完了' : '輪到 ' + who(G.seats[picker(G)])) : '點一張抽位'); }
+  if (typeof maybeShowRoomEnd === 'function') maybeShowRoomEnd();
 }
 const askBot = i => { if (!table || (table.G.host || table.G.owner) !== table.me) return; mine.ab = [mine.ab[0]+1, i]; say({ k: 'ab', i }); sync(); };
 $('bot').onclick = () => askBot(-1);
@@ -7705,6 +7825,7 @@ $('stay').onclick = () => askLeave(false); $('go').onclick = () => { askLeave(fa
 $('bye').onclick = e => { if (e.target === $('bye')) askLeave(false); };
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('bye').hidden) askLeave(false); if (e.key === 'Escape' && $('kickask') && !$('kickask').hidden) askKick(false); });
 $('cam').onclick = () => { topView = !topView; $('cam').textContent = topView ? '入座' : '俯視'; };
+if (typeof bindSummaryUi === 'function') bindSummaryUi();
 function toggleMasterSound() { sound = !sound; $('snd').textContent = sound ? '聲音開' : '聲音關'; $('snd').setAttribute('aria-pressed', sound); if ($('sndmaster')) { $('sndmaster').textContent = sound ? '聲音開' : '聲音關'; $('sndmaster').setAttribute('aria-pressed', sound); } audio(); if (!sound) { voiceQ.length = 0; stopVoice(true); } }
 let micSys = null;
 $('copy').onclick = async () => { const t = table; try { await navigator.clipboard.writeText(t.code); t.note = '桌號複製好了，朋友在大廳輸入就能入座。'; } catch { t.note = `桌號是 ${t.code}，請朋友在大廳輸入。`; } t.noteT = performance.now(); hud(); };
@@ -8053,6 +8174,268 @@ function tingDebugState() {
     waitText: $('tingwait')?.textContent || '',
     switchText: $('autowait')?.textContent || ''
   };
+}
+
+/* 房間結束後的牌桌紀錄與洗牌回放。局中不向伺服器要未結束的回放。 */
+const HIST_N = 144, HIST_POS = 100, HIST_QUAT = 32767;
+const WINDN = '東南西北';
+const TILE_TXT = [...'一二三四五六七八九'].map(c => c + '萬')
+  .concat([...'一二三四五六七八九'].map(c => c + '筒'))
+  .concat([...'一二三四五六七八九'].map(c => c + '條'))
+  .concat([...'東南西北中發白'], [...'春夏秋冬梅蘭竹菊']);
+const SEAT_COL = ['#ffd24a', '#64b8ff', '#ff94bd', '#86e0b4'];
+
+let sumOpen = false, sumTab = 'rec', sumRound = 0, sumArchive = null, sumReplay = null;
+let sumPlay = false, sumSpeed = 1, sumT = 0, sumFaces = true, sumSeat = -1, sumRaf = 0, sumLast = 0;
+let sumFrames = [], sumAsk = '';
+
+function unpackReplayFrames(packed) {
+  if (!packed?.blob) return [];
+  const bin = atob(packed.blob);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const q = new Int16Array(bytes.buffer, bytes.byteOffset, Math.floor(bytes.byteLength / 2));
+  const n = packed.n | 0, out = [];
+  for (let i = 0; i < n; i++) {
+    out.push({ t: packed.meta[i][0], ph: packed.meta[i][1], q: q.subarray(i * HIST_N * 7, (i + 1) * HIST_N * 7) });
+  }
+  return out;
+}
+function replayPoseAt(frames, t) {
+  if (!frames.length) return null;
+  if (t <= frames[0].t) return frames[0];
+  if (t >= frames[frames.length - 1].t) return frames[frames.length - 1];
+  let i = 1; while (i < frames.length && frames[i].t < t) i++;
+  const a = frames[i - 1], b = frames[i], u = (t - a.t) / Math.max(1, b.t - a.t);
+  return { t, ph: u < .5 ? a.ph : b.ph, a, b, u };
+}
+function tilePose(frame, i, out) {
+  const o = i * 7;
+  if (!frame.a) {
+    for (let k = 0; k < 7; k++) out[k] = frame.q[o + k] / (k < 3 ? HIST_POS : HIST_QUAT);
+    return out;
+  }
+  const u = frame.u, A = frame.a.q, B = frame.b.q;
+  out[0] = (A[o] + (B[o] - A[o]) * u) / HIST_POS;
+  out[1] = (A[o + 1] + (B[o + 1] - A[o + 1]) * u) / HIST_POS;
+  out[2] = (A[o + 2] + (B[o + 2] - A[o + 2]) * u) / HIST_POS;
+  let ax = A[o + 3] / HIST_QUAT, ay = A[o + 4] / HIST_QUAT, az = A[o + 5] / HIST_QUAT, aw = A[o + 6] / HIST_QUAT;
+  let bx = B[o + 3] / HIST_QUAT, by = B[o + 4] / HIST_QUAT, bz = B[o + 5] / HIST_QUAT, bw = B[o + 6] / HIST_QUAT;
+  let d = ax * bx + ay * by + az * bz + aw * bw, s = 1;
+  if (d < 0) { d = -d; s = -1; }
+  let uu = 1 - u, vv = u;
+  if (d < .9995) { const ang = Math.acos(Math.min(1, d)), k = Math.sin(ang) || 1; uu = Math.sin((1 - u) * ang) / k; vv = Math.sin(u * ang) / k; }
+  let x = ax * uu + bx * vv * s, y = ay * uu + by * vv * s, z = az * uu + bz * vv * s, w = aw * uu + bw * vv * s;
+  const l = Math.hypot(x, y, z, w) || 1;
+  out[3] = x / l; out[4] = y / l; out[5] = z / l; out[6] = w / l;
+  return out;
+}
+function upYq(p) { return 1 - 2 * (p[3] * p[3] + p[5] * p[5]); }
+function yawOf(p) { return Math.atan2(2 * (p[6] * p[4] + p[3] * p[5]), 1 - 2 * (p[3] * p[3] + p[4] * p[4])); }
+
+function outcomeText(r) {
+  if (!r) return '';
+  if (r.outcome === 'draw') return '流局';
+  if (r.outcome === 'zimo') return '自摸';
+  if (r.outcome === 'multi') return '一炮多響';
+  if (r.outcome === 'abort') return '中止';
+  return '胡牌';
+}
+function tileIcons(kinds) {
+  return (kinds || []).map(k => typeof ico === 'function' ? ico(k) : `<i>${TILE_TXT[k] || ''}</i>`).join('');
+}
+
+async function loadArchive() {
+  const code = table?.code;
+  if (!code) return null;
+  try {
+    const net = window.claude?.table;
+    net?.send({ k: 'arch' });
+    const data = await (net?.fetchArchive ? net.fetchArchive(code) : fetch('/api/archive/' + code).then(r => r.json()));
+    if (data?.ok) sumArchive = data;
+  } catch {}
+  return sumArchive;
+}
+async function loadReplay(n) {
+  const code = table?.code;
+  if (!code || !n) return null;
+  try {
+    const net = window.claude?.table;
+    net?.send({ k: 'replay', r: n });
+    const data = await (net?.fetchReplay ? net.fetchReplay(code, n) : fetch('/api/archive/' + code + '/replay/' + n).then(r => r.json()));
+    if (data?.ok && data.replay) {
+      sumReplay = data.replay;
+      sumFrames = unpackReplayFrames(data.replay.packed);
+      sumT = 0; sumPlay = true; sumLast = performance.now();
+    } else {
+      sumReplay = null; sumFrames = [];
+    }
+  } catch { sumReplay = null; sumFrames = []; }
+  return sumReplay;
+}
+
+function standingsHtml(arch) {
+  const rows = (arch?.standings || []).map(x => `<tr><td>${x.rank}</td><td>${esc(x.name || WINDN[x.seat] + '家')}</td><td><b>${x.score}</b></td><td>${x.win}</td><td>${x.zimo}</td><td>${x.fang}</td></tr>`).join('');
+  return `<table class="sumtab"><thead><tr><th>名次</th><th>玩家</th><th>總分</th><th>胡</th><th>自摸</th><th>放槍</th></tr></thead><tbody>${rows || '<tr><td colspan="6">還沒有完成的牌局</td></tr>'}</tbody></table>`;
+}
+function roundListHtml(arch) {
+  const rounds = arch?.rounds || [];
+  if (!rounds.length) return '<p class="sumempty">還沒有完成的牌局。</p>';
+  return rounds.map(r => {
+    const names = r.names || [];
+    const win = (r.winners || []).map(w => `${esc(w.name || names[w.seat] || '')} ${w.from < 0 ? '自摸' : '胡'}`).join('、') || outcomeText(r);
+    const deltas = (r.deltas || []).map((d, s) => `<span class="${d < 0 ? 'neg' : ''}">${esc(names[s] || WINDN[s]) } ${d > 0 ? '+' : ''}${d}</span>`).join('');
+    const detail = (r.winners || []).map(w => `<div class="sumwin"><b>${esc(w.name)}</b> ${w.from < 0 ? '自摸' : '胡 ' + esc(w.fromName)} ${tileIcons([w.tile])}<div class="sumtiles">${tileIcons(w.hand)}</div><div class="sumtiles">${(w.melds || []).map(m => tileIcons(m.k)).join(' ')}</div><div class="sumtiles">${tileIcons(w.flowers)}</div><p>${(w.tai || []).map(t => `<span>${esc(t[0])} <b>${t[1]}</b></span>`).join('')}${w.dt ? `<span>莊家 <b>${w.dt}</b></span>` : ''}　${w.n} 台</p></div>`).join('') || '<p>流局，不計輸贏。</p>';
+    return `<article class="sumround"><header><b>第 ${r.i} 局</b> ${WINDN[r.wind] || ''}風圈 ${WINDN[r.dealer] || ''}家莊　${outcomeText(r)}　${win}<div class="sumdelta">${deltas}</div></header>${detail}<button type="button" class="tile sumgoreplay" data-r="${r.i}">看這局洗牌回放</button></article>`;
+  }).join('');
+}
+
+function drawReplayCanvas() {
+  const cv = $('sumcv'); if (!cv) return;
+  const W = Math.max(160, cv.clientWidth || cv.parentElement.clientWidth);
+  const H = Math.max(120, cv.clientHeight || cv.parentElement.clientHeight);
+  if (cv.width !== W * 2 || cv.height !== H * 2) { cv.width = W * 2; cv.height = H * 2; }
+  const g = cv.getContext('2d');
+  g.setTransform(2, 0, 0, 2, 0, 0);
+  g.fillStyle = '#6e1a28'; g.fillRect(0, 0, W, H);
+  const pad = 8, side = Math.max(80, Math.min(W, H) - pad * 2), ox = (W - side) / 2, oy = (H - side) / 2;
+  g.fillStyle = '#8a2233'; g.fillRect(ox, oy, side, side);
+  g.strokeStyle = '#5b1521'; g.lineWidth = 6; g.strokeRect(ox, oy, side, side);
+  const frame = replayPoseAt(sumFrames, sumT);
+  if (!frame) { g.fillStyle = '#ffe3d6'; g.font = '700 16px sans-serif'; g.fillText(sumAsk || '這一局還沒有回放', ox + 16, oy + 28); return; }
+  const scale = side / 76, cx = ox + side / 2, cy = oy + side / 2;
+  const kinds = sumReplay?.kinds || [];
+  const hi = new Set();
+  if (sumSeat >= 0) {
+    const ids = (sumReplay.hands?.[sumSeat]?.length ? sumReplay.hands[sumSeat] : sumReplay.dealt?.[sumSeat]) || [];
+    ids.forEach(i => hi.add(i));
+  }
+  const pose = [0, 0, 0, 0, 0, 0, 1];
+  const order = [];
+  for (let i = 0; i < HIST_N; i++) { tilePose(frame, i, pose); order.push([pose[1], i, pose.slice()]); }
+  order.sort((a, b) => a[0] - b[0]);
+  for (const [, i, p] of order) {
+    const x = cx + p[0] * scale, y = cy + p[2] * scale;
+    const face = sumFaces || upYq(p) > -0.2;
+    g.save(); g.translate(x, y); g.rotate(yawOf(p));
+    const tw = 2.7 * scale, tl = 3.6 * scale;
+    g.fillStyle = face ? '#fbf3df' : '#1c8a62';
+    g.strokeStyle = hi.has(i) ? '#ffd86b' : '#3a0f1a';
+    g.lineWidth = hi.has(i) ? 2.4 : 1;
+    g.beginPath(); g.roundRect(-tw / 2, -tl / 2, tw, tl, 2); g.fill(); g.stroke();
+    if (face && kinds[i] >= 0) {
+      g.fillStyle = '#3a0f1a'; g.font = `700 ${Math.max(7, scale * 1.5)}px sans-serif`;
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(TILE_TXT[kinds[i]] || '', 0, 0);
+    }
+    g.restore();
+  }
+  const ph = frame.ph, label = ph === 2 ? '洗牌' : ph === 3 ? '收牌墩' : (ph === 11 || ph === 12) ? '抓牌' : '回放';
+  g.fillStyle = '#fff6e6'; g.font = '700 13px sans-serif'; g.textAlign = 'left';
+  g.fillText(label, ox + 8, oy + 16);
+}
+
+function paintScrub() {
+  const sc = $('sumscrub'); if (!sc) return;
+  const end = sumFrames.length ? sumFrames[sumFrames.length - 1].t : 0;
+  sc.max = String(Math.max(1, end));
+  sc.value = String(Math.min(end, sumT));
+  const marks = sumReplay?.marks || {};
+  const box = $('summarks');
+  if (box) {
+    const pct = t => end ? (t / end * 100) : 0;
+    box.innerHTML = `<i style="left:${pct(marks.wash || 0)}%">洗牌</i><i style="left:${pct(marks.gather < 0 ? end * .55 : marks.gather)}%">收牌墩</i><i style="left:${pct(marks.deal < 0 ? end * .82 : marks.deal)}%">抓牌</i>`;
+  }
+  if ($('sumplay')) $('sumplay').textContent = sumPlay ? '暫停' : '播放';
+}
+
+function tickReplay(now) {
+  if (!sumOpen || sumTab !== 'rep') { sumRaf = 0; return; }
+  if (sumPlay && sumFrames.length) {
+    const dt = Math.min(80, now - (sumLast || now));
+    sumT += dt * sumSpeed;
+    const end = sumFrames[sumFrames.length - 1].t;
+    if (sumT >= end) { sumT = end; sumPlay = false; }
+  }
+  sumLast = now;
+  drawReplayCanvas(); paintScrub();
+  sumRaf = requestAnimationFrame(tickReplay);
+}
+
+function paintSummary() {
+  const box = $('sum'); if (!box) return;
+  box.hidden = !sumOpen;
+  if (!sumOpen) { if (sumRaf) cancelAnimationFrame(sumRaf); sumRaf = 0; return; }
+  const arch = sumArchive;
+  $('sumrec').hidden = sumTab !== 'rec';
+  $('sumrep').hidden = sumTab !== 'rep';
+  $('sumtabrec').setAttribute('aria-pressed', sumTab === 'rec' ? 'true' : 'false');
+  $('sumtabrep').setAttribute('aria-pressed', sumTab === 'rep' ? 'true' : 'false');
+  if (sumTab === 'rec') {
+    $('sumstand').innerHTML = standingsHtml(arch);
+    $('sumrounds').innerHTML = roundListHtml(arch);
+    $('sumrounds').querySelectorAll('.sumgoreplay').forEach(b => b.onclick = () => openSummary('rep', +b.dataset.r));
+  } else {
+    const ready = arch?.ready || [];
+    $('sumpick').innerHTML = ready.map(n => `<button type="button" class="chip" data-r="${n}" aria-pressed="${n === sumRound}">第 ${n} 局</button>`).join('') || '<span>還沒有可回放的牌局</span>';
+    $('sumpick').querySelectorAll('[data-r]').forEach(b => b.onclick = () => openSummary('rep', +b.dataset.r));
+    $('sumface').textContent = sumFaces ? '全開牌面' : '還原蓋牌';
+    $('sumface').setAttribute('aria-pressed', sumFaces ? 'true' : 'false');
+    for (const b of $('sumspd').querySelectorAll('[data-s]')) b.setAttribute('aria-pressed', +b.dataset.s === sumSpeed ? 'true' : 'false');
+    $('sumseat').value = String(sumSeat);
+    drawReplayCanvas(); paintScrub();
+    if (!sumRaf) sumRaf = requestAnimationFrame(tickReplay);
+  }
+}
+
+async function openSummary(tab, round) {
+  sumOpen = true; sumTab = tab || 'rec';
+  await loadArchive();
+  const ready = sumArchive?.ready || [];
+  if (tab === 'rep' || round) {
+    sumRound = round || sumRound || ready[ready.length - 1] || 0;
+    if (sumRound) await loadReplay(sumRound);
+    else { sumReplay = null; sumFrames = []; sumAsk = '這一局還沒結束，不能看回放'; }
+  }
+  paintSummary();
+}
+function closeSummary() {
+  sumOpen = false; sumPlay = false;
+  if (sumRaf) cancelAnimationFrame(sumRaf); sumRaf = 0;
+  paintSummary();
+}
+function maybeShowRoomEnd() {
+  const ended = !!(table?.G?.roomEnded || table?.hist?.ended);
+  const btn = $('endroom');
+  if (btn) btn.hidden = !(table && table.G && (table.G.host === table.me || table.G.owner === table.me) && !ended && table.G.ph !== 0);
+  const recb = $('openrec');
+  if (recb) recb.hidden = !(table?.hist?.ready?.length);
+  if (ended && !sumOpen && !maybeShowRoomEnd.seen) { maybeShowRoomEnd.seen = true; openSummary('rec'); }
+  if (!ended) maybeShowRoomEnd.seen = false;
+}
+function bindSummaryUi() {
+  if (!$('sum') || bindSummaryUi.done) return;
+  bindSummaryUi.done = true;
+  $('sumtabrec').onclick = () => { sumTab = 'rec'; paintSummary(); };
+  $('sumtabrep').onclick = () => openSummary('rep', sumRound);
+  $('sumclose').onclick = () => {
+    if (table?.G?.roomEnded) { closeSummary(); exit(); }
+    else closeSummary();
+  };
+  $('sumstay').onclick = () => closeSummary();
+  $('sumplay').onclick = () => { sumPlay = !sumPlay; sumLast = performance.now(); if (sumT >= (sumFrames.at(-1)?.t || 0)) sumT = 0; };
+  $('sumface').onclick = () => { sumFaces = !sumFaces; paintSummary(); };
+  $('sumscrub').oninput = () => { sumT = +$('sumscrub').value; sumPlay = false; drawReplayCanvas(); paintScrub(); };
+  $('sumspd').onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; sumSpeed = +b.dataset.s; paintSummary(); };
+  $('sumseat').onchange = () => { sumSeat = +$('sumseat').value; drawReplayCanvas(); };
+  $('openrec').onclick = () => openSummary('rec');
+  $('endroom').onclick = () => { $('endask').hidden = false; };
+  $('endstay').onclick = () => { $('endask').hidden = true; };
+  $('endgo').onclick = () => { $('endask').hidden = true; window.claude?.table?.send({ k: 'endroom' }); };
+  window.claude?.table?.onArch?.(m => {
+    if (m.t === 'arch' && m.ok !== false) { sumArchive = m.rounds ? m : (m.archive || sumArchive); if (sumOpen) paintSummary(); }
+    if (m.t === 'replay' && m.replay) { sumReplay = m.replay; sumFrames = unpackReplayFrames(m.replay.packed); if (sumOpen) paintSummary(); }
+  });
 }
 
 }

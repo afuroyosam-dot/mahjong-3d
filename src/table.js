@@ -9,6 +9,10 @@ import {
   makeStirSim
 } from '../shared/wash-physics.js';
 import { clampDiceThrow } from './dice-physics.js';
+import {
+  makeHistory, startRoundCapture, captureKeyframe, noteDeal, noteHands, noteWall,
+  finishRound, endRoomHistory, publicHistMeta, publicArchive, publicReplay, canRevealRound
+} from './history.js';
 
 export const PH = { look: 0, turn: 1, wash: 2, build: 3, done: 4, clear: 5, stir: 6, line: 7, pick: 8, open: 9, seated: 10, dice: 11, deal: 12, play: 13, end: 14 };
 const STIR = 5, BTN = [PH.look, PH.seated, PH.wash, PH.end];
@@ -66,6 +70,7 @@ export class Table {
     this.X.washFace = this.washFace;
     this.stir = null; this.stirAcc = 0; this.stirPrevH = [null, null, null, null];
     this.chatEvents = []; this.chatPrev = null; this.flowerRun = { seat: -1, n: 0 }; this.micOn = [0, 0, 0, 0];
+    this.hist = makeHistory(); this.roomEnded = false; this.roomEndWhy = '';
   }
   t() { return this.now(); }
   get owner() { return this.host; }
@@ -367,6 +372,7 @@ export class Table {
   intent(id, m) {
     const p = this.players.get(id); if (!p || p.gone) return { ok: false, why: '不在桌上' };
     const k = m.k, G = this.G, now = this.t();
+    if (this.roomEnded && k !== 'arch' && k !== 'replay' && k !== 'n' && k !== 'endroom') return { ok: false, why: '房間已結束' };
     if (k === 'n') { p.name = nick(m.n); this.dirty = true; return { ok: true }; }
     if (k === 'voice') { p.voice = cleanVoice(m.v); this.dirty = true; return { ok: true }; }
     if (k === 'autoplay') {
@@ -451,7 +457,59 @@ export class Table {
     }
     if (k === 'a') return this.command(p, m);
     if (k === 'kick') return this.kick(id, m);
+    if (k === 'endroom') return this.hostEndRoom(id);
+    if (k === 'arch') return { ok: true, archive: this.archivePayload() };
+    if (k === 'replay') return this.replayPayload(m.r | 0);
     return { ok: false, why: '不認識的動作' };
+  }
+  hostEndRoom(id) {
+    if (id !== this.host) return { ok: false, why: '只有房主能結束房間' };
+    if (this.roomEnded) return { ok: true };
+    this.closeRoom('host');
+    return { ok: true };
+  }
+  namesNow() { return this.G.seats.map(id => this.seatName(id) || ''); }
+  beginRoundCapture() {
+    const G = this.G, m = G.m || {};
+    startRoundCapture(this.hist, {
+      i: this.hist.rounds.length + 1,
+      now: this.t(),
+      names: this.namesNow(),
+      wind: (m.q || 0) % 4,
+      dealer: m.dl >= 0 ? m.dl : 0,
+      lian: m.n || 0,
+      hash: this.hash || ''
+    });
+  }
+  captureNow(ph) {
+    if (this.roomEnded) return;
+    captureKeyframe(this.hist, this.P, ph == null ? this.G.ph : ph, this.t());
+  }
+  closeRoom(why) {
+    if (this.roomEnded) return;
+    if (this.hist.live && this.E?.r) {
+      finishRound(this.hist, { E: this.E, G: this.G, names: this.namesNow(), kindOf: this.X.kindOf, now: this.t() });
+    }
+    const scores = this.G.m?.sc || this.hist.scores;
+    endRoomHistory(this.hist, why, this.t(), this.namesNow(), scores);
+    this.roomEnded = true;
+    this.roomEndWhy = why || 'end';
+    this.G.roomEnded = 1;
+    this.G.histN = this.hist.rounds.length;
+    this.dirty = true;
+    this.forcePush = true;
+    this.forceJson = true;
+  }
+  archivePayload() {
+    return publicArchive(this.hist, this.roomEnded);
+  }
+  replayPayload(roundNo) {
+    if (!canRevealRound(this.hist, roundNo, this.roomEnded)) return { ok: false, why: '這一局還沒結束，不能看回放' };
+    const rec = this.hist.rounds.find(r => r.i === roundNo);
+    return { ok: true, replay: publicReplay(rec), record: rec ? {
+      i: rec.i, wind: rec.wind, dealer: rec.dealer, outcome: rec.outcome, winners: rec.winners,
+      discarder: rec.discarder, deltas: rec.deltas, scores: rec.scores, names: rec.names
+    } : null };
   }
   setHands(p, h) {
     const now = this.t(), dt = Math.max(0.008, (now - (p.lastHT || now)) / 1000), cap = 240 * dt;
@@ -563,6 +621,8 @@ export class Table {
     const { E, seq } = this.X.deal(this.X.wallOrder(slot, side, skip), G.m.dl, G.m.n, G.m.q % 4, G.rule), at = {};
     seq.forEach((ids, k) => ids.forEach(i => (at[i] ||= []).push(k)));
     this.E = E; this.goal = {}; this.parkDice(G.m.dl, true); G.ph = PH.deal; G.k++;
+    noteDeal(this.hist, E, this.X.kindOf);
+    this.captureNow(PH.deal);
     this.spread(E, i => { const a = at[i]; return a ? a[0] * .17 : 0; }, .4);
     this.dealT = this.t() + (this.fast ? 400 : seq.length * 170 + 1100); this.dirty = true; this.phase(PH.dice); this.noteChat();
   }
@@ -622,6 +682,10 @@ export class Table {
     const G = this.G; if (G.ph !== PH.play) return;
     G.last = { ...G.m }; const m = this.X.settle(G.m, this.E); G.m = m; G.sh = [0, 0, 0, 0]; G.ph = PH.end; G.k++; this.phase(PH.play);
     this.proof = this.wallOrder && this.salt ? { order: this.wallOrder, salt: this.salt, hash: this.hash } : null;
+    noteHands(this.hist, this.E);
+    this.captureNow(PH.end);
+    finishRound(this.hist, { E: this.E, G, names: this.namesNow(), kindOf: this.X.kindOf, now: this.t() });
+    G.histN = this.hist.rounds.length;
     this.clearReady();
   }
   bloom(now, wait) {
@@ -633,7 +697,7 @@ export class Table {
   nextHand() {
     const G = this.G, m = G.m; this.E = null; G.dc = 0; this.sim.diceAt([0, 1, 2].map(k => [k * 2, -20, 0]));
     this.hash = this.salt = this.wallOrder = this.proof = null; this.gathering = false;
-    if (m.over) { G.ph = PH.look; G.m = 0; G.pk = [-1, -1, -1, -1]; this.sim.load(this.X.freshLayout()); this.sim.read(this.P); this.fog.remapAll(); return; }
+    if (m.over) { this.closeRoom('complete'); return; }
     if (m.re) { G.ph = PH.clear; G.pk = [-1, -1, -1, -1]; G.sr = 0; this.sim.clearTable(); } else { G.ph = PH.wash; G.st = [0, 0, 0]; this.sim.topple(); this.fog.remapAll(); this.armWashAuto(); this.beginWash(); }
   }
   readHands(alive) {
@@ -761,6 +825,8 @@ export class Table {
     this.washNeedSnap = true;
     this.washCanon = emptyFrame(this.washAuto, this.washSeed0, this.washGen);
     this.sim.hands.clear();
+    if (!this.hist.live) this.beginRoundCapture();
+    this.captureNow(PH.wash);
     this.dirty = true;
   }
   endWash() {
@@ -940,6 +1006,7 @@ export class Table {
   }
   tick(dt = 1 / 60) {
     const now = this.t(), G = this.G, X = this.X;
+    if (this.roomEnded) return false;
     for (const p of this.players.values()) {
       if (p.gone && p.disc) {
         if (!p.away && now - p.disc > this.awayT) p.away = true;
@@ -962,6 +1029,7 @@ export class Table {
       if (G.ph === PH.wash) {
         this.readHands(new Set());
         this.stepWash(this.fast ? Math.max(dt, 1 / 20) : dt);
+        this.captureNow(PH.wash);
       } else if (G.ph === PH.stir) {
         this.readHands(new Set());
         this.stepStir(this.fast ? Math.max(dt, 1 / 20) : dt);
@@ -993,6 +1061,7 @@ export class Table {
           else if (G.ph === PH.build) {
             this.sim.read(this.P); this.snapWalls(); this.sim.load(this.P); this.sim.table(); this.goal = {}; this.loose = {}; this.gathering = false;
             const { order } = wallSlots(X, this.P); this.wallOrder = order; const c = commitWall(order); this.hash = c.hash; this.salt = c.salt; this.proof = null;
+            noteWall(this.hist, this.hash); this.captureNow(PH.build);
             this.fog.remapAll();
             if (G.m && !G.m.re) this.askDice('open', G.m.dl); else this.askDice('boss', 0);
           } else if (G.ph === PH.clear) { G.ph = PH.stir; this.washT = now; this.idle = {}; G.st = [0, 0, 0]; this.sim.release(X.WINDS); this.beginStir(); this.fog.remapAll(); }
@@ -1009,6 +1078,8 @@ export class Table {
         if (G.ph === PH.wash && this.wash) { this.wash.writePose(this.P); this.syncWashFace(); }
         else if (G.ph === PH.stir && this.stir) { this.stir.writePose(this.P); this.pinStirWindsDown(); }
         else this.sim.read(this.P);
+        if (G.ph === PH.build || G.ph === PH.dice || G.ph === PH.deal) this.captureNow(G.ph);
+        if (G.ph === PH.deal && this.E && this.E.s !== 'flower') noteHands(this.hist, this.E);
         if (hot(G.ph) || P5(G.ph)) { this.stats(); G.h = this.sim.S.loud; this.sim.S.loud *= .5; }
       }
     }
@@ -1139,7 +1210,9 @@ export class Table {
       bh: hot(G.ph) ? this.bh : null, hh: hot(G.ph) ? (this.hh || this.humanHands()) : null, sim: this.needsSim(), bin: lite ? 1 : 0,
       wash: G.ph === PH.wash ? this.washPublic() : null,
       decisionTimer: this.decisionTimer(),
-      serverNow: this.t()
+      serverNow: this.t(),
+      hist: publicHistMeta(this.hist, this.roomEnded),
+      roomEnded: this.roomEnded ? 1 : 0
     };
   }
   snapshots(lite) {
@@ -1157,6 +1230,9 @@ export class Table {
     return { c: String(this.code).replace(/^table-/, ''), n: owner?.name || '牌桌', q: ids.length, p: this.G.ph > 0 ? 1 : 0 };
   }
   empty() { return this.humanCount() === 0 && [...this.players.values()].every(p => p.gone) && this.ghosts.size === 0; }
+  archiveExpired(now = Date.now(), ttl = 45 * 60 * 1000) {
+    return this.roomEnded && this.hist.endedAt && now - this.hist.endedAt > ttl;
+  }
   closeIfDeserted() {
     const humans = [...this.players.values()].filter(p => !p.gone);
     const pending = [...this.ghosts.values()];

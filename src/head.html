@@ -268,6 +268,58 @@ body.shake #stage{animation:shake .42s ease-in-out}
 #res{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,calc(100% - 20px));max-height:calc(100% - 12px);overflow-y:auto;touch-action:pan-y;background:#4a0f1cf7;border-radius:16px;box-shadow:inset 0 0 0 2px #ffffff24,0 12px 40px #000a;padding:12px 20px 18px;z-index:4;display:grid;gap:8px;justify-items:center;text-align:center}
 #res h2{font:900 28px/1.1 var(--serif);margin:0}#res h3{font-size:17px;margin:0 0 4px}#res p{margin:0;display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center;font-size:16px}#res p b{color:#ffd86b}
 #res table{border-collapse:collapse;width:100%;max-width:400px;font-variant-numeric:tabular-nums}#res td,#res th{padding:2px 8px;text-align:right}#res td:nth-child(2){text-align:left}#res .neg{color:#ff9d9d}
+#openrec{position:absolute;left:14px;bottom:22px;z-index:5}
+#sum{position:absolute;inset:8px;z-index:8;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:8px;background:#3a0f1af5;border-radius:16px;box-shadow:inset 0 0 0 2px #ffffff24,0 12px 40px #000a;padding:10px 12px 12px;overflow:hidden}
+#sum[hidden]{display:none!important}
+#sumhead{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#sumhead h2{font:900 24px/1.1 var(--serif);margin:0;flex:1}
+#sumtabs{display:flex;gap:8px}#sumtabs .tile{padding:7px 14px;min-height:40px}
+#sumtabs .tile[aria-pressed=true]{background:var(--jade2);color:var(--ink)}
+#sumrec,#sumrep{min-height:0;overflow:auto;touch-action:pan-y;display:grid;gap:8px;align-content:start}
+#sumrep{grid-template-rows:auto minmax(180px,1fr) auto auto;height:100%}
+#sumstage{min-height:180px;height:100%;background:#6e1a28;border-radius:12px;overflow:hidden}
+#sumcv{display:block;width:100%;height:100%}
+#sumctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#sumctl .tile,#sumctl .chip{min-height:36px;padding:6px 10px}
+#sumspd{display:flex;gap:6px}
+.sumseatlab{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--dim)}
+#sumseat{min-height:36px;border-radius:8px;background:#3a0f1a;color:var(--ink);padding:4px 8px}
+#sumtime{display:grid;gap:4px}
+#sumscrub{width:100%}
+#summarks{position:relative;height:18px;font-size:11px;color:var(--dim)}
+#summarks i{position:absolute;transform:translateX(-50%);font-style:normal;white-space:nowrap}
+#summarks i:first-child{transform:none}
+#summarks i:last-child{transform:translateX(-100%)}
+.sumtab{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.sumtab th,.sumtab td{padding:4px 6px;text-align:right;border-bottom:1px solid #ffffff18}
+.sumtab td:nth-child(2),.sumtab th:nth-child(2){text-align:left}
+.sumround{background:#240b1366;border-radius:10px;padding:8px 10px;display:grid;gap:6px}
+.sumround header{display:grid;gap:4px}
+.sumdelta{display:flex;flex-wrap:wrap;gap:8px;font-size:13px;color:var(--dim)}
+.sumdelta .neg,.sumtab .neg{color:#ff9d9d}
+.sumwin{margin-top:8px;text-align:left}
+.sumtiles{display:flex;flex-wrap:wrap;gap:3px;margin:4px 0}
+.sumtiles i,#sumrec i{display:inline-block;width:22px;height:30px;border-radius:3px;background:var(--atlas) 0 0/800% 600%;box-shadow:0 0 0 1px #0003}
+.sumgoreplay{margin-top:8px;min-height:36px;padding:6px 12px}
+.sumempty{color:var(--dim)}
+#sumfoot{display:flex;justify-content:center}
+#endask{position:absolute;inset:0;background:#240b13cc;display:grid;place-items:center;z-index:9}
+#endask[hidden]{display:none!important}
+#endask>div{background:#4a0f1c;border-radius:16px;padding:16px 18px;display:grid;gap:10px;width:min(360px,calc(100% - 24px));text-align:center}
+#endask h2{margin:0;font:900 24px/1.1 var(--serif)}
+#endask div div{display:flex;gap:10px;justify-content:center}
+.land #sum{inset:6px;padding:8px;gap:6px}
+.land #sumhead h2{font-size:20px}
+.land #sumrep{grid-template-columns:minmax(0,1fr) minmax(168px,34%);grid-template-rows:auto minmax(0,1fr) auto;height:100%}
+.land #sumpick{grid-column:1/-1}
+.land #sumstage{grid-column:1;grid-row:2/4;min-height:0;height:100%}
+.land #sumctl{grid-column:2;grid-row:2;align-content:start}
+.land #sumtime{grid-column:2;grid-row:3}
+.land #sumrec{padding-bottom:8px}
+.land #sumctl .tile,.land #sumctl .chip{min-height:32px;font-size:13px;padding:4px 8px}
+.land #sumfoot .tile{min-height:36px;padding:6px 14px}
+.land #openrec{left:8px;bottom:12px}
+@media (max-height:400px){.land #sumhead h2{font-size:18px}.land #sumtabs .tile{min-height:34px;padding:5px 10px;font-size:14px}.land #sumctl .tile,.land #sumctl .chip{min-height:30px;font-size:12px}}
 /* 桌面上的房間介面 */
 #panel{position:absolute;left:0;top:0;display:flex;align-items:center;gap:10px;padding:5px 14px 11px 10px;border-radius:14px;background:#4a0f1cf2;box-shadow:inset 0 0 0 2px #ffffff24,0 6px 16px #0006;z-index:5}
 #pseats{display:flex;gap:4px}
@@ -306,6 +358,7 @@ body.shake #stage{animation:shake .42s ease-in-out}
     <button class="flat" id="mic" aria-pressed="false">麥克風關</button>
     <button class="flat" id="aipower" aria-pressed="false">AI 互動關</button>
     <button class="flat" id="snd" aria-pressed="true" aria-expanded="false" aria-controls="sndpanel">聲音開</button>
+    <button class="flat" id="endroom" hidden>結束房間</button>
   </div>
   <div id="sndpanel" hidden>
     <button type="button" id="sndmaster" aria-pressed="true">聲音開</button>
@@ -355,6 +408,49 @@ body.shake #stage{animation:shake .42s ease-in-out}
   <button class="tile" id="sortb" hidden aria-pressed="true">自動理牌</button>
   <button class="tile" id="back" hidden>結算</button>
   <div id="res" role="dialog" aria-label="結算" hidden></div>
+  <button class="tile" id="openrec" hidden>牌桌紀錄</button>
+  <div id="sum" role="dialog" aria-label="本場總結" hidden>
+    <div id="sumhead">
+      <h2>本場總結</h2>
+      <div id="sumtabs" role="tablist">
+        <button type="button" class="tile" id="sumtabrec" aria-pressed="true">牌桌紀錄</button>
+        <button type="button" class="tile" id="sumtabrep" aria-pressed="false">洗牌回放</button>
+      </div>
+      <button type="button" class="flat" id="sumstay">關閉</button>
+    </div>
+    <div id="sumrec">
+      <div id="sumstand"></div>
+      <div id="sumrounds"></div>
+    </div>
+    <div id="sumrep" hidden>
+      <div id="sumpick" role="group" aria-label="選擇局數"></div>
+      <div id="sumstage"><canvas id="sumcv" aria-label="洗牌回放俯視"></canvas></div>
+      <div id="sumctl">
+        <button type="button" class="tile" id="sumplay">暫停</button>
+        <div id="sumspd" role="group" aria-label="播放速度">
+          <button type="button" class="chip" data-s="1" aria-pressed="true">1x</button>
+          <button type="button" class="chip" data-s="2" aria-pressed="false">2x</button>
+          <button type="button" class="chip" data-s="4" aria-pressed="false">4x</button>
+        </div>
+        <button type="button" class="tile" id="sumface" aria-pressed="true">全開牌面</button>
+        <label class="sumseatlab">追蹤座位
+          <select id="sumseat">
+            <option value="-1">全部</option>
+            <option value="0">東家</option>
+            <option value="1">南家</option>
+            <option value="2">西家</option>
+            <option value="3">北家</option>
+          </select>
+        </label>
+      </div>
+      <div id="sumtime">
+        <input id="sumscrub" type="range" min="0" max="1" value="0" aria-label="回放進度">
+        <div id="summarks" aria-hidden="true"></div>
+      </div>
+    </div>
+    <div id="sumfoot"><button type="button" class="tile" id="sumclose">回到大廳</button></div>
+  </div>
+  <div id="endask" role="alertdialog" aria-labelledby="endh" hidden><div><h2 id="endh">要結束這間房間嗎？</h2><p>結束後大家可以看牌桌紀錄和洗牌回放。</p><div><button class="tile" id="endgo">結束房間</button><button class="tile" id="endstay">繼續打</button></div></div></div>
   <div id="meter" hidden><div><span id="mixbar"></span></div><span id="mixt"></span></div>
   <div id="dock">
     <p id="say" role="status"></p>
