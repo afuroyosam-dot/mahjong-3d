@@ -47,6 +47,26 @@ function handTileHit(dist, mobile) { return dist <= (mobile ? 78 : 68); }
 function handPoseSignature(ids, kindOfId) {
   return (ids || []).map(id => id + ':' + (kindOfId ? kindOfId(id) : 0)).join(',');
 }
+function handTileFlying(o, y, oHand) {
+  oHand = oHand == null ? 33.35 : oHand;
+  return o < oHand - 3.6 || y > 3.55 || y < 1.52;
+}
+function handApproach(o, y, oHand) {
+  oHand = oHand == null ? 33.35 : oHand;
+  const depth = Math.max(0, Math.min(1, (o - (oHand - 10)) / 10));
+  const height = y > 3.55 ? Math.max(0, 1 - (y - 3.55) / 3.2) : 1;
+  return Math.max(0, Math.min(1, depth * height));
+}
+function lerpHandValue(cur, target, dt, rate) {
+  if (!Number.isFinite(cur)) return target;
+  const k = 1 - Math.exp(-Math.max(0, rate || 14) * Math.max(0, Math.min(0.05, dt || 0)));
+  const next = cur + (target - cur) * k;
+  return Math.abs(target - next) < 0.012 ? target : next;
+}
+function viewportChanged(prevW, prevH, nextW, nextH, eps) {
+  eps = eps == null ? 10 : eps;
+  return Math.abs((nextW || 0) - (prevW || 0)) >= eps || Math.abs((nextH || 0) - (prevH || 0)) >= eps;
+}
 function pinRestingTiles(shown, target, insts, eps) {
   eps = eps == null ? 0.14 : eps;
   let n = 0;

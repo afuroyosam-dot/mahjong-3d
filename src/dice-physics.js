@@ -69,11 +69,11 @@ export function diceHoldPose(x, z, vx, vz, ms) {
   const shake = Math.min(1.8, 0.35 + sp / 70);
   const out = [];
   for (let k = 0; k < 3; k++) {
-    const a = t * (7.4 + k * 1.7) + k * 2.15;
-    const ox = Math.cos(a) * (DICE_HOLD_SEP * 0.52) + Math.sin(t * 11 + k) * 0.12 * shake;
-    const oz = Math.sin(a * 1.13) * (DICE_HOLD_SEP * 0.52) + Math.cos(t * 9.4 + k) * 0.12 * shake;
-    const oy = DICE_HOLD_Y + Math.abs(Math.sin(t * (13 + k * 2.2) + k)) * (0.18 + 0.22 * shake);
-    const spin = t * (9 + sp * 0.085 + k * 2.4);
+    const a = t * (3.4 + k * 0.8) + k * 2.15;
+    const ox = Math.cos(a) * (DICE_HOLD_SEP * 0.52) + Math.sin(t * 5.2 + k) * 0.10 * shake;
+    const oz = Math.sin(a * 1.13) * (DICE_HOLD_SEP * 0.52) + Math.cos(t * 4.6 + k) * 0.10 * shake;
+    const oy = DICE_HOLD_Y + Math.abs(Math.sin(t * (6.0 + k * 1.05) + k)) * (0.16 + 0.18 * shake);
+    const spin = t * (3.8 + sp * 0.034 + k * 0.95);
     const q = qNorm(qMul(
       qAxis(0.35 + vz * 0.01, 1, 0.25 - vx * 0.01, spin + k),
       qAxis(1, 0.2, 0.4, spin * 0.73 + k * 1.4)

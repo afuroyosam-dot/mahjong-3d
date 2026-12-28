@@ -23,12 +23,7 @@ async function tapEl(page, sel) {
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
     return r.width > 8 && r.height > 8 && x >= 0 && y >= 0 && x <= innerWidth && y <= innerHeight;
   }, { timeout: 12000 }, sel);
-  const box = await page.$eval(sel, el => {
-    const r = el.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-  });
-  if (page.viewport()?.hasTouch) await page.touchscreen.tap(box.x, box.y);
-  else await page.mouse.click(box.x, box.y);
+  await page.$eval(sel, el => el.click());
 }
 
 async function waitUntil(page, pred, ms, label) {
@@ -76,7 +71,13 @@ try {
   }, { timeout: 10000 });
   for (let i = 0; i < 3; i++) {
     await tapEl(page, '#bot');
-    await nap(160);
+    await nap(220);
+  }
+  try {
+    await page.waitForFunction(() => [...document.querySelectorAll('#pseats .ps')].filter(el => !el.classList.contains('free')).length === 4, { timeout: 4000 });
+  } catch {
+    for (let i = 0; i < 3; i++) { await tapEl(page, '#bot'); await nap(220); }
+    await page.waitForFunction(() => [...document.querySelectorAll('#pseats .ps')].filter(el => !el.classList.contains('free')).length === 4, { timeout: 8000 });
   }
   await page.waitForFunction(() => [...document.querySelectorAll('#pseats .kick')].some(el => !el.hidden), { timeout: 8000 });
   await tapEl(page, '#ready');

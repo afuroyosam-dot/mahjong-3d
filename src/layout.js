@@ -220,9 +220,21 @@ function stableHandScale(want, uLim) {
   const fit = (lim * 2) / wide17;
   return Math.max(1, Math.min(want, fit));
 }
-function stableHandVisual(count, drawn, want, uLim) {
+function handSpan17(scale) {
+  scale = scale || 1;
+  return (15 * LAY_HAND_PITCH + LAY_TW + LAY_DRAWN_GAP + LAY_TW) * scale;
+}
+function fitHandScaleToView(want, spanPxAt1, viewW, marginPx) {
+  want = want || LAY_HAND_BOOST;
+  marginPx = marginPx == null ? 16 : marginPx;
+  if (!(spanPxAt1 > 1) || !(viewW > 1)) return want;
+  const avail = Math.max(48, viewW - marginPx * 2);
+  const fit = avail / spanPxAt1;
+  return Math.max(0.86, Math.min(want, fit));
+}
+function stableHandVisual(count, drawn, want, uLim, scaleOverride) {
   count = Math.max(0, count | 0);
-  const scale = stableHandScale(want, uLim);
+  const scale = scaleOverride > 0 ? scaleOverride : stableHandScale(want, uLim);
   if (!count) return { scale, tiles: [] };
   const pitch = LAY_HAND_PITCH * scale, gap = LAY_DRAWN_GAP * scale, tw = LAY_TW * scale;
   const nHand = drawn && count > 1 ? count - 1 : count;
