@@ -12,8 +12,9 @@ const DOWN = [0, 0, 1, 0]; // 繞長邊翻 180 度＝蓋牌
 const slerp = (a, b, t) => {
   let d = a[0]*b[0] + a[1]*b[1] + a[2]*b[2] + a[3]*b[3], s = 1;
   if (d < 0) { d = -d; s = -1; }
+  d = Math.min(1, d);
   let u = 1 - t, v = t;
-  if (d < .9995) { const o = Math.acos(d), k = Math.sin(o); u = Math.sin((1-t)*o)/k; v = Math.sin(t*o)/k; }
+  if (d < .9995) { const o = Math.acos(d), k = Math.sin(o) || 1; u = Math.sin((1-t)*o)/k; v = Math.sin(t*o)/k; }
   const r = [0,1,2,3].map(i => a[i]*u + b[i]*v*s), l = Math.hypot(...r);
   return r.map(x => x/l);
 };
@@ -72,7 +73,7 @@ function makeSim(R) {
       .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS), b);
     B.push(b); Col.push(c); C.set(c.handle, i);
   }
-  const D = [0, 1, 2].map(k => { const b = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(k*2, -20, 0).setLinearDamping(.25).setAngularDamping(.35));
+  const D = [0, 1, 2].map(k => { const b = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(k*2, -20, 0).setLinearDamping(.28).setAngularDamping(.62));
     world.createCollider(R.ColliderDesc.roundCuboid(.68, .68, .68, .12).setMass(.35).setFriction(.3).setRestitution(.52), b); return b; }), tw = new Map(), diceSlow = [0, 0, 0];
   const hands = new Map(), faces = new Int8Array(N);
   let acc = 0, anim = null, live = false, part = false, bowl = false, edgePush = false; // bowl：抽位搓四張風牌時，桌面像淺碗，牌會滑回中間
@@ -151,7 +152,7 @@ function makeSim(R) {
         if (held) b.setRotation({ x: r0.x, y: r0.y, z: r0.z, w: r0.w }, true);
         else { const q = qmul([Math.sin(ms*.009+k)*.55, 0, Math.cos(ms*.009+k)*.55, .835], qy(ms*.011 + k)), l = Math.hypot(...q); b.setRotation({ x: q[0]/l, y: q[1]/l, z: q[2]/l, w: q[3]/l }, true); }
         b.setLinvel({ x: vx*(1-k*.07), y: held ? 12.2 + k*0.8 : 9.4, z: vz*(1+k*.05) }, true);
-        b.setAngvel({ x: vz*.15 + k*1.7, y: vx*.08 - k*1.15, z: -vx*.15 + k*1.35 }, true);
+        b.setAngvel({ x: vz*.055 + k*0.62, y: vx*.028 - k*0.42, z: -vx*.055 + k*0.5 }, true);
       }); },
     readDice() { // null＝還在滾；0＝無效要重擲
       const o = [], lim = (typeof DICE_ARENA === 'number' ? DICE_ARENA : 16.5) + 0.35; for (const b of D) { const v = b.linvel(), w = b.angvel(); if (Math.hypot(v.x, v.y, v.z) > .6 || Math.hypot(w.x, w.y, w.z) > .4) return null;

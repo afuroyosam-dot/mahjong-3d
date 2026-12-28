@@ -41,6 +41,8 @@ export function containDiceState(t, v, w) {
   if (y < 0.55) { y = 0.72; if (vy < 0) vy = -vy * 0.28; }
   if (y > 14) { y = 14; if (vy > 0) vy = -Math.abs(vy) * 0.22; }
   if (hit) { wx *= DICE_SPIN_DAMP; wy *= DICE_SPIN_DAMP; wz *= DICE_SPIN_DAMP; }
+  const ws = Math.hypot(wx, wy, wz);
+  if (ws > 11.5) { const s = 11.5 / ws; wx *= s; wy *= s; wz *= s; }
   const hs = hypot2(vx, vz);
   if (hs > 118) { const s = 118 / hs; vx *= s; vz *= s; }
   if (vy > 42) vy = 42; if (vy < -80) vy = -80;
@@ -66,17 +68,17 @@ export function diceHoldPose(x, z, vx, vz, ms) {
   z = clamp(Number(z) || 0, -DICE_POS_LIM, DICE_POS_LIM);
   vx = Number(vx) || 0; vz = Number(vz) || 0;
   const sp = hypot2(vx, vz), t = (Number(ms) || 0) / 1000;
-  const shake = Math.min(1.35, 0.28 + sp / 95);
+  const shake = Math.min(1.05, 0.22 + sp / 120);
   const out = [];
   for (let k = 0; k < 3; k++) {
-    const a = t * (1.42 + k * 0.28) + k * 2.15;
-    const ox = Math.cos(a) * (DICE_HOLD_SEP * 0.52) + Math.sin(t * 2.15 + k) * 0.07 * shake;
-    const oz = Math.sin(a * 1.13) * (DICE_HOLD_SEP * 0.52) + Math.cos(t * 1.92 + k) * 0.07 * shake;
-    const oy = DICE_HOLD_Y + Math.abs(Math.sin(t * (2.45 + k * 0.38) + k)) * (0.11 + 0.12 * shake);
-    const spin = t * (1.38 + sp * 0.011 + k * 0.28);
+    const a = t * (0.62 + k * 0.12) + k * 2.15;
+    const ox = Math.cos(a) * (DICE_HOLD_SEP * 0.52) + Math.sin(t * 1.05 + k) * 0.05 * shake;
+    const oz = Math.sin(a * 1.13) * (DICE_HOLD_SEP * 0.52) + Math.cos(t * 0.92 + k) * 0.05 * shake;
+    const oy = DICE_HOLD_Y + Math.abs(Math.sin(t * (1.15 + k * 0.18) + k)) * (0.08 + 0.08 * shake);
+    const spin = t * (0.58 + sp * 0.0045 + k * 0.11);
     const q = qNorm(qMul(
       qAxis(0.35 + vz * 0.01, 1, 0.25 - vx * 0.01, spin + k),
-      qAxis(1, 0.2, 0.4, spin * 0.62 + k * 1.4)
+      qAxis(1, 0.2, 0.4, spin * 0.55 + k * 1.4)
     ));
     out.push({ p: [x + ox, oy, z + oz], q });
   }

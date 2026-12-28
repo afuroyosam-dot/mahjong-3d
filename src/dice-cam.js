@@ -1,12 +1,12 @@
 /* 擲骰特寫與洗風牌近鏡。只算鏡頭目標，不改牌桌座標。 */
-import { diceCluster, DICE_ARENA } from './dice-physics.js';
+import { diceCluster } from './dice-physics.js';
 
 export const DICE_HOLD_MS = 850;
+export const DICE_CAM_DIST_LAND = 76;
+export const DICE_CAM_DIST_WIDE = 84;
 export const STIR_CAM_DIST_DESK = 46;
 export const STIR_CAM_DIST_LAND = 42;
 export const STIR_BOUND_CM = 8.2;
-
-const camClamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
 export function diceCloseupWanted({ ph, dicePh = 11, rolling, settledMs, topView }) {
   if (ph !== dicePh || topView) return false;
@@ -17,19 +17,15 @@ export function diceCloseupWanted({ ph, dicePh = 11, rolling, settledMs, topView
 export function diceCloseupShot({ dc, W, H, land, seat = 0, rolling = false, settledMs = -1 }) {
   const c = diceCluster(dc);
   if (!c) return null;
-  const spread = Math.max(3.2, c.spread);
-  const aspect = Math.max(0.55, (W || 1) / Math.max(1, H || 1));
-  const fov = land ? 42 : 48;
-  const need = spread + 8.8;
-  let dist = camClamp((need / Math.tan(fov * Math.PI / 360)) * (land ? 1.05 : 1.18) / Math.min(1.2, aspect), 30, 58);
-  if (!rolling && settledMs >= 0) dist *= 1.02;
-  const el = land ? 0.98 : 0.88;
+  const fov = land ? 48 : 54;
+  let dist = land ? DICE_CAM_DIST_LAND : DICE_CAM_DIST_WIDE;
+  if (!rolling && settledMs >= 0) dist *= 1.01;
+  const el = land ? 0.80 : 0.74;
   const th = seat * Math.PI / 2;
   const y = Math.sin(el) * dist;
   if (y < 9) dist = 9 / Math.sin(el);
-  const tx = camClamp(c.cx, -DICE_ARENA + 1.2, DICE_ARENA - 1.2);
-  const tz = camClamp(c.cz, -DICE_ARENA + 1.2, DICE_ARENA - 1.2);
-  return { el, th, dist, tx, tz, fov, ly: Math.max(0.8, c.cy), ox: 0, oy: land ? 0 : (H || 0) * 0.04, close: 1 };
+  void W; void H;
+  return { el, th, dist, tx: 0, tz: 0, fov, ly: 1.05, ox: 0, oy: land ? 0 : (H || 0) * 0.03, close: 1 };
 }
 
 export function diceFramed(shot, dc, W, H) {

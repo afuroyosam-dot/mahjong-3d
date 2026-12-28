@@ -122,7 +122,7 @@ async function runView(browser, viewport, name, shotPrefix) {
     let close = null;
     while (Date.now() - t0 < 25000) {
       close = await page.evaluate(() => ({ cam: window.mj.diceCam, dist: window.mj.cam?.dist, y: window.mj.cam?.y, ph: window.mj.table?.G?.ph, dv: window.mj.table?.G?.dv, dc: window.mj.table?.G?.dc }));
-      if (close.cam) return close;
+      if (close.cam && close.dist >= 72) return close;
       await nap(40);
     }
     return close;
@@ -144,8 +144,9 @@ async function runView(browser, viewport, name, shotPrefix) {
     await page.mouse.up();
   }
   let close = await closeWait;
-  assert.ok(close?.cam, name + ' 擲出後應進入骰子特寫 ' + JSON.stringify({ ph: close?.ph, dv: close?.dv, dist: close?.dist, y: Array.isArray(close?.dc) ? [close.dc[1], close.dc[8], close.dc[15]] : close?.dc }));
-  assert.ok(close.y > 8, name + ' 特寫鏡頭不可低於桌布');
+  assert.ok(close?.cam, name + ' 擲出後應進入骰子鏡頭 ' + JSON.stringify({ ph: close?.ph, dv: close?.dv, dist: close?.dist, y: Array.isArray(close?.dc) ? [close.dc[1], close.dc[8], close.dc[15]] : close?.dc }));
+  assert.ok(close.dist >= 72, name + ' 骰子鏡頭應拉遠，dist=' + close.dist);
+  assert.ok(close.y > 8, name + ' 骰子鏡頭不可低於桌布');
   const settleT0 = Date.now();
   while (Date.now() - settleT0 < 8000) {
     const s = await page.evaluate(() => ({ dv: window.mj.table?.G?.dv, cam: window.mj.diceCam, y: window.mj.cam?.y }));
