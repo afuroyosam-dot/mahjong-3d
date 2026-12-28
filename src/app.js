@@ -1745,15 +1745,17 @@ function placeSeats() {
   for (let i = 0; i < 4; i++) { const a = i*Math.PI/2, rel = (i-mySeat()+4) % 4, el = $('seat'+i); const ck = el.className; if (el.dataset.szk !== ck) { el.dataset.szk = ck; el.dataset.szw = String(el.offsetWidth); el.dataset.szh = String(el.offsetHeight); } const w = (+el.dataset.szw || el.offsetWidth)/2 + 4, h = (+el.dataset.szh || el.offsetHeight)/2 + 3; let u = 0, o = 46;
     if (rel === 2) o = -48; else if (rel) { u = rel === 1 ? 48 : -48; o = -16; } // 名牌放在桌沿外側，讓開兩側按鈕
     const th = mySeat()*Math.PI/2, v = new THREE.Vector3(u*Math.cos(th) + o*Math.sin(th), 1, -u*Math.sin(th) + o*Math.cos(th)).project(cam); let x = (v.x+1)/2*W, y = (1-v.y)/2*H;
-    if (rel === 2) { // 對家名牌放到頂欄，避開左右按鈕；空間不夠就落到頂欄下方
-      const leftIds = ['leave', 'copy'], rightIds = ['cam', 'playauto', 'voice2', 'mic', 'aipower', 'snd'];
-      const lefts = leftIds.map(btnBox).filter(b => b.r > b.l), rights = rightIds.map(id => $(id) && !$(id).hidden ? btnBox(id) : null).filter(b => b && b.r > b.l);
-      const barB = Math.max(0, ...lefts.map(b => b.b), ...rights.map(b => b.b));
-      x = W / 2; y = (Math.min(...lefts.map(b => b.t), ...rights.map(b => b.t)) + barB) / 2;
+    if (rel === 2) { // 對家名牌貼在頂欄下方，避開左右按鈕；橫式自動代打在左側，不算頂欄
+      const leftIds = ['leave', 'copy'], rightIds = ['cam', 'voice2', 'mic', 'aipower', 'snd'];
+      const topBtn = b => b && b.r > b.l && b.t < 72;
+      const lefts = leftIds.map(btnBox).filter(topBtn), rights = rightIds.map(id => $(id) && !$(id).hidden ? btnBox(id) : null).filter(topBtn);
+      const barB = Math.max(50, ...lefts.map(b => b.b), ...rights.map(b => b.b));
+      y = Math.max(54, barB + 4) + h;
+      x = W / 2;
       const minX = (lefts.length ? Math.max(...lefts.map(b => b.r)) : 0) + w + 8;
       const maxX = (rights.length ? Math.min(...rights.map(b => b.l)) : W) - w - 8;
       if (minX <= maxX) x = num(x, minX, maxX);
-      else { y = barB + h + 8; x = num(W / 2, w + 6, W - w - 6); }
+      else x = num(W / 2, w + 6, W - w - 6);
     } else {
       if (x > minX - 2 && x < maxX + 2 && y > minY - 2 && y < maxY + 2) { const dx = x - cx, dy = y - cy, L = Math.hypot(dx, dy) || 1; x = cx + dx / L * ((maxX - minX) / 2 + w + 10); y = cy + dy / L * ((maxY - minY) / 2 + h + 10); }
       if (rel === 0 && topView && land) { x = w + 8; y = H - h - 6; }

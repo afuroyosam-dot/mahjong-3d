@@ -170,6 +170,29 @@ async function checkPlayLayout(page) {
   assert.equal(report.n, 0, '打牌時牌不可互相插入 ' + JSON.stringify(report.hits));
 }
 
+async function checkOppositeBadge(page, label) {
+  const info = await page.evaluate(() => {
+    const t = window.mj.table, me = t.G.seats.indexOf(t.me), opp = (me + 2) % 4;
+    const el = document.getElementById('seat' + opp);
+    const r = el.getBoundingClientRect();
+    const hit = id => {
+      const b = document.getElementById(id); if (!b || b.hidden) return false;
+      const q = b.getBoundingClientRect();
+      return !(r.right < q.left || r.left > q.right || r.bottom < q.top || r.top > q.bottom);
+    };
+    return {
+      text: el.innerText.replace(/\s+/g, ' '),
+      top: +r.top.toFixed(1), bottom: +r.bottom.toFixed(1),
+      cy: +((r.top + r.bottom) / 2).toFixed(1),
+      H: innerHeight,
+      hits: ['leave', 'copy', 'cam', 'voice2', 'mic', 'aipower', 'snd'].filter(hit)
+    };
+  });
+  assert.ok(info.top >= 50 && info.top <= 64, label + ' 對家名牌應貼在頂欄下方 top=' + info.top + ' ' + info.text);
+  assert.ok(info.cy < info.H * 0.28, label + ' 對家名牌不可落到桌子中央 cy=' + info.cy);
+  assert.equal(info.hits.length, 0, label + ' 對家名牌不可擋住頂欄按鈕 ' + info.hits.join(','));
+}
+
 async function checkOpponentBacks(page, label) {
   await tapEl(page, '#cam');
   await page.waitForFunction(() => document.getElementById('cam')?.textContent === '入座', { timeout: 4000 });
@@ -221,7 +244,9 @@ async function runViewport(browser, viewport, name) {
     window.mj.hud();
   });
   await checkPlayLayout(page);
+  await checkOppositeBadge(page, name + ' 打牌');
   await checkOpponentBacks(page, name);
+  await checkOppositeBadge(page, name + ' 俯視');
   await page.screenshot({ path: `/tmp/play-layout-${name}.png` });
   try { await page.screenshot({ path: `/opt/cursor/artifacts/play-layout-${name}.png` }); } catch {}
   await page.close();
