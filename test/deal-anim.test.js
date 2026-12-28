@@ -44,9 +44,11 @@ const startQ = new Map([...dealt].map(i => [i, qOf(table.P, i)]));
 const accRot = new Map([...dealt].map(i => [i, 0]));
 let jumps = 0, faceFlips = 0, samples = 0, maxStep = 0, maxAcc = 0, spinOver = 0;
 let prev = table.P.slice();
+let sawBusy = false;
 for (let n = 0; n < 180 && table.G.ph === 12; n++) {
   step();
   samples++;
+  if (table.sim.busy?.()) sawBusy = true;
   for (const i of dealt) {
     const o = i * 7;
     const d = Math.hypot(table.P[o] - prev[o], table.P[o + 1] - prev[o + 1], table.P[o + 2] - prev[o + 2]);
@@ -58,6 +60,7 @@ for (let n = 0; n < 180 && table.G.ph === 12; n++) {
     accRot.set(i, accRot.get(i) + qAng(qOf(prev, i), qOf(table.P, i)));
   }
   prev = table.P.slice();
+  if (sawBusy && !table.sim.busy?.() && samples >= 20) break; // 只檢查抓牌飛行，補花亮牌與到位站起另計
 }
 
 assert.ok(samples >= 20, '應能觀察抓牌過程');

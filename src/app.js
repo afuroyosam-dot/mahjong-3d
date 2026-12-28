@@ -424,16 +424,22 @@ function localWashInput() {
   const inp = emptyInput();
   const h0 = mine.hands[0], h1 = mine.hands[1];
   if (Array.isArray(h0)) {
-    const q = quantizeHand(h0[0], h0[1], washPrev[0], washPrev[1]);
+    const vx = washPrev._x0 == null ? 0 : (h0[0] - washPrev._x0) * 60;
+    const vz = washPrev._z0 == null ? 0 : (h0[1] - washPrev._z0) * 60;
+    const q = quantizeHand(h0[0], h0[1], vx, vz);
     inp.active = 1; inp.x = q.x; inp.z = q.z; inp.vx = q.vx; inp.vz = q.vz;
-    washPrev[0] = (q.x - (washPrev._x0 || q.x)) * 60; washPrev[1] = (q.z - (washPrev._z0 || q.z)) * 60;
-    washPrev._x0 = q.x; washPrev._z0 = q.z;
+    washPrev[0] = vx; washPrev[1] = vz;
+    washPrev._x0 = h0[0]; washPrev._z0 = h0[1];
     if (h0[2] === 1) { inp.pinch = 1; inp.pid = 0; }
-  } else { washPrev._x0 = washPrev._z0 = 0; washPrev[0] = washPrev[1] = 0; }
+  } else { washPrev._x0 = washPrev._z0 = null; washPrev[0] = washPrev[1] = 0; }
   if (Array.isArray(h1)) {
-    const q = quantizeHand(h1[0], h1[1], washPrev[2], washPrev[3]);
+    const vx = washPrev._x1 == null ? 0 : (h1[0] - washPrev._x1) * 60;
+    const vz = washPrev._z1 == null ? 0 : (h1[1] - washPrev._z1) * 60;
+    const q = quantizeHand(h1[0], h1[1], vx, vz);
     inp.active2 = 1; inp.x2 = q.x; inp.z2 = q.z; inp.vx2 = q.vx; inp.vz2 = q.vz;
-  }
+    washPrev[2] = vx; washPrev[3] = vz;
+    washPrev._x1 = h1[0]; washPrev._z1 = h1[1];
+  } else { washPrev._x1 = washPrev._z1 = null; washPrev[2] = washPrev[3] = 0; }
   return inp;
 }
 function tickWash(now, dt) {

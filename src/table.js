@@ -66,9 +66,11 @@ export class Table {
     this.autoStir = false; this.autoT0 = 0;
     this.washActs = [null, null, null, null]; this.washCanon = null; this.washSum = 0;
     this.washFace = new Int8Array(144); this.washNeedSnap = false; this.lastWp = 0; this.washPrevH = [null, null, null, null];
+    this.washHoldV = [[null, null], [null, null], [null, null], [null, null]];
     this.washFacePrev = new Uint8Array(144);
     this.X.washFace = this.washFace;
     this.stir = null; this.stirAcc = 0; this.stirPrevH = [null, null, null, null];
+    this.stirHoldV = [[null, null], [null, null], [null, null], [null, null]];
     this.chatEvents = []; this.chatPrev = null; this.flowerRun = { seat: -1, n: 0 }; this.micOn = [0, 0, 0, 0];
     this.hist = makeHistory(); this.roomEnded = false; this.roomEndWhy = '';
   }
@@ -512,7 +514,7 @@ export class Table {
     } : null };
   }
   setHands(p, h) {
-    const now = this.t(), dt = Math.max(0.008, (now - (p.lastHT || now)) / 1000), cap = 240 * dt;
+    const now = this.t(), dt = Math.max(0.008, (now - (p.lastHT || now)) / 1000), cap = 560 * dt;
     p.lastHT = now;
     const out = [0, 0];
     (Array.isArray(h) ? h : []).slice(0, 2).forEach((x, i) => {
@@ -819,6 +821,7 @@ export class Table {
     this.washAcc = 0; this.washTick = 0;
     this.washActs = [null, null, null, null];
     this.washPrevH = [null, null, null, null];
+    this.washHoldV = [[null, null], [null, null], [null, null], [null, null]];
     this.wash.writePose(this.P);
     this.syncWashFace();
     this.washFacePrev.fill(0);
@@ -851,12 +854,17 @@ export class Table {
     const p = id && this.players.get(id);
     const hs = p && Array.isArray(p.hands) ? p.hands : [];
     const prev = this.washPrevH[s];
+    const hold = this.washHoldV[s] || (this.washHoldV[s] = [null, null]);
     const out = [];
     for (let i = 0; i < 2; i++) {
       const h = hs[i];
-      if (!Array.isArray(h) || h.length < 2) { out.push(0); continue; }
+      if (!Array.isArray(h) || h.length < 2) { hold[i] = null; out.push(0); continue; }
       let vx = 0, vz = 0;
-      if (prev && Array.isArray(prev[i])) { vx = (h[0] - prev[i][0]) * 60; vz = (h[1] - prev[i][1]) * 60; }
+      if (prev && Array.isArray(prev[i])) {
+        const dx = h[0] - prev[i][0], dz = h[1] - prev[i][1];
+        if (dx || dz) { vx = dx * 60; vz = dz * 60; hold[i] = [vx, vz, 5]; }
+        else if (hold[i] && hold[i][2] > 0) { vx = hold[i][0]; vz = hold[i][1]; hold[i][2]--; }
+      }
       out.push([h[0], h[1], h[2] === 1 ? 1 : 0, h[3] | 0, vx, vz]);
     }
     this.washPrevH[s] = hs.map(h => Array.isArray(h) ? h.slice() : 0);
@@ -964,6 +972,7 @@ export class Table {
     this.stir.loadPose(this.P);
     this.stirAcc = 0;
     this.stirPrevH = [null, null, null, null];
+    this.stirHoldV = [[null, null], [null, null], [null, null], [null, null]];
     this.stir.writePose(this.P);
     this.pinStirWindsDown();
     this.dirty = true;
@@ -979,12 +988,17 @@ export class Table {
     const p = id && this.players.get(id);
     const hs = p && Array.isArray(p.hands) ? p.hands : [];
     const prev = this.stirPrevH[s];
+    const hold = this.stirHoldV[s] || (this.stirHoldV[s] = [null, null]);
     const out = [];
     for (let i = 0; i < 2; i++) {
       const h = hs[i];
-      if (!Array.isArray(h) || h.length < 2) { out.push(0); continue; }
+      if (!Array.isArray(h) || h.length < 2) { hold[i] = null; out.push(0); continue; }
       let vx = 0, vz = 0;
-      if (prev && Array.isArray(prev[i])) { vx = (h[0] - prev[i][0]) * 60; vz = (h[1] - prev[i][1]) * 60; }
+      if (prev && Array.isArray(prev[i])) {
+        const dx = h[0] - prev[i][0], dz = h[1] - prev[i][1];
+        if (dx || dz) { vx = dx * 60; vz = dz * 60; hold[i] = [vx, vz, 5]; }
+        else if (hold[i] && hold[i][2] > 0) { vx = hold[i][0]; vz = hold[i][1]; hold[i][2]--; }
+      }
       out.push([h[0], h[1], 0, 0, vx, vz]);
     }
     this.stirPrevH[s] = hs.map(h => Array.isArray(h) ? h.slice() : 0);

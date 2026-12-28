@@ -33,11 +33,15 @@ async function poseSum(page) {
   return page.evaluate(() => {
     const s = window.mj.shown;
     let x = 0, z = 0;
-    for (let i = 0; i < 144; i++) { x += s[i * 7]; z += s[i * 7 + 2]; }
+    const tiles = [];
+    for (let i = 0; i < 144; i++) {
+      x += s[i * 7]; z += s[i * 7 + 2];
+      tiles.push([s[i * 7], s[i * 7 + 2]]);
+    }
     return {
       ph: window.mj?.table?.G?.ph,
       sr: window.mj?.table?.G?.sr || 0,
-      x, z,
+      x, z, tiles,
       hands: window.mj.hands,
       mix: document.getElementById('mixbar')?.style.width || '',
       auto: document.getElementById('autob')?.getAttribute('aria-pressed'),
@@ -49,19 +53,39 @@ async function poseSum(page) {
   });
 }
 
+function tileShift(before, after) {
+  let n = 0, max = 0, cluster = 0, out = 0;
+  for (let i = 0; i < 144; i++) {
+    const d = Math.hypot(after.tiles[i][0] - before.tiles[i][0], after.tiles[i][1] - before.tiles[i][1]);
+    if (d > 1.2) n++;
+    max = Math.max(max, d);
+    if (Math.hypot(before.tiles[i][0], before.tiles[i][1]) < 16 && d > 2) cluster++;
+    if (Math.abs(after.tiles[i][0]) > 34.8 || Math.abs(after.tiles[i][1]) > 34.8) out++;
+  }
+  return { n, max, cluster, out, sum: Math.hypot(after.x - before.x, after.z - before.z) };
+}
+
 async function dragTable(page, useTouch) {
   const box = await page.evaluate(() => {
     const p = window.mj.client([0, 1.2, 0]);
     return { x: p[0], y: p[1] };
   });
+  let seenHands = null;
+  const capture = async () => {
+    const during = await poseSum(page);
+    if (Array.isArray(during.hands?.[0])) seenHands = during.hands;
+    return during;
+  };
   if (useTouch) {
     await page.touchscreen.touchStart(box.x, box.y);
     for (let i = 0; i < 28; i++) {
       await page.touchscreen.touchMove(box.x + Math.sin(i / 3) * 56, box.y + Math.cos(i / 3) * 38);
       await nap(35);
+      if (i === 6 || i === 16) await capture();
     }
-    const during = await poseSum(page);
+    const during = await capture();
     await page.touchscreen.touchEnd();
+    if (seenHands) during.hands = seenHands;
     return during;
   }
   await page.mouse.move(box.x, box.y);
@@ -69,9 +93,11 @@ async function dragTable(page, useTouch) {
   for (let i = 0; i < 28; i++) {
     await page.mouse.move(box.x + Math.sin(i / 3) * 56, box.y + Math.cos(i / 3) * 38);
     await nap(35);
+    if (i === 6 || i === 16) await capture();
   }
-  const during = await poseSum(page);
+  const during = await capture();
   await page.mouse.up();
+  if (seenHands) during.hands = seenHands;
   return during;
 }
 
@@ -128,7 +154,9 @@ async function runView(browser, viewport, name, useTouch) {
     await dragTable(page, useTouch);
   }
   const stirAfter = await poseSum(page);
+  const stirShift = tileShift(stirBefore, stirAfter);
   assert.ok(stirAfter.ph !== 6 || stirAfter.sr > stirBefore.sr + 0.15, name + ' 手動搓風牌應推進洗風進度');
+  assert.ok(stirShift.max > 1.4 || stirAfter.ph !== 6, name + ' 手動搓風應推動風牌，max=' + stirShift.max.toFixed(2));
 
   const tWash = Date.now();
   while (Date.now() - tWash < 50000) {
@@ -158,8 +186,13 @@ async function runView(browser, viewport, name, useTouch) {
   assert.ok(Array.isArray(washDuring?.hands?.[0]), name + ' 洗牌拖曳要送出手位');
   await nap(450);
   const washAfter = await poseSum(page);
-  const moved = Math.hypot(washAfter.x - washBefore.x, washAfter.z - washBefore.z);
-  assert.ok(moved > 8, name + ' 手動洗牌後牌位應改變，moved=' + moved.toFixed(1));
+  const washShift = tileShift(washBefore, washAfter);
+  const moved = washShift.sum;
+  assert.ok(moved > 18, name + ' 手動洗牌後牌位應明顯改變，moved=' + moved.toFixed(1));
+  assert.ok(washShift.n >= 18, name + ' 單次掃過應推動多張牌，movedTiles=' + washShift.n);
+  assert.ok(washShift.max > 4.5, name + ' 手動洗牌最大位移應夠大，max=' + washShift.max.toFixed(2));
+  assert.ok(washShift.cluster >= 6, name + ' 手動洗牌應搓散桌心牌堆，cluster=' + washShift.cluster);
+  assert.equal(washShift.out, 0, name + ' 手動洗牌後牌不可離開木框');
 
   await tapEl(page, '#autob');
   await nap(200);
@@ -178,6 +211,8 @@ async function runView(browser, viewport, name, useTouch) {
   const tick1 = await page.evaluate(() => window.mj.washServerTick || 0);
   assert.ok(tick1 > tick0, name + ' 自動代搓應推進伺服器洗牌 tick');
   assert.ok(autoMoved > 4, name + ' 自動代搓應推動牌，moved=' + autoMoved.toFixed(1));
+  const autoShift = tileShift(autoBefore, autoAfter);
+  assert.ok(autoShift.n >= 4, name + ' 自動代搓在沒有幽靈掌時應推動多張牌，movedTiles=' + autoShift.n);
 
   await page.screenshot({ path: `/opt/cursor/artifacts/wash-drag-${name}.png` });
   await page.close();
