@@ -1,4 +1,4 @@
-// 桌面與手機橫式：AI 串流泡泡、取消與墊話 404 不炸畫面
+// 桌面與手機橫式：AI 串流泡泡、取消，以及 24 段墊話 MP3 都能正常送出
 import assert from 'node:assert';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -50,6 +50,18 @@ async function smoke(page, label) {
 let browser;
 try {
   await nap(900);
+  const actors = ['hardy', 'lucy', 'xiaobao', 'tiffy', 'xiaobai', 'djallen'];
+  for (const actor of actors) {
+    for (let i = 1; i <= 4; i++) {
+      const url = `http://127.0.0.1:${PORT}/voices/${actor}/bc_${i}.mp3`;
+      const res = await fetch(url);
+      assert.equal(res.status, 200, url + ' 不可 404');
+      assert.equal(res.headers.get('content-type'), 'audio/mpeg');
+      const buf = Buffer.from(await res.arrayBuffer());
+      assert.ok(buf.length > 200, url + ' 太小');
+      assert.ok(buf.subarray(0, 3).equals(Buffer.from('ID3')) || buf[0] === 0xff, url + ' 不是 MP3');
+    }
+  }
   browser = await puppeteer.launch({
     executablePath: chrome,
     headless: 'new',
