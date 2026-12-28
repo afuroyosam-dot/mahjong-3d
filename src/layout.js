@@ -2,9 +2,13 @@
 const LAY_TW = 2.7, LAY_TL = 3.6, LAY_TH = 2.0;
 const LAY_U_LIM = 32.35;
 const LAY_HAND_O = 33.35;
-const LAY_FLAT_O = 28.15;
+const LAY_FLAT_O = 26.55;
+const LAY_FLAT_O1 = 24.55;
+const LAY_FLAT_O2 = 28.55;
+const LAY_FLAT_U = 16.15;
 const LAY_WALL_O = 20;
 const LAY_WALL_HALF_O = 1.86;
+const LAY_SIDE_INNER = 18.14;
 const LAY_HAND_PITCH = 2.78;
 const LAY_DRAWN_GAP = 0.92;
 const LAY_ZONE_GAP = 0.78;
@@ -40,50 +44,84 @@ function layoutRow(E, s, opt) {
   if (typeof opt.sortHand === 'function') h.sort(opt.sortHand);
   const flowers = E.f[s] || [], melds = E.m[s] || [];
   const nf = Math.min(4, flowers.length);
-  const nStand = h.length + (dr >= 0 && !opt.winFlat ? 1 : 0);
   const flowerW = nf ? nf * LAY_FLOWER_PITCH : 0;
   const handW = h.length ? (h.length - 1) * LAY_HAND_PITCH + LAY_TW : 0;
   const drawnW = dr >= 0 && !opt.winFlat ? LAY_DRAWN_GAP + LAY_TW : 0;
   const meldW = melds.reduce((w, m) => w + 3 * LAY_MELD_PITCH + LAY_MELD_GAP, 0);
-  const gaps = (nf ? LAY_ZONE_GAP : 0) + (nStand && melds.length ? LAY_ZONE_GAP : 0) + (dr >= 0 && !opt.winFlat ? 0 : 0);
-  let wide = flowerW + handW + drawnW + meldW + gaps;
-  const maxWide = LAY_U_LIM * 2;
-  let shrink = 1;
-  if (wide > maxWide) shrink = maxWide / wide;
-  const pitchH = LAY_HAND_PITCH * shrink, pitchF = LAY_FLOWER_PITCH * shrink, pitchM = LAY_MELD_PITCH * shrink;
-  const drawnGap = LAY_DRAWN_GAP * shrink, zone = LAY_ZONE_GAP * shrink, meldGap = LAY_MELD_GAP * shrink;
-  wide *= shrink;
-  let u = -wide / 2;
+  let handWide = handW + drawnW;
+  const maxHand = LAY_U_LIM * 2;
+  let handShrink = 1;
+  if (handWide > maxHand) handShrink = maxHand / handWide;
+  const pitchH = LAY_HAND_PITCH * handShrink;
+  const drawnGap = LAY_DRAWN_GAP * handShrink;
+  handWide *= handShrink;
+  const zone = LAY_ZONE_GAP;
+  const flatNeed = flowerW + meldW + (nf && melds.length ? zone : 0);
+  const rowCap = LAY_FLAT_U * 2;
+  let flatShrink = 1;
+  if (flatNeed > rowCap * 2) flatShrink = (rowCap * 2) / flatNeed;
+  const pitchF = LAY_FLOWER_PITCH * flatShrink, pitchM = LAY_MELD_PITCH * flatShrink;
+  const meldGap = LAY_MELD_GAP * flatShrink, flatZone = zone * flatShrink;
+  const flowerSpan = nf ? nf * pitchF : 0;
+  const meldSpan = melds.reduce((w, m) => w + 3 * pitchM + meldGap, 0);
   const th = s * Math.PI / 2, flat = layQy(th), down = layQmul(flat, LAY_DOWN);
   const a = show ? 0 : ended ? Math.PI : LAY_HAND_TILT;
   const st = layQmul(flat, [Math.sin(a / 2), 0, 0, Math.cos(a / 2)]);
+  const knock = ended && !show;
+  const qHand = show ? flat : knock ? down : st;
   const yHand = show || ended ? 1 : 2.2;
-  const oHand = show || ended ? LAY_FLAT_O : LAY_HAND_O;
+  const oHand = show || ended ? 32.55 : LAY_HAND_O;
   const out = [];
   const put = (i, uu, y, q, o, kind, stack) => {
     const p = laySpot(s, uu, o); p[1] = y;
     out.push({ i, p, q, u: uu, o, y, kind, stack: !!stack, seat: s });
   };
-  flowers.forEach((id, k) => put(id, u + LAY_TW / 2 + (k % 4) * pitchF, 1 + ((k / 4) | 0) * 2.04, flat, LAY_FLAT_O, 'flower', k >= 4));
-  if (nf) u += flowerW + zone;
-  h.forEach((id, k) => put(id, u + LAY_TW / 2 + k * pitchH, yHand, show || ended ? flat : st, oHand, 'hand', false));
+  let u = -handWide / 2;
+  h.forEach((id, k) => put(id, u + LAY_TW / 2 + k * pitchH, yHand, qHand, oHand, 'hand', false));
   if (h.length) u += (h.length - 1) * pitchH + LAY_TW;
   if (dr >= 0) {
-    if (opt.winFlat) put(dr, 0, 1, flat, 27, 'win', false);
+    if (opt.winFlat) put(dr, 0, 1, flat, 32.55, 'win', false);
     else {
       u += drawnGap;
-      put(dr, u + LAY_TW / 2, yHand, show || ended ? flat : st, oHand, 'drawn', false);
-      u += LAY_TW;
+      put(dr, u + LAY_TW / 2, yHand, qHand, oHand, 'drawn', false);
     }
   }
-  if (melds.length) u += zone;
-  for (const m of melds) {
-    const tiles = m.i || [];
-    tiles.forEach((id, k) => {
-      const ku = k > 2 ? 1 : k;
-      put(id, u + LAY_TW / 2 + ku * pitchM, k > 2 ? 3.04 : 1, m.t === 'a' ? down : flat, LAY_FLAT_O, m.t === 'a' ? 'ankong' : 'meld', k > 2);
+  const rows = [[], []];
+  let row = 0, cursor = -LAY_FLAT_U;
+  const fit = w => {
+    if (cursor > -LAY_FLAT_U + 1e-6 && cursor + w > LAY_FLAT_U + 1e-6 && row === 0) {
+      row = 1; cursor = -LAY_FLAT_U;
+    }
+  };
+  if (nf) {
+    fit(flowerSpan);
+    flowers.forEach((id, k) => {
+      const slot = k % 4;
+      rows[row].push({ id, u: cursor + LAY_TW / 2 + slot * pitchF, y: 1 + ((k / 4) | 0) * 2.04, q: flat, kind: 'flower', stack: k >= 4 });
     });
-    u += 3 * pitchM + meldGap;
+    cursor += flowerSpan;
+  }
+  if (melds.length) {
+    if (nf) cursor += flatZone;
+    for (const m of melds) {
+      const mw = 3 * pitchM;
+      fit(mw);
+      const tiles = m.i || [];
+      tiles.forEach((id, k) => {
+        const ku = k > 2 ? 1 : k;
+        rows[row].push({ id, u: cursor + LAY_TW / 2 + ku * pitchM, y: k > 2 ? 3.04 : 1, q: m.t === 'a' ? down : flat, kind: m.t === 'a' ? 'ankong' : 'meld', stack: k > 2 });
+      });
+      cursor += mw + meldGap;
+    }
+  }
+  const usedRows = rows[1].length ? 2 : (rows[0].length ? 1 : 0);
+  for (let r = 0; r < usedRows; r++) {
+    const list = rows[r];
+    if (!list.length) continue;
+    const u0 = Math.min(...list.map(t => t.u)), u1 = Math.max(...list.map(t => t.u));
+    const shift = -((u0 + u1) / 2);
+    const o = usedRows === 1 ? LAY_FLAT_O : (r === 0 ? LAY_FLAT_O1 : LAY_FLAT_O2);
+    for (const t of list) put(t.id, t.u + shift, t.y, t.q, o, t.kind, t.stack);
   }
   return out;
 }
@@ -162,46 +200,46 @@ function railHits(tiles) {
   for (const t of tiles) {
     const reach = Math.max(Math.abs(t.p[0]), Math.abs(t.p[2])) + LAY_TW / 2;
     if (Math.abs(t.u) > LAY_U_LIM + 0.02) bad.push(t);
-    const standing = t.kind === 'hand' || t.kind === 'drawn';
+    const standing = (t.kind === 'hand' || t.kind === 'drawn') && t.y > 1.6;
     const outer = standing ? 1.22 : LAY_TL / 2;
     const inner = standing ? 1.22 : LAY_TL / 2;
     if (t.kind !== 'wall' && t.o + outer > 34.92) bad.push(t);
     if (t.kind !== 'wall' && t.o - inner < LAY_WALL_O + LAY_WALL_HALF_O + 0.35) bad.push(t);
+    if ((t.kind === 'flower' || t.kind === 'meld' || t.kind === 'ankong') && Math.abs(t.u) + LAY_TW / 2 > LAY_SIDE_INNER - 0.28) bad.push(t);
+    if ((t.kind === 'flower' || t.kind === 'meld' || t.kind === 'ankong') && t.o + LAY_TL / 2 > 29.62 - 0.15 && Math.abs(t.u) + LAY_TW / 2 > LAY_SIDE_INNER - 0.28) bad.push(t);
     void reach;
   }
   return bad;
 }
 
-function localHandVisual(hand, reserved, want) {
+function stableHandScale(want, uLim) {
   want = want || LAY_HAND_BOOST;
-  if (!hand.length) return { scale: 1, tiles: [] };
-  const us = hand.map(t => t.u).sort((a, b) => a - b);
-  const mid = (us[0] + us[us.length - 1]) / 2;
-  let left = -LAY_U_LIM, right = LAY_U_LIM;
-  for (const r of reserved || []) {
-    if (r.u < mid) left = Math.max(left, r.u + r.half + LAY_ZONE_GAP);
-    else right = Math.min(right, r.u - r.half - LAY_ZONE_GAP);
-  }
-  const span0 = (us[us.length - 1] - us[0]) + LAY_TW;
-  let scale = want;
-  for (let k = 0; k < 12; k++) {
-    const half = LAY_TW / 2 * scale;
-    const uL = mid + (us[0] - mid) * scale - half;
-    const uR = mid + (us[us.length - 1] - mid) * scale + half;
-    if (uL >= left - 1e-6 && uR <= right + 1e-6) break;
-    scale = Math.max(1, scale - 0.03);
-  }
-  const half = LAY_TW / 2 * scale;
-  let uL = mid + (us[0] - mid) * scale - half;
-  let uR = mid + (us[us.length - 1] - mid) * scale + half;
-  let shift = 0;
-  if (uL < left) shift = left - uL;
-  if (uR + shift > right) shift -= (uR + shift - right);
-  const tiles = hand.map(t => {
-    const u = mid + (t.u - mid) * scale + shift;
-    const o = t.o;
-    return { ...t, u, o, scale };
-  });
-  void span0;
-  return { scale, tiles, left, right };
+  const lim = uLim || LAY_U_LIM;
+  const pitch = LAY_HAND_PITCH, gap = LAY_DRAWN_GAP, tw = LAY_TW;
+  const wide17 = 15 * pitch + tw + gap + tw;
+  const fit = (lim * 2) / wide17;
+  return Math.max(1, Math.min(want, fit));
+}
+function stableHandVisual(count, drawn, want, uLim) {
+  count = Math.max(0, count | 0);
+  const scale = stableHandScale(want, uLim);
+  if (!count) return { scale, tiles: [] };
+  const pitch = LAY_HAND_PITCH * scale, gap = LAY_DRAWN_GAP * scale, tw = LAY_TW * scale;
+  const nHand = drawn && count > 1 ? count - 1 : count;
+  const handW = nHand ? (nHand - 1) * pitch + tw : 0;
+  const drawnW = drawn && count > 0 && nHand < count ? gap + tw : 0;
+  const wide = handW + drawnW;
+  let u = -wide / 2;
+  const tiles = [];
+  for (let k = 0; k < nHand; k++) tiles.push({ u: u + tw / 2 + k * pitch, scale });
+  if (nHand) u += (nHand - 1) * pitch + tw;
+  if (drawnW) tiles.push({ u: u + gap + tw / 2, scale });
+  return { scale, tiles };
+}
+function localHandVisual(hand, reserved, want, uLim) {
+  const drawn = (hand || []).some(t => t.kind === 'drawn');
+  const vis = stableHandVisual((hand || []).length, drawn, want, uLim);
+  const tiles = (hand || []).map((t, k) => ({ ...t, u: vis.tiles[k] ? vis.tiles[k].u : t.u, scale: vis.scale }));
+  void reserved;
+  return { scale: vis.scale, tiles, left: -((uLim || LAY_U_LIM)), right: (uLim || LAY_U_LIM) };
 }

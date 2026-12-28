@@ -6,7 +6,7 @@ window.claude = (() => {
   const first = new Promise(r => ready = r);
   const conn = new Set(), lobbySubs = new Set();
   let lobbyTables = [], tableHandler = null, poseHandler = null, rejectHandler = null, kickHandler = null, washHandler = null, rtcHandler = null, tableCode = '', lastSt = null, lastPose = null;
-  try { token = sessionStorage.getItem('mj-token') || ''; } catch {}
+  try { token = localStorage.getItem('mj-token') || sessionStorage.getItem('mj-token') || ''; } catch { try { token = sessionStorage.getItem('mj-token') || ''; } catch {} }
   const post = m => { if (up) ws.send(JSON.stringify(m)); };
   const memJoin = () => {
     let mem = window.__mjMemoryId || '';
@@ -26,7 +26,7 @@ window.claude = (() => {
       if (raw && typeof raw !== 'string') { lastPose = raw; poseHandler?.(raw); return; }
       let m; try { m = JSON.parse(raw); } catch { return; }
       if (m.t === 'hi') {
-        me = m.id; token = m.token; try { sessionStorage.setItem('mj-token', token); } catch {}
+        me = m.id; token = m.token; try { sessionStorage.setItem('mj-token', token); localStorage.setItem('mj-token', token); } catch { try { sessionStorage.setItem('mj-token', token); } catch {} }
         up = true; wait = 500; conn.forEach(f => f(true)); ready(true);
         post({ t: 'join', r: 'lobby' });
         if (tableCode) post({ t: 'join', r: 'table-' + tableCode, n: window.__mjName || '', v: window.__mjVoice || '', ...memJoin() });
