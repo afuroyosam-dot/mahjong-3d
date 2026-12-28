@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const M = require('./load.cjs')(['sim.js', 'hand.js'], 'kindOf,stdHandOrder,autoSortedHand,syncHandOrder,moveHandTile,slotFromU,handDragKind,handAreaHit,handTileHit,handTileDist,handSwipeDiscard');
+const M = require('./load.cjs')(['sim.js', 'hand.js'], 'kindOf,stdHandOrder,autoSortedHand,syncHandOrder,moveHandTile,slotFromU,handDragKind,handAreaHit,handTileHit,handTileDist,handSwipeDiscard,handAutoSignature');
 const kindOfId = id => M.kindOf(id);
 
 const wan1 = 0, wan2 = 4, tong1 = 36, tiao9 = 104, dong = 108, zhong = 124;
@@ -53,6 +53,8 @@ assert.equal(M.handSwipeDiscard({ moved: 0, mode: '', upPx: 0, out: 99, fwd: 0, 
 const drawn2 = 8;
 assert.deepEqual(M.autoSortedHand([...dealt, drawn2], drawn2, kindOfId), [...M.stdHandOrder(dealt, kindOfId), drawn2], '自動理牌應標準排序且新摸的牌在最右邊');
 assert.deepEqual(M.autoSortedHand(dealt, -1, kindOfId), M.stdHandOrder(dealt, kindOfId));
+assert.equal(M.handAutoSignature(dealt, -1, kindOfId), M.handAutoSignature(dealt.slice().reverse(), -1, kindOfId), '自動理牌簽名不可因伺服器手牌順序改變');
+assert.deepEqual(M.autoSortedHand([zhong, wan1, wan2], -1, kindOfId, id => id), M.autoSortedHand([wan2, zhong, wan1], -1, kindOfId, id => id), '自動理牌結果不可因輸入順序抖動');
 
 const app = fs.readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
 const head = fs.readFileSync(new URL('../src/head.html', import.meta.url), 'utf8');
@@ -63,8 +65,9 @@ assert.match(app, /if \(handAreaHit\(b\)\) \{ drag = \{ i: b/);
 assert.match(app, /drag = \{ peek: 1, px, py, b \}/);
 assert.doesNotMatch(app, /if \(b < 0 \|\| !myTurn\(\)\) \{ drag = \{ peek: 1/);
 assert.match(app, /id="sortb"|sortb/);
-assert.match(app, /let handOrder = \[\], handManual = false, handRound = '', autoSort = true;/, '自動理牌預設應開啟');
+assert.match(app, /let handOrder = \[\], handManual = false, handRound = '', autoSort = true/, '自動理牌預設應開啟');
 assert.match(app, /if \(!autoSort\) \{/);
+assert.match(app, /handKeepFlight\(oPhys, y0, LAY_HAND_O\)/, '本家摸牌飛行中不可被手牌層改寫座標');
 assert.match(app, /setAutoSort\(!autoSort\)/);
 assert.match(head, /id="sortb"[^>]*aria-pressed="true"/);
 assert.match(head, /自動理牌/);

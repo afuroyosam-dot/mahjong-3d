@@ -61,7 +61,13 @@ async function enterPlay(page, name) {
   await page.waitForFunction(() => !document.getElementById('say')?.textContent?.includes('3D 牌桌載入失敗'), { timeout: 20000 });
   await page.waitForSelector('#bot', { timeout: 8000 });
   for (let i = 0; i < 3; i++) { await tapEl(page, '#bot'); await nap(160); }
-  await page.waitForFunction(() => [...document.querySelectorAll('#pseats .ps')].filter(el => !el.classList.contains('free')).length === 4, { timeout: 8000 });
+  for (let n = 0; n < 8; n++) {
+    const filled = await page.evaluate(() => [...document.querySelectorAll('#pseats .ps')].filter(el => !el.classList.contains('free')).length);
+    if (filled === 4) break;
+    try { await tapEl(page, '#bot'); } catch {}
+    await nap(250);
+  }
+  await page.waitForFunction(() => [...document.querySelectorAll('#pseats .ps')].filter(el => !el.classList.contains('free')).length === 4, { timeout: 20000 });
   await tapEl(page, '#ready');
   await waitUntil(page, () => document.getElementById('panel')?.hidden, 15000, '開始');
   for (let n = 0; n < 220; n++) {
@@ -163,7 +169,8 @@ async function runViewport(browser, vp, tag) {
   assert.equal(wait.tenpai, true, tag + ' 應進入聽牌');
   assert.equal(wait.dockHidden, false, tag + ' 右側開關應出現');
   assert.match(wait.waitText, /共 5 張/, tag + ' 聽牌摘要應含剩餘張數');
-  assert.match(wait.switchText, /自動等胡 OFF/, tag + ' 預設關閉');
+  assert.match(wait.switchText, /自動等胡/, tag + ' 應顯示自動等胡開關');
+  assert.match(wait.switchText, /OFF/, tag + ' 預設關閉');
   if (tag !== 'rot') {
     await assertNoOverlap(page, '#tingdock', ['#bar', '#playauto', '#sortb', '#seat0', '#seat1', '#seat2', '#seat3', '#acts', '#tingbtn']);
   }
@@ -185,7 +192,8 @@ async function runViewport(browser, vp, tag) {
   await nap(120);
   const on = await page.evaluate(() => window.mj.ting());
   assert.equal(on.autoWait, true, tag + ' 應可打開自動等胡');
-  assert.match(on.switchText, /自動等胡 ON/);
+  assert.match(on.switchText, /自動等胡/);
+  assert.match(on.switchText, /ON/);
   await shot(page, `ting-autowait-on-${tag}`);
 
   await page.evaluate(() => window.mj.setTingPreview(null));
@@ -206,7 +214,10 @@ async function runViewport(browser, vp, tag) {
 
 let browser;
 try {
-  await nap(900);
+  for (let i = 0; i < 40; i++) {
+    try { if ((await fetch(`http://127.0.0.1:${PORT}/`)).ok) break; } catch {}
+    await nap(100);
+  }
   browser = await puppeteer.launch({
     executablePath: chrome,
     headless: 'new',

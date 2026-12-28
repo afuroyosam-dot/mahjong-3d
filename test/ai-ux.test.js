@@ -6,7 +6,7 @@ import { loadEngine } from '../src/engine.js';
 import { Table, isBot } from '../src/table.js';
 import {
   makeDirector, diffChatEvents, EVENT_COOLDOWN_MS, eventCooldownMs, banterChance,
-  warmupLlm, resetWarmupState, requestAiWarmup, aiPublicStatus, setAiChatDemand,
+  warmupLlm, resetWarmupState, requestAiWarmup, aiPublicStatus, setAiChatDemand, WARMUP_PATIENCE_MS,
   aiChatDemand, buildLlmMessages, LIVE_MAX_TOKENS, FOLLOWUP_CHANCE
 } from '../server/aiChat.js';
 
@@ -63,8 +63,22 @@ assert.equal(warmCalls, 1);
 
 resetWarmupState();
 const failFetch = async () => { throw new Error('cold'); };
-assert.equal(await warmupLlm({ env: runpodEnv, fetch: failFetch, timeout: 200, gapMs: 10 }), false);
+assert.equal(WARMUP_PATIENCE_MS, 240000);
+const cold = warmupLlm({ env: runpodEnv, fetch: failFetch, timeout: 80, gapMs: 10, patienceMs: 280, retryMs: 40 });
+assert.equal(aiPublicStatus(runpodEnv).readyState, 'warming', '冷啟動探測失敗時應維持 warming，不可立刻變 error');
+assert.equal(await cold, false);
 assert.equal(aiPublicStatus(runpodEnv).readyState, 'error');
+
+resetWarmupState();
+let recoverCalls = 0;
+const recoverFetch = async () => {
+  recoverCalls++;
+  if (recoverCalls < 3) throw new Error('cold');
+  return { ok: true, json: async () => ({ choices: [{ message: { content: '嗯' } }] }) };
+};
+assert.equal(await warmupLlm({ env: runpodEnv, fetch: recoverFetch, timeout: 80, gapMs: 10, patienceMs: 800, retryMs: 30 }), true);
+assert.equal(aiPublicStatus(runpodEnv).readyState, 'ready');
+assert.ok(recoverCalls >= 3);
 
 resetWarmupState();
 setAiChatDemand(true, { keepaliveMs: 50 });

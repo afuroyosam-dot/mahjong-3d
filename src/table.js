@@ -585,7 +585,9 @@ export class Table {
           const rest = [p[0], this.X.TH / 2, p[2]];
           this.sim.go(i, rest, down, { t: dl, d: .62, h: 3.2, then2: [{ t: dl + .62, d: .30, p, q, h: 1.05 }] });
         } else {
-          this.sim.go(i, p, q, { t: dl, d: last ? .22 : drawn ? .52 : d, h: last ? 7 : drawn ? 4.4 : wait && dl || d > .3 ? 5 : 1, then: last ? () => { this.sim.S.hits += 6; this.sim.S.loud = 1; } : undefined });
+          const yNow = this.P[i * 7 + 1], standing = yNow > 1.7 && yNow < 3.45;
+          const hop = last ? 7 : drawn ? 4.4 : wait && dl || d > .3 ? 5 : standing ? 0.05 : 1;
+          this.sim.go(i, p, q, { t: dl, d: last ? .22 : drawn ? .52 : d, h: hop, then: last ? () => { this.sim.S.hits += 6; this.sim.S.loud = 1; } : undefined });
         }
       }
     }

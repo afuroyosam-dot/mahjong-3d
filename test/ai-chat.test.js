@@ -4,7 +4,7 @@ import { loadEngine } from '../src/engine.js';
 import { Table, isBot } from '../src/table.js';
 import {
   assignPersonas, publicContextFromTable, sanitizePublicContext, fallbackReply,
-  makeDirector, detectIntent, pickReplySeat, PERSONAS, EVENT_COOLDOWN_MS, diffChatEvents,
+  makeDirector, detectIntent, pickReplySeat, pickReplySeats, isGroupAddress, PERSONAS, EVENT_COOLDOWN_MS, diffChatEvents,
   selectLlmProvider, runpodChatUrl, buildLlmMessages, warmupLlm, resetWarmupState,
   aiPublicStatus, callLlm
 } from '../server/aiChat.js';
@@ -67,6 +67,10 @@ assert.equal('hands' in leaked, false);
 assert.equal('wallTiles' in leaked, false);
 
 assert.equal(detectIntent('哈囉大家好'), 'greet');
+assert.equal(detectIntent('你們可以自我介紹一下嗎'), 'intro');
+assert.equal(isGroupAddress('你們可以自我介紹一下嗎'), true);
+assert.ok(pickReplySeats(table, '你們可以自我介紹一下嗎', -1).length >= 2, '對大家提問時應有多位牌咖輪流回');
+assert.equal(pickReplySeats(table, '阿凱你怎麼看', -1).length, 1);
 assert.equal(detectIntent('今天好衰'), 'luck');
 assert.equal(pickReplySeat(table, '阿凱你怎麼看', -1), botPersonas.find(p => p.name === '阿凱').seat);
 
@@ -84,6 +88,12 @@ assert.equal(first.t, 'ai_speak');
 assert.equal(first.name, '阿雄');
 assert.equal(first.audioB64, null);
 assert.ok(first.text.length <= 30);
+
+now += 1000;
+const group = [];
+const intro = await director.onPlayerSpeech(table, '你們可以自我介紹一下嗎', p => group.push(p));
+assert.ok(intro, '對大家提問時不可沉默');
+assert.ok(group.filter(p => p.t === 'ai_speak').length >= 2, '自我介紹應有多位牌咖輪流回');
 
 now += 1000;
 const skip = await director.onGameEvent(table, { type: 'zimo', seat: 1 }, p => spoken.push(p));

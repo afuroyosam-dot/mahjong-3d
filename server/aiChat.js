@@ -26,6 +26,9 @@ export const LLM_TIMEOUT_MS = 12000;
 export const LIVE_MAX_TOKENS = 60;
 export const FOLLOWUP_CHANCE = 0.4;
 export const KEEPALIVE_MS = 180000;
+export const WARMUP_PATIENCE_MS = 240000;
+export const WARMUP_PROBE_MS = 25000;
+export const WARMUP_RETRY_MS = 2500;
 
 const TILE = ['一萬', '二萬', '三萬', '四萬', '五萬', '六萬', '七萬', '八萬', '九萬', '一筒', '二筒', '三筒', '四筒', '五筒', '六筒', '七筒', '八筒', '九筒', '一條', '二條', '三條', '四條', '五條', '六條', '七條', '八條', '九條', '東風', '南風', '西風', '北風', '紅中', '發財', '白板'];
 const FLOWER = ['春', '夏', '秋', '冬', '梅', '蘭', '竹', '菊'];
@@ -38,6 +41,7 @@ const tileName = k => k >= 34 && k <= 41 ? FLOWER[k - 34] : (TILE[k] || '');
 const BANKS = {
   hardy: {
     greet: ['來喔衝啊今晚手氣旺', '坐下來啦別客氣儘管打', '阿雄在這桌誰敢放槍'],
+    intro: ['我是阿雄今晚來衝的', '叫我阿雄打牌很兇喔', '阿雄在這桌請多指教'],
     luck: ['衰小沒關係再摸一張', '風水輪流轉等等就來', '唉唷這把先讓你們囂張'],
     brag: ['看到沒這才叫打牌', '衝就對了怕什麼', '阿雄出手很少失手啦'],
     tease: ['打太保守啦衝一下', '這樣摸要摸到天亮喔', '喂放槍也太大方了吧'],
@@ -59,6 +63,7 @@ const BANKS = {
   },
   lucy: {
     greet: ['哈囉今天手氣一定很好', '人家準備好要摸花了', '坐這邊風水看起來不錯'],
+    intro: ['我是小柔今天來摸花', '人家叫小柔請多指教', '小柔在這桌陪你們打'],
     luck: ['嗚今天好像有點背', '等一下我轉個方位', '手氣差就摸摸花牌補運'],
     brag: ['嘿嘿這把感覺會胡', '運氣來了擋都擋不住', '看吧我說今天旺吧'],
     tease: ['你打太慢人家等到花都謝了', '這樣保守會被摸走喔', '哎呀你怎麼一直放槍'],
@@ -80,6 +85,7 @@ const BANKS = {
   },
   xiaobao: {
     greet: ['坐。先看三輪再講話。', '牌還沒摸完別急著吹。', '這桌我先記著。'],
+    intro: ['我是阿凱。先看牌。', '叫我阿凱就好。', '阿凱，這桌記牌的。'],
     luck: ['不是背，是你打錯。', '運氣只是藉口。', '先把危險張留下來。'],
     brag: ['剛好而已，別得意。', '這手普通。', '還早，牌牆還長。'],
     tease: ['這叫打牌？叫捐血。', '你那張早該扣住。', '放槍放得挺乾脆。'],
@@ -101,6 +107,7 @@ const BANKS = {
   },
   tiffy: {
     greet: ['來坐啊吃飽沒有', '外套有沒有帶今晚風大', '美玲姐在這桌你們放心打'],
+    intro: ['我是美玲姐來打牌', '叫我美玲姐就好', '阿姨在這桌陪你們'],
     luck: ['衰小沒關係阿姨幫你看', '先喝口水等等就轉運', '手氣差就先吃飽再說'],
     brag: ['自摸而已別大驚小怪', '阿姨今天手氣比較旺', '看到沒這把收得很乾淨'],
     tease: ['打那麼保守肚子會餓', '你是來打牌還是來發呆', '放槍也太客氣了吧'],
@@ -122,6 +129,7 @@ const BANKS = {
   },
   xiaobai: {
     greet: ['大家好我是阿白', '這台怎麼算我再問一次', '我也想胡大牌嘿嘿'],
+    intro: ['大家好我是阿白', '我是阿白還在學', '阿白請多指教嘿嘿'],
     luck: ['我是不是又打錯了', '手氣好像有點奇怪', '等一下我先搞清楚狀況'],
     brag: ['咦我這樣也能胡喔', '原來這樣就算台喔', '嘿嘿我好像胡很大'],
     tease: ['你們打好快我跟不上', '這張可以碰嗎我問問', '大家都好會我好緊張'],
@@ -143,6 +151,7 @@ const BANKS = {
   },
   djallen: {
     greet: ['各位觀眾牌桌開打啦', 'DJ艾倫今晚現場直播', '燈光給我氣氛拉滿'],
+    intro: ['我是DJ艾倫來炒熱', '叫我艾倫今晚直播', 'DJ艾倫在這桌報到'],
     luck: ['這波節奏有點卡喔', '沒關係等等副歌就來', '手氣先蹲低再炸場'],
     brag: ['這把直接上主歌', '聽到沒全場都在叫', '今晚MVP就是我'],
     tease: ['這出牌也太保守了吧', '觀眾都等不及了快打', '放槍這段可以重播'],
@@ -298,6 +307,7 @@ export function contextHasHiddenTiles(ctx, hiddenNames) {
 
 export function detectIntent(text) {
   const t = String(text || '');
+  if (/自我介紹|介紹一下|你們是誰|你是誰/.test(t)) return 'intro';
   if (/你好|哈囉|嗨|安安|大家好/.test(t)) return 'greet';
   if (/衰|背|爛|靠北|倒霉|運氣差/.test(t)) return 'luck';
   if (/厲害|屌|強|胡了|贏/.test(t)) return 'brag';
@@ -317,6 +327,10 @@ export function addressedPersona(text, personas) {
   )) || null;
 }
 
+export function isGroupAddress(text) {
+  return /你們|大家|各位|自我介紹|介紹一下/.test(String(text || ''));
+}
+
 export function pickReplySeat(table, text, lastSeat = -1) {
   const personas = assignPersonas(table);
   const bots = personas.map((p, s) => p ? s : -1).filter(s => s >= 0);
@@ -325,6 +339,16 @@ export function pickReplySeat(table, text, lastSeat = -1) {
   if (named) return named.seat;
   const next = bots.find(s => s > lastSeat);
   return next ?? bots[0];
+}
+
+export function pickReplySeats(table, text, lastSeat = -1) {
+  const personas = assignPersonas(table);
+  const bots = personas.map((p, s) => p ? s : -1).filter(s => s >= 0);
+  if (!bots.length) return [];
+  const named = addressedPersona(text, personas);
+  if (named) return [named.seat];
+  if (isGroupAddress(text)) return bots.slice(0, 3);
+  return [pickReplySeat(table, text, lastSeat)];
 }
 
 function recentHas(recent, line) {
@@ -711,6 +735,8 @@ export function llmReadySnapshot() {
 
 function markLlmUsed() { lastLlmAt = Date.now(); }
 
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
 export async function warmupLlm(opts = {}) {
   const env = opts.env || process.env;
   const selected = selectLlmProvider(env);
@@ -725,19 +751,26 @@ export async function warmupLlm(opts = {}) {
   if (warmupAt && now - warmupAt < gap && readyState === 'ready') return true;
   readyState = 'warming';
   warmupInflight = (async () => {
+    const patience = opts.patienceMs ?? WARMUP_PATIENCE_MS;
+    const probe = opts.timeout ?? Math.max(llmTimeoutMs(env), WARMUP_PROBE_MS);
+    const retry = opts.retryMs ?? WARMUP_RETRY_MS;
+    const deadline = Date.now() + patience;
     try {
-      const line = await callLlm({ system: 'warmup', user: '嗯' }, { ...opts, env, timeout: opts.timeout ?? Math.max(llmTimeoutMs(env), 20000), maxTokens: 1 });
-      const ok = line !== undefined;
-      if (ok) {
-        warmupAt = Date.now();
-        readyState = 'ready';
-        readyAt = warmupAt;
-        markLlmUsed();
-        return true;
+      while (Date.now() <= deadline) {
+        readyState = 'warming';
+        try {
+          const line = await callLlm({ system: 'warmup', user: '嗯' }, { ...opts, env, timeout: probe, maxTokens: 1 });
+          if (line !== undefined) {
+            warmupAt = Date.now();
+            readyState = 'ready';
+            readyAt = warmupAt;
+            markLlmUsed();
+            return true;
+          }
+        } catch {}
+        if (Date.now() + retry > deadline) break;
+        await sleep(retry);
       }
-      readyState = 'error';
-      return false;
-    } catch {
       readyState = 'error';
       return false;
     } finally {
@@ -748,8 +781,13 @@ export async function warmupLlm(opts = {}) {
 }
 
 export async function requestAiWarmup(opts = {}) {
-  const ok = await warmupLlm(opts);
-  return { ok: !!ok, ...aiPublicStatus(opts.env || process.env) };
+  const env = opts.env || process.env;
+  if (selectLlmProvider(env).provider === 'fallback') {
+    const ok = await warmupLlm(opts);
+    return { ok: !!ok, ...aiPublicStatus(env) };
+  }
+  warmupLlm(opts).catch(() => {});
+  return { ok: readyState === 'ready', ...aiPublicStatus(env) };
 }
 
 export function setAiChatDemand(on, opts = {}) {
@@ -884,6 +922,7 @@ export function makeDirector(opts = {}) {
     const st = room(table.code);
     noteLine(st, persona, line);
     const audioB64 = await synthesizeTts(persona.actor, line, opts.tts || {});
+    console.log('[aiChat] tts', { seat, stream: false, bytes: audioB64 ? audioB64.length : 0, chars: line.length });
     if (st.active?.canceled) return null;
     const payload = { t: 'ai_speak', turnId, seat, name: persona.name, actor: persona.actor, text: line, audioB64: audioB64 || null };
     st.speakingUntil = nowFn() + (audioB64 ? 4200 : 2200);
@@ -1020,10 +1059,12 @@ export function makeDirector(opts = {}) {
     if (active.canceled || done?.aborted) return null;
     if (!gotAudio) {
       try { session.abort(); } catch {}
+      console.log('[aiChat] tts fallback', { seat, reason: 'empty-stream', chars: line.length });
       const spoken = await speakFallback(table, seat, line, sendSpeak, turnId);
       if (st.active === active) st.active = null;
       return spoken;
     }
+    console.log('[aiChat] tts', { seat, stream: true, pcmMs, chars: line.length });
     noteLine(st, persona, line);
     const payload = { t: 'ai_stream_end', turnId, seat, text: line };
     const playMs = Math.max(pcmMs, 400);
@@ -1152,18 +1193,26 @@ export function makeDirector(opts = {}) {
       st.lastHumanAt = now;
       st.chat.push({ who: '玩家', text: clean });
       if (st.chat.length > 8) st.chat.shift();
-      const seat = pickReplySeat(table, clean, st.lastReplySeat);
-      if (seat < 0) return null;
-      const persona = assignPersonas(table)[seat];
-      sendSpeak?.({ t: 'ai_thinking', seat, name: persona?.name || '', actor: persona?.actor || '', from: 'speech' });
+      const seats = pickReplySeats(table, clean, st.lastReplySeat);
+      if (!seats.length) return null;
+      console.log('[aiChat] speech', { text: clean.slice(0, 40), seats });
       const pack = speakerMemory(table, speaker);
-      const memoryBlock = pack.mem ? memoryPromptBlock(pack.mem, memoryActor(persona)) : '';
-      startFollowUpPrep(table, seat, sendSpeak, clean);
-      const spoken = await speakLive(table, seat, {
-        sendSpeak, userText: clean, event: '', memoryBlock
-      });
-      rememberSpeech(table, speaker, persona, clean, spoken?.text || '').catch?.(() => {});
-      if (spoken) scheduleFollowUpPlay(table, sendSpeak);
+      let spoken = null;
+      for (let i = 0; i < seats.length; i++) {
+        const seat = seats[i];
+        const persona = assignPersonas(table)[seat];
+        sendSpeak?.({ t: 'ai_thinking', seat, name: persona?.name || '', actor: persona?.actor || '', from: 'speech' });
+        const memoryBlock = pack.mem ? memoryPromptBlock(pack.mem, memoryActor(persona)) : '';
+        if (i === 0) startFollowUpPrep(table, seat, sendSpeak, clean);
+        const t0 = nowFn();
+        spoken = await speakLive(table, seat, {
+          sendSpeak, userText: clean, event: '', memoryBlock
+        });
+        console.log('[aiChat] reply', { seat, ms: nowFn() - t0, text: String(spoken?.text || '').slice(0, 40), ok: !!spoken });
+        rememberSpeech(table, speaker, persona, clean, spoken?.text || '').catch?.(() => {});
+        if (!spoken) break;
+      }
+      if (spoken && seats.length === 1) scheduleFollowUpPlay(table, sendSpeak);
       else cancelFollow(st);
       return spoken;
     },

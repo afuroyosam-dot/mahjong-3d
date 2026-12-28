@@ -127,7 +127,9 @@ const server = http.createServer(async (q, s) => {
     if (q.method !== 'POST') { s.writeHead(405).end(); return; }
     try {
       const buf = await readBody(q, STT_MAX);
-      const text = await transcribeScribe(buf, q.headers['content-type'] || 'audio/webm');
+      const mime = q.headers['content-type'] || 'audio/webm';
+      console.log('[aiChat] stt recv', { mime, bytes: buf.length });
+      const text = await transcribeScribe(buf, mime);
       s.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' }).end(JSON.stringify({ text: text || '' }));
     } catch {
       s.writeHead(400, { 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify({ text: '' }));
@@ -199,7 +201,7 @@ function pushTable(tb) {
         send(byId.get(p.id), wi);
       }
     }
-    const jsonGap = FAST ? 80 : 110;
+    const jsonGap = FAST ? 80 : (tb.G.ph === 11 ? 33 : 110);
     if (tb.dirty || tb.forceJson || now - (tb.lastJson || 0) >= jsonGap) {
       const snaps = tb.snapshots(true);
       for (const p of tb.players.values()) {
@@ -426,7 +428,6 @@ wss.on('connection', ws => {
 setInterval(() => {
   const dt = FAST ? 1 / 20 : 1 / 40;
   const now = Date.now();
-  const simGap = FAST ? 33 : 33;
   for (const [code, tb] of tables) {
     tb.tick(dt);
     const evs = tb.drainChatEvents?.() || [];
@@ -437,6 +438,7 @@ setInterval(() => {
     if (aiOn) for (const ev of evs) director.onGameEvent(tb, ev, payload => castTable(tb, payload)).catch(() => {});
     if (tb.closeIfDeserted()) { director.drop(code); tables.delete(code); castLobby(); continue; }
     const sim = tb.needsSim();
+    const simGap = FAST ? 33 : (tb.G.ph === 11 || tb.G.ph === 12 ? 25 : 33);
     if (!tb.dirty && !sim) continue;
     if (sim && now - (tb.lastPush || 0) < simGap && !tb.forcePush) continue;
     tb.forcePush = false;

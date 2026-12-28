@@ -1,6 +1,6 @@
 // ElevenLabs TTS 請求格式，以及沒有金鑰時要安靜失敗
 import assert from 'node:assert';
-import { ttsRequest, synthesizeTts, VOICE_IDS, transcribeScribe, ttsProvider, customTtsRequest, clearTtsCache, ttsStreamUrl, ttsBosMessage, canStreamTts } from '../server/tts.js';
+import { ttsRequest, synthesizeTts, VOICE_IDS, transcribeScribe, ttsProvider, customTtsRequest, clearTtsCache, ttsStreamUrl, ttsBosMessage, canStreamTts, sttFileMeta } from '../server/tts.js';
 
 assert.equal(VOICE_IDS.xiaobao, 'H5cwfyNzXJCflQ525hPa');
 assert.equal(VOICE_IDS.lucy, 'r4thHOi5MAZw256OxDPJ');
@@ -18,6 +18,9 @@ assert.equal(req.body.text, '衝啊今晚旺');
 
 assert.equal(await synthesizeTts('hardy', '衝啊', { apiKey: '' }), null);
 assert.equal(await transcribeScribe(Buffer.from('abc'), 'audio/webm', { apiKey: '' }), '');
+assert.deepEqual(sttFileMeta('audio/mp4'), { mime: 'audio/mp4', name: 'speech.mp4' });
+assert.deepEqual(sttFileMeta('audio/aac'), { mime: 'audio/aac', name: 'speech.aac' });
+assert.equal(sttFileMeta('audio/webm').name, 'speech.webm');
 
 let seen = null;
 const fake = async (url, opt) => {

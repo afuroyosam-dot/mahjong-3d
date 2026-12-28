@@ -142,9 +142,17 @@ function makeSim(R) {
       D.forEach((b, k) => { b.setBodyType(R.RigidBodyType.KinematicPositionBased, true); b.setTranslation({ x: pose[k].p[0], y: pose[k].p[1], z: pose[k].p[2] }, true); b.setRotation({ x: pose[k].q[0], y: pose[k].q[1], z: pose[k].q[2], w: pose[k].q[3] }, true); }); },
     throwDice(x, z, vx, vz, ms) { // 手的位置、速度和放開的瞬間決定骰子怎麼滾
       const c = (typeof clampDiceThrow === 'function') ? clampDiceThrow(x, z, vx, vz) : { x, z, vx, vz }; x = c.x; z = c.z; vx = c.vx; vz = c.vz;
-      D.forEach((b, k) => { b.setBodyType(R.RigidBodyType.Dynamic, true); const a = ms*.0131 + k*2.1; b.setTranslation({ x: x + Math.cos(a)*1.55, y: 7 + k*1.9, z: z + Math.sin(a)*1.55 }, true);
-        const q = qmul([Math.sin(ms*.017+k)*.7, 0, Math.cos(ms*.017+k)*.7, .714], qy(ms*.023 + k)), l = Math.hypot(...q); b.setRotation({ x: q[0]/l, y: q[1]/l, z: q[2]/l, w: q[3]/l }, true);
-        b.setLinvel({ x: vx*(1-k*.07), y: -10, z: vz*(1+k*.05) }, true); b.setAngvel({ x: vz*.6+k*6, y: vx*.3-k*4, z: -vx*.6+k*5 }, true); }); },
+      D.forEach((b, k) => {
+        const t0 = b.translation(), r0 = b.rotation(), held = t0.y > 2.4;
+        b.setBodyType(R.RigidBodyType.Dynamic, true);
+        const a = ms*.0131 + k*2.1;
+        if (held) b.setTranslation({ x: t0.x, y: t0.y, z: t0.z }, true);
+        else b.setTranslation({ x: x + Math.cos(a)*1.35, y: 5.05 + k*0.42, z: z + Math.sin(a)*1.35 }, true);
+        if (held) b.setRotation({ x: r0.x, y: r0.y, z: r0.z, w: r0.w }, true);
+        else { const q = qmul([Math.sin(ms*.009+k)*.55, 0, Math.cos(ms*.009+k)*.55, .835], qy(ms*.011 + k)), l = Math.hypot(...q); b.setRotation({ x: q[0]/l, y: q[1]/l, z: q[2]/l, w: q[3]/l }, true); }
+        b.setLinvel({ x: vx*(1-k*.07), y: held ? 12.2 + k*0.8 : 9.4, z: vz*(1+k*.05) }, true);
+        b.setAngvel({ x: vz*.15 + k*1.7, y: vx*.08 - k*1.15, z: -vx*.15 + k*1.35 }, true);
+      }); },
     readDice() { // null＝還在滾；0＝無效要重擲
       const o = [], lim = (typeof DICE_ARENA === 'number' ? DICE_ARENA : 16.5) + 0.35; for (const b of D) { const v = b.linvel(), w = b.angvel(); if (Math.hypot(v.x, v.y, v.z) > .6 || Math.hypot(w.x, w.y, w.z) > .4) return null;
         const t = b.translation(), r = b.rotation(), q = [r.x, r.y, r.z, r.w]; if (t.y > 1.1 || t.y < .5 || Math.abs(t.x) > lim || Math.abs(t.z) > lim) return 0;
