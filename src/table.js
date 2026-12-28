@@ -266,6 +266,44 @@ export class Table {
     const p = this.players.get(id);
     return !!(p && p.autoplay && !p.gone);
   }
+  humanWaiting(s) {
+    const id = this.G.seats[s];
+    if (!id || isCpu(id) || this.mindlessSeat(s) || this.autoPlaySeat(s)) return false;
+    const p = this.players.get(id);
+    return !!(p && !p.gone);
+  }
+  discardLimitMs() { return this.fast ? 800 : (this.G.rule?.s || 12) * 1000; }
+  claimLimitMs() { return this.fast ? 250 : Math.min(5, this.G.rule?.s || 12) * 1000 + 600; }
+  diceLimitMs() { return this.fast ? 400 : 12000; }
+  pickLimitMs() { return this.fast ? 300 : 12000; }
+  packDecisionTimer(seats, startedAt, totalMs) {
+    const list = (seats || []).filter(s => Number.isInteger(s) && s >= 0 && s < 4);
+    if (!list.length || !Number.isFinite(startedAt) || !(totalMs > 0)) return null;
+    return { seats: list, startedAt, deadlineAt: startedAt + totalMs, totalMs };
+  }
+  decisionTimer(now = this.t()) {
+    const G = this.G, E = this.E;
+    if (G.ph === PH.pick) {
+      const b = this.picker();
+      if (b >= 0 && this.pickT && this.humanWaiting(b)) return this.packDecisionTimer([b], this.pickT, this.pickLimitMs());
+      return null;
+    }
+    if (G.ph === PH.dice) {
+      if (!this.rollT && !G.dv && this.askT && this.humanWaiting(G.ds)) return this.packDecisionTimer([G.ds], this.askT, this.diceLimitMs());
+      return null;
+    }
+    if (G.ph !== PH.play || !E || E.r) return null;
+    if (E.s === 'act' && this.stepT && this.humanWaiting(E.t)) return this.packDecisionTimer([E.t], this.stepT, this.discardLimitMs());
+    if (E.s === 'claim' || E.s === 'rob') {
+      const seats = [];
+      for (let s = 0; s < 4; s++) {
+        if (!this.humanWaiting(s) || E.rs?.[s]) continue;
+        try { if (this.X.options(E, s)) seats.push(s); } catch {}
+      }
+      return this.stepT ? this.packDecisionTimer(seats, this.stepT, this.claimLimitMs()) : null;
+    }
+    return null;
+  }
   voices() {
     const used = new Set();
     const out = ['', '', '', ''];
@@ -311,7 +349,7 @@ export class Table {
     if (k === 'autoplay') {
       if (p.seat < 0) return { ok: false, why: '還沒入座' };
       p.autoplay = m.on === undefined ? !p.autoplay : !!Number(m.on);
-      this.dirty = true; return { ok: true };
+      this.dirty = true; this.forcePush = true; this.forceJson = true; return { ok: true };
     }
     if (k === 'h') return this.setHands(p, m.h);
     if (k === 'au') {
@@ -599,7 +637,7 @@ export class Table {
   }
   hostPlay(now) {
     const G = this.G, X = this.X;
-    const diceWait = this.fast ? 400 : 12000, botDice = this.fast ? 80 : 1950;
+    const diceWait = this.diceLimitMs(), botDice = this.fast ? 80 : 1950;
     if (G.ph === PH.dice) {
       if (!this.rollT && !G.dv && now - this.askT > (isCpu(G.seats[G.ds]) || this.mindlessSeat(G.ds) || this.autoPlaySeat(G.ds) || !G.seats[G.ds] ? botDice : diceWait)) {
         const [x, , z] = X.spot(G.ds, 0, 12), a = Math.sin(now * .0037) * .35, c = Math.cos(a), n = Math.sin(a); this.sim.throwDice(x, z, -(x * c - z * n) * 7, -(z * c + x * n) * 7, now); this.rollT = now;
@@ -617,7 +655,6 @@ export class Table {
     if (G.ph !== PH.play) return;
     if (E.s === 'hua' && !E.r) { if (now - this.stepT > (this.fast ? 40 : 850)) this.bloom(now, this.fast ? 60 : 910); return; }
     const age = now - this.stepT, robot = s => !G.seats[s] || isCpu(G.seats[s]) || this.players.get(G.seats[s])?.gone || this.autoPlaySeat(s);
-    const quick = Math.min(5, G.rule.s) * 1000;
     if (E.s === 'draw') {
       // 喊牌窗結束、上一張打出的牌停穩後，停一小拍再從牌頭自動摸牌，讓人看得到牌離牆入手。
       if (age < (this.fast ? 40 : 550)) return;
@@ -627,11 +664,11 @@ export class Table {
     else if (E.s === 'act') {
       if (this.mindlessSeat(E.t)) { if (age > (this.fast ? 40 : 1000)) { const mv = this.mindlessPlay(E, E.t); if (mv) this.perform(E.t, ...mv); } }
       else if (robot(E.t)) { if (age > (this.fast ? 40 : 1300)) this.perform(E.t, ...X.bot(E, E.t)); }
-      else if (G.rule.s && age > (this.fast ? 800 : G.rule.s * 1000)) this.perform(E.t, 'd', E.dr >= 0 ? E.dr : E.h[E.t].slice().sort(X.byKind).reverse().find(i => X.kOf(i) !== E.nd));
+      else if (age > this.discardLimitMs()) this.perform(E.t, 'd', E.dr >= 0 ? E.dr : E.h[E.t].slice().sort(X.byKind).reverse().find(i => X.kOf(i) !== E.nd));
     } else if (E.s === 'claim' || E.s === 'rob') {
       if (age < (this.fast ? 20 : 850)) return; let ch = false;
       for (let s = 0; s < 4; s++) if (robot(s) && !this.mindlessSeat(s)) { const b = X.bot(E, s); if (b) ch = X.act(E, s, ...b) || ch; }
-      if (X.resolve(E, age > (this.fast ? 250 : quick + 600))) { if (E.r) this.finishHand(); this.changed(); } else if (ch) this.dirty = true;
+      if (X.resolve(E, age > this.claimLimitMs())) { if (E.r) this.finishHand(); this.changed(); } else if (ch) this.dirty = true;
     }
   }
   needsSim() {
@@ -885,7 +922,7 @@ export class Table {
       }
       if (G.ph === PH.pick) {
         const b = this.picker();
-        if (b >= 0 && now - (this.pickT ||= now) > (isCpu(G.seats[b]) || this.mindlessSeat(b) || this.autoPlaySeat(b) ? (this.fast ? 40 : 1170) : (this.fast ? 300 : 12000))) {
+        if (b >= 0 && now - (this.pickT ||= now) > (isCpu(G.seats[b]) || this.mindlessSeat(b) || this.autoPlaySeat(b) ? (this.fast ? 40 : 1170) : this.pickLimitMs())) {
           this.pickT = now;
           const u = w => this.P[X.WINDS[w] * 7] * Math.cos(b * Math.PI / 2) - this.P[X.WINDS[w] * 7 + 2] * Math.sin(b * Math.PI / 2);
           G.pk[b] = [0, 1, 2, 3].filter(w => !G.pk.includes(w)).sort((x, y) => u(x) - u(y))[0]; this.sim.takeWinds(G.pk); this.dirty = true;
@@ -1036,7 +1073,8 @@ export class Table {
     for (let i = 0; i < 144; i++) this.fog.wasUp[i] = X.upY(this.P, i) > -0.25 ? 1 : 0;
     const tiles = lite ? undefined : packTiles(this.fog, this.P, vis, hide, this.gathering || G.ph === PH.build);
     const hostSeat = this.G.seats.indexOf(this.host);
-    const g = filterGame(X, { ...G, seats: G.seats, names: this.G.seats.map(id => this.seatName(id)), ready: this.G.seats.map(id => this.rdOf(id) === G.k), owner: this.host, host: this.host, hostSeat, ap: this.G.seats.map((_, s) => this.mindlessSeat(s) ? 1 : 0), au: this.G.seats.map((_, s) => this.autoPlaySeat(s) ? 1 : 0), voices: this.voices(), personas: assignPersonas(this).map(p => p ? p.name : ''), as: this.autoFlags(), autoT0: this.autoStir ? this.autoT0 : 0 }, this.E, seat, this.fog);
+    const au = this.G.seats.map((_, s) => this.autoPlaySeat(s) ? 1 : 0);
+    const g = filterGame(X, { ...G, seats: G.seats, names: this.G.seats.map(id => this.seatName(id)), ready: this.G.seats.map(id => this.rdOf(id) === G.k), owner: this.host, host: this.host, hostSeat, ap: this.G.seats.map((_, s) => this.mindlessSeat(s) ? 1 : 0), au, autoPlay: au, daida: au, voices: this.voices(), personas: assignPersonas(this).map(p => p ? p.name : ''), as: this.autoFlags(), autoT0: this.autoStir ? this.autoT0 : 0 }, this.E, seat, this.fog);
     const viewE = g.view;
     delete g.view;
     const view = (G.ph === PH.stir || G.ph === PH.line || G.ph === PH.pick) ? { windIds: X.WINDS.map(i => this.fog.eph[i]) } : viewE;
@@ -1045,7 +1083,9 @@ export class Table {
       host: this.host, hostId: this.host, hostSeat, isHost: playerId === this.host,
       dice: G.dc || 0, hash: this.hash, proof: G.ph === PH.end || G.ph === PH.look ? this.proof : null,
       bh: hot(G.ph) ? this.bh : null, hh: hot(G.ph) ? (this.hh || this.humanHands()) : null, sim: this.needsSim(), bin: lite ? 1 : 0,
-      wash: G.ph === PH.wash ? this.washPublic() : null
+      wash: G.ph === PH.wash ? this.washPublic() : null,
+      decisionTimer: this.decisionTimer(),
+      serverNow: this.t()
     };
   }
   snapshots(lite) {

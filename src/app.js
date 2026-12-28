@@ -125,6 +125,8 @@ function applyState(st) {
   const t = table; if (!t || !st) return;
   const was = t.G.ph; t.me = st.me || t.me; t.G = st.g || t.G; t.view = st.view; t.hash = st.hash; t.proof = st.proof; t.bh = st.bh; t.hh = st.hh;
   t.E = inflateView(st.view, t.G.rule);
+  t.decisionTimer = st.decisionTimer || null;
+  if (Number.isFinite(st.serverNow)) { t.serverNow = st.serverNow; t.serverAt = performance.now(); }
   if (st.wash) applyWashNet({ t: 'st', wash: st.wash });
   if (was !== t.G.ph) { phase(was); t.rd = 0; t.rdHold = 0; }
   syncReady(t);
@@ -1026,10 +1028,15 @@ function showCall(kind, seat, kinds) {
   if (!shouldShowTableCallout(kind, E, seated ? me : -1, opt)) { clearCall('claim'); return; }
   paintCallout(calloutRequestShow(callClock, performance.now(), { kind, seat, kinds: kinds.slice() }));
 }
+function autopilotOn(G, seat) {
+  if (!G || seat < 0) return false;
+  if (G.ap?.[seat]) return false;
+  return !!(G.au?.[seat] || G.autoPlay?.[seat] || G.daida?.[seat] || G.names?.[seat] === '代打中');
+}
 function seatName(seat) {
   const t = table, G = t.G, id = G.seats[seat];
   if (isAuto(id) || G.ap?.[seat]) return '託管中';
-  if (G.au?.[seat]) return '代打中';
+  if (autopilotOn(G, seat)) return '代打中';
   if (isBot(id)) return G.personas?.[seat] || G.names?.[seat] || ('電腦' + id[3]);
   if (id === t.me) return t.name;
   if (G.names?.[seat]) return nick(G.names[seat]);
@@ -1426,7 +1433,7 @@ function frame(now) {
     if (t.G.st[1] !== hitSeen) { const d = t.G.st[1]-hitSeen; hitSeen = t.G.st[1]; if (d > 0 && d < 400) clack(d, t.G.h); }
   }
   handM.forEach(h => h.userData.on = h.visible);
-  aim(now, dt); if (t) placeSeats(); ren.render(scene, cam);
+  aim(now, dt); if (t) { placeSeats(); paintDecisionBars(); } ren.render(scene, cam);
 }
 const picker = G => { for (let k = 0; k < 4; k++) { const s = ((G.po || 0) + k) % 4; if (G.pk[s] < 0 && G.seats[s]) return s; } return -1; };
 const stats0 = G => { if (G.ph === PH.wash) { G.st = [0, 0, 0]; hitSeen = 0; } };
@@ -1683,7 +1690,22 @@ const send = () => {
 
 /* ---------- 介面 ---------- */
 $('pseats').innerHTML = [0,1,2,3].map(i => `<div class="ps" id="ps${i}" style="--c:${COL[i]}"><button type="button" class="psmain"><b></b><span></span></button><span class="bub" hidden></span><button type="button" class="kick" hidden>×</button></div>`).join('');
-$('seats').innerHTML = [0,1,2,3].map(i => `<div class="seat" id="seat${i}"><span class="n"></span><div><b></b><em></em><u>莊</u></div><i class="spk" aria-hidden="true"></i><span class="bub" hidden></span><button type="button" class="kick" hidden>×</button></div>`).join('');
+$('seats').innerHTML = [0,1,2,3].map(i => `<div class="seat" id="seat${i}"><span class="n"></span><div><b></b><em></em><u>莊</u></div><i class="spk" aria-hidden="true"></i><span class="dai" hidden>代打中</span><span class="bub" hidden></span><button type="button" class="kick" hidden>×</button><i class="dtbar" hidden aria-hidden="true"><b></b></i></div>`).join('');
+function paintDecisionBars() {
+  const t = table, timer = t?.decisionTimer;
+  const now = estimateServerNow(t?.serverNow, t?.serverAt, performance.now());
+  const view = decisionBarView(timer, now);
+  const live = new Set(view.visible ? view.seats : []);
+  for (let i = 0; i < 4; i++) {
+    const el = $('seat' + i), bar = el?.querySelector('.dtbar'), fill = bar?.querySelector('b');
+    if (!bar || !fill) continue;
+    const on = live.has(i) && !el.hidden && !$('seats')?.hidden;
+    bar.hidden = !on;
+    if (!on) continue;
+    fill.style.width = (view.fill * 100) + '%';
+    fill.style.background = view.color;
+  }
+}
 function placeSeats() {
   document.body.classList.toggle('top', topView);
   if (table.G.ph === 0) { const a = mySeat()*Math.PI/2, v = new THREE.Vector3(Math.sin(a)*24.5, 0, Math.cos(a)*24.5).project(cam), ph = $('panel').offsetHeight; // 四家同一個高度；等待畫面，壓到牌沒關係
@@ -1704,7 +1726,7 @@ function placeSeats() {
       if (x > minX - 2 && x < maxX + 2 && y > minY - 2 && y < maxY + 2) { const dx = x - cx, dy = y - cy, L = Math.hypot(dx, dy) || 1; x = cx + dx / L * ((maxX - minX) / 2 + w + 10); y = cy + dy / L * ((maxY - minY) / 2 + h + 10); }
       if (rel === 0 && topView && land) { x = w + 8; y = H - h - 6; }
       const topMin = land ? (P5(table.G.ph) ? 62 : 54) + h : 58;
-      const botMax = H - (land ? h + 6 : W < 760 ? 196 : 130);
+      const botMax = H - (land ? h + 10 : W < 760 ? 200 : 136);
       x = num(x, w, W - w - (rel === 1 && land && !P5(table.G.ph) ? 124 : 0)); y = num(y, topMin, botMax);
       if (land && (rel === 1 || rel === 3) && (prac || hot(table.G.ph))) { // 洗牌時名牌讓開兩側按鈕
         const pads = (prac ? [rel === 3 ? 'pslots' : 'pacts'] : rel === 3 ? ['tools'] : ['ready', 'auto', 'meter']).filter(id => $(id) && !$(id).hidden && $(id).offsetWidth).map(btnBox);
@@ -1728,11 +1750,13 @@ addEventListener('pointerdown', e => { if (!infoOpen || $('info').contains(e.tar
 function hudMix() { const G = table?.G; if (!G) return; const pc = Math.round(mix*100); $('mixbar').style.width = pc + '%'; set($('mixt'), `洗勻度 ${pc}%${land ? '\n' : '　'}碰撞 ${G.st[1]}${land ? '\n' : '　'}翻面 ${G.st[2]}`); }
 function hud() {
   const t = table; if (!t) return; const G = t.G, seated = G.seats.includes(t.me), ids = G.seats.filter(Boolean), ok = ids.filter(id => rdOf(id) === G.k).length, pressed = myReadyOn(), act = BTN.includes(G.ph), named = G.ph !== 0 && !(G.ph >= PH.clear && G.ph <= PH.open) && !(G.ph === PH.dice && G.dp === 'pos');
-  const who = id => { const i = G.seats.indexOf(id); if (isAuto(id) || (i >= 0 && G.ap?.[i])) return '託管中'; if (i >= 0 && G.au?.[i]) return '代打中'; if (isBot(id)) return G.personas?.[i] || G.names?.[i] || ('電腦' + id[3]); if (id === t.me) return t.name; if (i >= 0 && G.names?.[i]) return nick(G.names[i]); return nick(peers.find(p => p.peer === id)?.presence?.n); };
+  const who = id => { const i = G.seats.indexOf(id); if (isAuto(id) || (i >= 0 && G.ap?.[i])) return '託管中'; if (autopilotOn(G, i)) return '代打中'; if (isBot(id)) return G.personas?.[i] || G.names?.[i] || ('電腦' + id[3]); if (id === t.me) return t.name; if (i >= 0 && G.names?.[i] && G.names[i] !== '代打中') return nick(G.names[i]); return nick(peers.find(p => p.peer === id)?.presence?.n); };
   const hostId = G.host || G.owner, amHost = hostId === t.me;
   for (let i = 0; i < 4; i++) { const id = G.seats[i], el = $('seat'+i), p = peers.find(p => p.peer === id); const kickable = tableSeatKickVisible();
-    el.className = 'seat' + (id ? '' : ' free') + (id && act && rdOf(id) === G.k ? ' ok' : '') + (id === t.me ? ' me' : '') + (G.ph ? ' on' : '') + (G.m && P5(G.ph) && (t.E ? t.E.dl : G.m.dl) === i ? ' boss' : '') + (G.ph === PH.play && t.E && t.E.t === i && t.E.s !== 'claim' ? ' turn' : '') + ((i-mySeat()+4) % 2 ? ' side' : '');
+    const dai = !!(id && autopilotOn(G, i) && !(isAuto(id) || G.ap?.[i]));
+    el.className = 'seat' + (id ? '' : ' free') + (id && act && rdOf(id) === G.k ? ' ok' : '') + (id === t.me ? ' me' : '') + (G.ph ? ' on' : '') + (G.m && P5(G.ph) && (t.E ? t.E.dl : G.m.dl) === i ? ' boss' : '') + (G.ph === PH.play && t.E && t.E.t === i && t.E.s !== 'claim' ? ' turn' : '') + ((i-mySeat()+4) % 2 ? ' side' : '') + (dai ? ' dai' : '');
     const [nm, sub] = el.children; set(nm, id ? who(id) : '沒人'); set(sub.children[0], named ? WIND[i] : ''); set(sub.children[1], id && G.m && P5(G.ph) ? String(G.m.sc[i]) : '');
+    const badge = el.querySelector('.dai'); if (badge) badge.hidden = !dai;
     const kb = el.querySelector('.kick'); if (kb) { kb.hidden = !kickable; kb.dataset.seat = String(i); kb.dataset.id = id || ''; } }
   $('meter').hidden = !hot(G.ph) && G.ph !== PH.pick; $('meter').className = G.ph === PH.wash ? '' : 'draw'; $('tools').hidden = G.ph !== PH.wash || !seated;
   const b = $('ready'); b.hidden = !seated || !act || G.ph === PH.end; b.setAttribute('aria-pressed', pressed);
@@ -1775,9 +1799,9 @@ function hudAutoPlay() {
   const t = table, G = t?.G, seated = !!(G && G.seats.includes(t.me));
   const show = seated && G && (G.ph === PH.play || G.ph === PH.deal || G.ph === PH.dice);
   btn.hidden = !show;
-  const on = !!(G?.au && G.au[localSeat()]);
+  const on = autopilotOn(G, localSeat());
   btn.setAttribute('aria-pressed', on);
-  set(btn, on ? '關閉代打' : '自動代打');
+  set(btn, on ? '自動代打on' : '自動代打off');
 }
 if ($('playauto')) $('playauto').onclick = () => { audio(); if (!table || localSeat() < 0) return; const on = !(table.G.au && table.G.au[localSeat()]); say({ k: 'autoplay', on: on ? 1 : 0 }); };
 let kickTarget = null;
@@ -1891,5 +1915,5 @@ import(CDN + 'three@0.170.0/build/three.module.min.js').then(m => { THREE = m; s
   return import(CDN + '@dimforge/rapier3d-compat@0.14.0/rapier.es.js'); })
   .then(async m => { R = m.default?.init ? m.default : m; await R.init(); sim = makeSim(R); hud(); })
   .catch(e => { console.error(e); $('net').textContent = '3D 牌桌載入失敗，請重新整理再試一次。'; if (table) { table.note = '3D 牌桌載入失敗，請重新整理再試一次。'; table.noteT = performance.now() + 1e9; hud(); } });
-window.mj = { faces: () => { const E = table.E, F = face.instanceMatrix.array; return E.h.map(h => h.filter(i => F[i*16] || F[i*16+5] || F[i*16+9]).length); }, options, bot, get mic() { return micSys; }, get table() { return table; }, get sim() { return sim; }, get target() { return target; }, shown, get peers() { return peers; }, get poseBin() { return poseBin; }, get poseDelay() { return poseDelay; }, get poseCount() { return poseCount; }, get predOn() { return predOn; }, get pred() { return pred; }, get washOn() { return washOn; }, get washSim() { return washView; }, get washView() { return washView; }, get washFace() { return washView?.face; }, get washInterp() { return washInterp; }, get washRollbackWork() { return washRollbackWork; }, get idAt() { return idAt; }, get washKind() { return washKind; }, get washFlip() { return washFlip; }, get washServerTick() { return washServerTick; }, washRenderKind: i => washRenderKind(i, washView, washFlip, washKind, kindAt), get hands() { return mine.hands; }, get handOrder() { return handOrder.slice(); }, get autoSort() { return autoSort; }, setAutoSort, sortHand: sortHandNow, huTier, huVoiceKey, huTags, hud, ico, paintCry, handLim, at: p => { const v = new THREE.Vector3(...p).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; }, client: p => { const [x, y] = mj.at(p); return rot ? [H-y, x] : [x, y]; } };
+window.mj = { faces: () => { const E = table.E, F = face.instanceMatrix.array; return E.h.map(h => h.filter(i => F[i*16] || F[i*16+5] || F[i*16+9]).length); }, options, bot, get mic() { return micSys; }, get table() { return table; }, decisionBarView: (timer, now) => decisionBarView(timer, now), paintDecisionBars, get sim() { return sim; }, get target() { return target; }, shown, get peers() { return peers; }, get poseBin() { return poseBin; }, get poseDelay() { return poseDelay; }, get poseCount() { return poseCount; }, get predOn() { return predOn; }, get pred() { return pred; }, get washOn() { return washOn; }, get washSim() { return washView; }, get washView() { return washView; }, get washFace() { return washView?.face; }, get washInterp() { return washInterp; }, get washRollbackWork() { return washRollbackWork; }, get idAt() { return idAt; }, get washKind() { return washKind; }, get washFlip() { return washFlip; }, get washServerTick() { return washServerTick; }, washRenderKind: i => washRenderKind(i, washView, washFlip, washKind, kindAt), get hands() { return mine.hands; }, get handOrder() { return handOrder.slice(); }, get autoSort() { return autoSort; }, setAutoSort, sortHand: sortHandNow, huTier, huVoiceKey, huTags, hud, ico, paintCry, handLim, at: p => { const v = new THREE.Vector3(...p).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; }, client: p => { const [x, y] = mj.at(p); return rot ? [H-y, x] : [x, y]; } };
 }

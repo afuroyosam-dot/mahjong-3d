@@ -72,6 +72,12 @@ const X = await loadEngine();
   assert.equal(table.autoPlaySeat(seat), true);
   assert.equal(table.snapshot(me.id).g.au[seat], 1);
   assert.equal(table.snapshot(me.id).g.names[seat], '代打中');
+  const other = users[1];
+  const otherSnap = table.snapshot(other.id);
+  assert.equal(otherSnap.g.au[seat], 1, '其他玩家也應收到代打旗標');
+  assert.equal(otherSnap.g.autoPlay[seat], 1, '其他玩家應收到 autoPlay');
+  assert.equal(otherSnap.g.daida[seat], 1, '其他玩家應收到 daida');
+  assert.equal(otherSnap.g.names[seat], '代打中', '其他玩家快照名字應是代打中');
 
   let acted = false;
   for (let n = 0; n < 800 && table.G.ph === 13 && table.E && !table.E.r; n++) {
@@ -95,6 +101,8 @@ const X = await loadEngine();
 
   assert.equal(table.intent(me.id, { k: 'autoplay', on: 0 }).ok, true);
   assert.equal(table.autoPlaySeat(seat), false);
+  assert.equal(table.snapshot(users[1].id).g.au[seat], 0, '關閉代打後其他玩家應看到旗標清除');
+  assert.notEqual(table.snapshot(users[1].id).g.names[seat], '代打中', '關閉代打後其他玩家應再看到原本名字');
   let blocked = false, humanTurn = false;
   for (let n = 0; n < 600 && table.G.ph === 13 && table.E && !table.E.r; n++) {
     const E = table.E;

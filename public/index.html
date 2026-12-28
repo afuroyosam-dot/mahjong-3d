@@ -48,16 +48,24 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 #meter div{height:10px;border-radius:5px;background:#3a0f1a;overflow:hidden;margin-bottom:4px}
 #meter div span{display:block;height:100%;width:0;background:var(--jade);transition:width .4s}
 /* 座位牌：名字最大；風位是同一色的小圖示；莊家蓋一枚紅印 */
-.seat{position:absolute;left:0;top:0;z-index:5;display:flex;align-items:center;justify-content:center;gap:7px;min-height:0;background:#240b13e0;border-radius:10px;padding:4px 10px;line-height:1.2;cursor:default;white-space:nowrap}
+.seat{position:absolute;left:0;top:0;z-index:5;display:flex;align-items:center;justify-content:center;gap:7px;min-height:0;background:#240b13e0;border-radius:10px;padding:4px 10px 8px;line-height:1.2;cursor:default;white-space:nowrap}
 .seat .n{font-size:17px;font-weight:700;color:var(--ink);max-width:112px;overflow:hidden;text-overflow:ellipsis}
 .seat div{display:flex;align-items:center;gap:6px}
 .seat b{width:21px;height:21px;border-radius:5px;display:grid;place-items:center;font:900 14px/1 var(--serif);color:#f3dfb8;box-shadow:inset 0 0 0 1.5px #f3dfb8}
 .seat em{font-style:normal;font-size:14px;font-variant-numeric:tabular-nums;color:var(--dim)}
 .seat u{display:none;width:23px;height:23px;place-items:center;text-decoration:none;font:900 15px/1 var(--serif);color:#fff1dc;background:#c4212d;border-radius:4px 6px 3px 7px;box-shadow:inset 0 0 0 1.5px #c4212d,inset 0 0 0 2.5px #ffe9d0b0;transform:rotate(-7deg)}
 .seat.boss u{display:grid}.seat b:empty,.seat em:empty{display:none}
-.seat.side{flex-direction:column;gap:3px;padding:5px 9px}.seat.side .n{max-width:106px}
+.seat.side{flex-direction:column;gap:3px;padding:5px 9px 8px}.seat.side .n{max-width:106px}
 .seat.free .n{color:var(--dim)}.seat.ok{box-shadow:0 0 0 2.5px var(--tile)}.seat.turn{box-shadow:0 0 0 3px #ffd86b}.seat.on{pointer-events:none}
 .seat.talk,.ps.talk b{box-shadow:0 0 0 3px #7dffb3,0 0 14px #7dffb388}
+.seat .dai{display:none;font-style:normal;font-size:12px;font-weight:700;color:#240b13;background:#ffd86b;border-radius:999px;padding:1px 6px;line-height:1.3}
+.seat.dai .dai:not([hidden]){display:inline-block}
+.seat.dai .n{color:#ffd86b}
+.seat .dtbar{display:block;position:absolute;left:7px;right:7px;bottom:2px;height:5px;border-radius:999px;background:#1a070ccc;overflow:hidden;pointer-events:none;box-shadow:0 0 0 1px #ffd86b55}
+.seat .dtbar[hidden]{display:none!important}
+.seat .dtbar b{display:block;height:100%;width:100%;border-radius:inherit;background:#ffd86b;transform-origin:left center}
+.seat.side .dtbar{left:6px;right:6px;bottom:2px;height:5px}
+.land .seat .dtbar{height:5px;bottom:2px}
 .seat .spk{display:none;width:14px;height:10px;background:linear-gradient(#7dffb3,#7dffb3) 0 60%/3px 40% no-repeat,linear-gradient(#7dffb3,#7dffb3) 5px 20%/3px 80% no-repeat,linear-gradient(#7dffb3,#7dffb3) 10px 40%/3px 60% no-repeat}
 .seat.talk .spk{display:inline-block}
 .seat .bub,.ps .bub{display:none;position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);width:max-content;max-width:12em;padding:4px 8px;border-radius:10px;background:#fff6e6;color:#3a0f1a;font-size:13px;font-weight:700;line-height:1.25;white-space:nowrap;box-shadow:0 6px 14px #0007;z-index:6}
@@ -125,9 +133,9 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 .prac #panel,.prac #seats,.prac #bar,.prac #dock,.prac #info,.prac #preset{display:none}
 #auto{display:flex;gap:10px;pointer-events:auto}#auto .tile{padding:6px 10px;font-size:15px;line-height:1.25;min-width:96px}
 #autob[aria-pressed=true]{background:var(--jade2);color:var(--ink)}
-#playauto{min-width:88px;padding:8px 12px;font-size:15px}
+#playauto{min-width:108px;padding:8px 12px;font-size:15px}
 #playauto[aria-pressed=true]{background:var(--jade2);color:var(--ink)}
-.land #playauto{position:absolute;left:12px;top:146px;z-index:5}
+.land #playauto{position:absolute;left:12px;top:146px;z-index:5;min-width:108px}
 .land #auto{position:absolute;right:12px;top:146px;display:grid;gap:12px;width:108px}
 /* 橫式：控制列靠兩側，桌面佔滿中間 */
 .land #dock{inset:0;padding:0;display:block}
@@ -259,7 +267,7 @@ body.shake #stage{animation:shake .42s ease-in-out}
     <button class="tile key" id="leave">離桌</button>
     <button class="tile key" id="copy" aria-label="複製桌號">桌號 <b id="rc"></b></button><i></i>
     <button class="flat" id="cam">俯視</button>
-    <button class="tile" id="playauto" hidden aria-pressed="false">自動代打</button>
+    <button class="tile" id="playauto" hidden aria-pressed="false">自動代打off</button>
     <select class="flat" id="voice2" aria-label="語音"></select>
     <button class="flat" id="mic" aria-pressed="false">麥克風關</button>
     <button class="flat" id="aipower" aria-pressed="false">AI 互動關</button>
@@ -4444,6 +4452,65 @@ function makeMicSystem(hooks = {}) {
   };
 }
 
+/* 決策倒數：伺服器與瀏覽器共用的進度計算。出現前半段隱藏，後半段從滿格扣到空。 */
+
+const DECISION_HALF = 0.5;
+const DECISION_URGENT = 0.25;
+
+function dtClamp(v, a, b) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return a;
+  return Math.max(a, Math.min(b, n));
+}
+
+function remainingMs(timer, serverNow) {
+  if (!timer || !Number.isFinite(timer.deadlineAt) || !Number.isFinite(serverNow)) return 0;
+  return Math.max(0, timer.deadlineAt - serverNow);
+}
+
+function elapsedMs(timer, serverNow) {
+  if (!timer || !Number.isFinite(timer.totalMs) || timer.totalMs <= 0) return 0;
+  return dtClamp(timer.totalMs - remainingMs(timer, serverNow), 0, timer.totalMs);
+}
+
+/* 已過時間 <= 50%：隱藏。超過一半後，用剩餘時間佔後半段的比例，從 1 扣到 0。 */
+function barFillRatio(remaining, totalMs) {
+  if (!(totalMs > 0) || !Number.isFinite(remaining)) return null;
+  const left = dtClamp(remaining, 0, totalMs);
+  const elapsed = totalMs - left;
+  if (elapsed <= totalMs * DECISION_HALF) return null;
+  return dtClamp(left / (totalMs * DECISION_HALF), 0, 1);
+}
+
+function barColor(fill) {
+  const f = dtClamp(fill, 0, 1);
+  if (f >= DECISION_URGENT) return '#ffd86b';
+  const t = 1 - f / DECISION_URGENT;
+  const lerp = (a, b) => Math.round(a + (b - a) * t);
+  const gold = [255, 216, 107], coral = [255, 90, 74];
+  return `rgb(${lerp(gold[0], coral[0])},${lerp(gold[1], coral[1])},${lerp(gold[2], coral[2])})`;
+}
+
+function decisionBarView(timer, serverNow) {
+  const seats = Array.isArray(timer?.seats) ? timer.seats.filter(s => s >= 0 && s < 4) : [];
+  const totalMs = timer?.totalMs;
+  if (!seats.length || !(totalMs > 0)) {
+    return { visible: false, fill: 0, seats: [], color: '#ffd86b', remainingMs: 0, elapsedMs: 0 };
+  }
+  const left = remainingMs(timer, serverNow);
+  const elapsed = elapsedMs(timer, serverNow);
+  const fill = barFillRatio(left, totalMs);
+  if (fill == null) {
+    return { visible: false, fill: 1, seats, color: barColor(1), remainingMs: left, elapsedMs: elapsed };
+  }
+  return { visible: true, fill, seats, color: barColor(fill), remainingMs: left, elapsedMs: elapsed };
+}
+
+function estimateServerNow(serverNow, receivedAt, localNow) {
+  if (!Number.isFinite(serverNow) || !Number.isFinite(receivedAt) || !Number.isFinite(localNow)) return serverNow;
+  return serverNow + Math.max(0, localNow - receivedAt);
+}
+
 {
 const $ = i => document.getElementById(i), WIND = '東南西北', COL = ['#ffd24a', '#64b8ff', '#ff94bd', '#86e0b4'];
 const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2;
@@ -4571,6 +4638,8 @@ function applyState(st) {
   const t = table; if (!t || !st) return;
   const was = t.G.ph; t.me = st.me || t.me; t.G = st.g || t.G; t.view = st.view; t.hash = st.hash; t.proof = st.proof; t.bh = st.bh; t.hh = st.hh;
   t.E = inflateView(st.view, t.G.rule);
+  t.decisionTimer = st.decisionTimer || null;
+  if (Number.isFinite(st.serverNow)) { t.serverNow = st.serverNow; t.serverAt = performance.now(); }
   if (st.wash) applyWashNet({ t: 'st', wash: st.wash });
   if (was !== t.G.ph) { phase(was); t.rd = 0; t.rdHold = 0; }
   syncReady(t);
@@ -5472,10 +5541,15 @@ function showCall(kind, seat, kinds) {
   if (!shouldShowTableCallout(kind, E, seated ? me : -1, opt)) { clearCall('claim'); return; }
   paintCallout(calloutRequestShow(callClock, performance.now(), { kind, seat, kinds: kinds.slice() }));
 }
+function autopilotOn(G, seat) {
+  if (!G || seat < 0) return false;
+  if (G.ap?.[seat]) return false;
+  return !!(G.au?.[seat] || G.autoPlay?.[seat] || G.daida?.[seat] || G.names?.[seat] === '代打中');
+}
 function seatName(seat) {
   const t = table, G = t.G, id = G.seats[seat];
   if (isAuto(id) || G.ap?.[seat]) return '託管中';
-  if (G.au?.[seat]) return '代打中';
+  if (autopilotOn(G, seat)) return '代打中';
   if (isBot(id)) return G.personas?.[seat] || G.names?.[seat] || ('電腦' + id[3]);
   if (id === t.me) return t.name;
   if (G.names?.[seat]) return nick(G.names[seat]);
@@ -5872,7 +5946,7 @@ function frame(now) {
     if (t.G.st[1] !== hitSeen) { const d = t.G.st[1]-hitSeen; hitSeen = t.G.st[1]; if (d > 0 && d < 400) clack(d, t.G.h); }
   }
   handM.forEach(h => h.userData.on = h.visible);
-  aim(now, dt); if (t) placeSeats(); ren.render(scene, cam);
+  aim(now, dt); if (t) { placeSeats(); paintDecisionBars(); } ren.render(scene, cam);
 }
 const picker = G => { for (let k = 0; k < 4; k++) { const s = ((G.po || 0) + k) % 4; if (G.pk[s] < 0 && G.seats[s]) return s; } return -1; };
 const stats0 = G => { if (G.ph === PH.wash) { G.st = [0, 0, 0]; hitSeen = 0; } };
@@ -6129,7 +6203,22 @@ const send = () => {
 
 /* ---------- 介面 ---------- */
 $('pseats').innerHTML = [0,1,2,3].map(i => `<div class="ps" id="ps${i}" style="--c:${COL[i]}"><button type="button" class="psmain"><b></b><span></span></button><span class="bub" hidden></span><button type="button" class="kick" hidden>×</button></div>`).join('');
-$('seats').innerHTML = [0,1,2,3].map(i => `<div class="seat" id="seat${i}"><span class="n"></span><div><b></b><em></em><u>莊</u></div><i class="spk" aria-hidden="true"></i><span class="bub" hidden></span><button type="button" class="kick" hidden>×</button></div>`).join('');
+$('seats').innerHTML = [0,1,2,3].map(i => `<div class="seat" id="seat${i}"><span class="n"></span><div><b></b><em></em><u>莊</u></div><i class="spk" aria-hidden="true"></i><span class="dai" hidden>代打中</span><span class="bub" hidden></span><button type="button" class="kick" hidden>×</button><i class="dtbar" hidden aria-hidden="true"><b></b></i></div>`).join('');
+function paintDecisionBars() {
+  const t = table, timer = t?.decisionTimer;
+  const now = estimateServerNow(t?.serverNow, t?.serverAt, performance.now());
+  const view = decisionBarView(timer, now);
+  const live = new Set(view.visible ? view.seats : []);
+  for (let i = 0; i < 4; i++) {
+    const el = $('seat' + i), bar = el?.querySelector('.dtbar'), fill = bar?.querySelector('b');
+    if (!bar || !fill) continue;
+    const on = live.has(i) && !el.hidden && !$('seats')?.hidden;
+    bar.hidden = !on;
+    if (!on) continue;
+    fill.style.width = (view.fill * 100) + '%';
+    fill.style.background = view.color;
+  }
+}
 function placeSeats() {
   document.body.classList.toggle('top', topView);
   if (table.G.ph === 0) { const a = mySeat()*Math.PI/2, v = new THREE.Vector3(Math.sin(a)*24.5, 0, Math.cos(a)*24.5).project(cam), ph = $('panel').offsetHeight; // 四家同一個高度；等待畫面，壓到牌沒關係
@@ -6150,7 +6239,7 @@ function placeSeats() {
       if (x > minX - 2 && x < maxX + 2 && y > minY - 2 && y < maxY + 2) { const dx = x - cx, dy = y - cy, L = Math.hypot(dx, dy) || 1; x = cx + dx / L * ((maxX - minX) / 2 + w + 10); y = cy + dy / L * ((maxY - minY) / 2 + h + 10); }
       if (rel === 0 && topView && land) { x = w + 8; y = H - h - 6; }
       const topMin = land ? (P5(table.G.ph) ? 62 : 54) + h : 58;
-      const botMax = H - (land ? h + 6 : W < 760 ? 196 : 130);
+      const botMax = H - (land ? h + 10 : W < 760 ? 200 : 136);
       x = num(x, w, W - w - (rel === 1 && land && !P5(table.G.ph) ? 124 : 0)); y = num(y, topMin, botMax);
       if (land && (rel === 1 || rel === 3) && (prac || hot(table.G.ph))) { // 洗牌時名牌讓開兩側按鈕
         const pads = (prac ? [rel === 3 ? 'pslots' : 'pacts'] : rel === 3 ? ['tools'] : ['ready', 'auto', 'meter']).filter(id => $(id) && !$(id).hidden && $(id).offsetWidth).map(btnBox);
@@ -6174,11 +6263,13 @@ addEventListener('pointerdown', e => { if (!infoOpen || $('info').contains(e.tar
 function hudMix() { const G = table?.G; if (!G) return; const pc = Math.round(mix*100); $('mixbar').style.width = pc + '%'; set($('mixt'), `洗勻度 ${pc}%${land ? '\n' : '　'}碰撞 ${G.st[1]}${land ? '\n' : '　'}翻面 ${G.st[2]}`); }
 function hud() {
   const t = table; if (!t) return; const G = t.G, seated = G.seats.includes(t.me), ids = G.seats.filter(Boolean), ok = ids.filter(id => rdOf(id) === G.k).length, pressed = myReadyOn(), act = BTN.includes(G.ph), named = G.ph !== 0 && !(G.ph >= PH.clear && G.ph <= PH.open) && !(G.ph === PH.dice && G.dp === 'pos');
-  const who = id => { const i = G.seats.indexOf(id); if (isAuto(id) || (i >= 0 && G.ap?.[i])) return '託管中'; if (i >= 0 && G.au?.[i]) return '代打中'; if (isBot(id)) return G.personas?.[i] || G.names?.[i] || ('電腦' + id[3]); if (id === t.me) return t.name; if (i >= 0 && G.names?.[i]) return nick(G.names[i]); return nick(peers.find(p => p.peer === id)?.presence?.n); };
+  const who = id => { const i = G.seats.indexOf(id); if (isAuto(id) || (i >= 0 && G.ap?.[i])) return '託管中'; if (autopilotOn(G, i)) return '代打中'; if (isBot(id)) return G.personas?.[i] || G.names?.[i] || ('電腦' + id[3]); if (id === t.me) return t.name; if (i >= 0 && G.names?.[i] && G.names[i] !== '代打中') return nick(G.names[i]); return nick(peers.find(p => p.peer === id)?.presence?.n); };
   const hostId = G.host || G.owner, amHost = hostId === t.me;
   for (let i = 0; i < 4; i++) { const id = G.seats[i], el = $('seat'+i), p = peers.find(p => p.peer === id); const kickable = tableSeatKickVisible();
-    el.className = 'seat' + (id ? '' : ' free') + (id && act && rdOf(id) === G.k ? ' ok' : '') + (id === t.me ? ' me' : '') + (G.ph ? ' on' : '') + (G.m && P5(G.ph) && (t.E ? t.E.dl : G.m.dl) === i ? ' boss' : '') + (G.ph === PH.play && t.E && t.E.t === i && t.E.s !== 'claim' ? ' turn' : '') + ((i-mySeat()+4) % 2 ? ' side' : '');
+    const dai = !!(id && autopilotOn(G, i) && !(isAuto(id) || G.ap?.[i]));
+    el.className = 'seat' + (id ? '' : ' free') + (id && act && rdOf(id) === G.k ? ' ok' : '') + (id === t.me ? ' me' : '') + (G.ph ? ' on' : '') + (G.m && P5(G.ph) && (t.E ? t.E.dl : G.m.dl) === i ? ' boss' : '') + (G.ph === PH.play && t.E && t.E.t === i && t.E.s !== 'claim' ? ' turn' : '') + ((i-mySeat()+4) % 2 ? ' side' : '') + (dai ? ' dai' : '');
     const [nm, sub] = el.children; set(nm, id ? who(id) : '沒人'); set(sub.children[0], named ? WIND[i] : ''); set(sub.children[1], id && G.m && P5(G.ph) ? String(G.m.sc[i]) : '');
+    const badge = el.querySelector('.dai'); if (badge) badge.hidden = !dai;
     const kb = el.querySelector('.kick'); if (kb) { kb.hidden = !kickable; kb.dataset.seat = String(i); kb.dataset.id = id || ''; } }
   $('meter').hidden = !hot(G.ph) && G.ph !== PH.pick; $('meter').className = G.ph === PH.wash ? '' : 'draw'; $('tools').hidden = G.ph !== PH.wash || !seated;
   const b = $('ready'); b.hidden = !seated || !act || G.ph === PH.end; b.setAttribute('aria-pressed', pressed);
@@ -6221,9 +6312,9 @@ function hudAutoPlay() {
   const t = table, G = t?.G, seated = !!(G && G.seats.includes(t.me));
   const show = seated && G && (G.ph === PH.play || G.ph === PH.deal || G.ph === PH.dice);
   btn.hidden = !show;
-  const on = !!(G?.au && G.au[localSeat()]);
+  const on = autopilotOn(G, localSeat());
   btn.setAttribute('aria-pressed', on);
-  set(btn, on ? '關閉代打' : '自動代打');
+  set(btn, on ? '自動代打on' : '自動代打off');
 }
 if ($('playauto')) $('playauto').onclick = () => { audio(); if (!table || localSeat() < 0) return; const on = !(table.G.au && table.G.au[localSeat()]); say({ k: 'autoplay', on: on ? 1 : 0 }); };
 let kickTarget = null;
@@ -6337,7 +6428,7 @@ import(CDN + 'three@0.170.0/build/three.module.min.js').then(m => { THREE = m; s
   return import(CDN + '@dimforge/rapier3d-compat@0.14.0/rapier.es.js'); })
   .then(async m => { R = m.default?.init ? m.default : m; await R.init(); sim = makeSim(R); hud(); })
   .catch(e => { console.error(e); $('net').textContent = '3D 牌桌載入失敗，請重新整理再試一次。'; if (table) { table.note = '3D 牌桌載入失敗，請重新整理再試一次。'; table.noteT = performance.now() + 1e9; hud(); } });
-window.mj = { faces: () => { const E = table.E, F = face.instanceMatrix.array; return E.h.map(h => h.filter(i => F[i*16] || F[i*16+5] || F[i*16+9]).length); }, options, bot, get mic() { return micSys; }, get table() { return table; }, get sim() { return sim; }, get target() { return target; }, shown, get peers() { return peers; }, get poseBin() { return poseBin; }, get poseDelay() { return poseDelay; }, get poseCount() { return poseCount; }, get predOn() { return predOn; }, get pred() { return pred; }, get washOn() { return washOn; }, get washSim() { return washView; }, get washView() { return washView; }, get washFace() { return washView?.face; }, get washInterp() { return washInterp; }, get washRollbackWork() { return washRollbackWork; }, get idAt() { return idAt; }, get washKind() { return washKind; }, get washFlip() { return washFlip; }, get washServerTick() { return washServerTick; }, washRenderKind: i => washRenderKind(i, washView, washFlip, washKind, kindAt), get hands() { return mine.hands; }, get handOrder() { return handOrder.slice(); }, get autoSort() { return autoSort; }, setAutoSort, sortHand: sortHandNow, huTier, huVoiceKey, huTags, hud, ico, paintCry, handLim, at: p => { const v = new THREE.Vector3(...p).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; }, client: p => { const [x, y] = mj.at(p); return rot ? [H-y, x] : [x, y]; } };
+window.mj = { faces: () => { const E = table.E, F = face.instanceMatrix.array; return E.h.map(h => h.filter(i => F[i*16] || F[i*16+5] || F[i*16+9]).length); }, options, bot, get mic() { return micSys; }, get table() { return table; }, decisionBarView: (timer, now) => decisionBarView(timer, now), paintDecisionBars, get sim() { return sim; }, get target() { return target; }, shown, get peers() { return peers; }, get poseBin() { return poseBin; }, get poseDelay() { return poseDelay; }, get poseCount() { return poseCount; }, get predOn() { return predOn; }, get pred() { return pred; }, get washOn() { return washOn; }, get washSim() { return washView; }, get washView() { return washView; }, get washFace() { return washView?.face; }, get washInterp() { return washInterp; }, get washRollbackWork() { return washRollbackWork; }, get idAt() { return idAt; }, get washKind() { return washKind; }, get washFlip() { return washFlip; }, get washServerTick() { return washServerTick; }, washRenderKind: i => washRenderKind(i, washView, washFlip, washKind, kindAt), get hands() { return mine.hands; }, get handOrder() { return handOrder.slice(); }, get autoSort() { return autoSort; }, setAutoSort, sortHand: sortHandNow, huTier, huVoiceKey, huTags, hud, ico, paintCry, handLim, at: p => { const v = new THREE.Vector3(...p).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; }, client: p => { const [x, y] = mj.at(p); return rot ? [H-y, x] : [x, y]; } };
 }
 
 </script>
