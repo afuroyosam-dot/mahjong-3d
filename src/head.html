@@ -82,8 +82,19 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 #aimem b{font-size:13px}
 #aimem .memrow{display:flex;gap:6px;align-items:center}
 #aimem code{flex:1;font-size:12px;color:var(--ink);overflow:hidden;text-overflow:ellipsis}
-#aimem input{width:100%;min-height:32px;border-radius:8px;background:#3a0f1acc;padding:4px 8px}
+#aimem input,#aimem select{width:100%;min-height:32px;border-radius:8px;background:#3a0f1acc;padding:4px 8px;color:var(--ink);-webkit-user-select:text;user-select:text}
 #aimem small{color:var(--dim);font-size:11px}
+#aimem .slot{display:grid;gap:4px;padding:6px;border-radius:8px;background:#240b1366}
+#aimem .slothead{display:flex;gap:6px;align-items:center}
+#aimem .slothead span{font-size:12px;color:var(--dim);min-width:2.4em}
+#aimem details{border-radius:8px;background:#240b1366;padding:4px 6px}
+#aimem details summary{cursor:pointer;font-size:13px}
+#aimem ul{margin:4px 0 0;padding:0;list-style:none;display:grid;gap:3px}
+#aimem li{display:flex;gap:6px;align-items:flex-start;font-size:12px;line-height:1.3}
+#aimem li span{flex:1}
+#aimem li button{min-height:24px;min-width:24px;padding:0 6px;border-radius:6px;background:#3a0f1acc}
+.land #aimem .slot,.land #aimem details{padding:4px}
+.land #aimem input,.land #aimem select{min-height:28px;font-size:12px}
 .land #mic{min-width:4.8em;font-size:12px;padding:5px 8px}
 .seat .kick,.ps .kick{display:none;min-width:36px;min-height:36px;padding:0 8px;border-radius:8px;background:#c4212d;color:#fff;font:700 16px/1 var(--sans);box-shadow:none}
 .seat .kick{display:none!important;pointer-events:none!important}
@@ -261,7 +272,11 @@ body.shake #stage{animation:shake .42s ease-in-out}
       <input id="mempaste" maxlength="48" placeholder="貼上其他裝置的記憶碼" aria-label="貼上記憶碼">
       <button type="button" id="memtoggle" aria-pressed="true">記錄角色記憶 開</button>
       <button type="button" id="memwipe">清除我的 AI 記憶</button>
-      <small>阿雄、小柔、阿凱只記得你這份私人記憶，不會看到手牌。</small>
+      <b>角色陣容</b>
+      <div id="roster"></div>
+      <b>查看 AI 記了什麼</b>
+      <div id="memview"></div>
+      <small>你選的三位牌咖只記得你這份私人記憶，不會看到手牌。</small>
     </div>
   </div>
   <button class="tile" id="preset" hidden>洗牌預設<small></small></button>

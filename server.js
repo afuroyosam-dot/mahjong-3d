@@ -10,7 +10,10 @@ import { Table, nick } from './src/table.js';
 import { iceServersFromEnv, relayRtc, micSnapshot, dropSeat, humanSeatOf } from './server/rtc.js';
 import { makeDirector, warmupLlm, aiPublicStatus } from './server/aiChat.js';
 import { transcribeScribe } from './server/tts.js';
-import { sanitizeMemoryId, deleteMemory } from './server/memoryStore.js';
+import {
+  sanitizeMemoryId, deleteMemory, loadProfile, saveRoster, deleteMemoryEntry, publicMemoryView
+} from './server/memoryStore.js';
+import { publicTemplateCatalog, defaultRoster, BANTER_LEVELS, validateRoster } from './shared/aiTemplates.js';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const PORT = process.env.PORT || 3000;
@@ -46,6 +49,54 @@ const server = http.createServer(async (q, s) => {
   }
   if (p === '/api/ai-status') {
     s.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' }).end(JSON.stringify(aiPublicStatus()));
+    return;
+  }
+  const json = (code, obj) => s.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' }).end(JSON.stringify(obj));
+  if (p === '/api/ai-templates') {
+    json(200, { templates: publicTemplateCatalog(), defaultRoster: defaultRoster(), banter: BANTER_LEVELS });
+    return;
+  }
+  const rawUrl = String(q.url || '');
+  if (rawUrl.includes('/api/ai-memory')) {
+    let decodedRaw = rawUrl.split('?')[0];
+    try { decodedRaw = decodeURIComponent(decodedRaw); } catch { json(400, { ok: false, why: '記憶碼格式不對' }); return; }
+    if (decodedRaw.includes('..') || decodedRaw.includes('\\') || /%2e/i.test(rawUrl) || /%2f/i.test(rawUrl) || /%5c/i.test(rawUrl)) {
+      json(400, { ok: false, why: '記憶碼格式不對' });
+      return;
+    }
+  }
+  const memRoute = /^\/api\/ai-memory\/([^/]+)(?:\/(roster|entry))?$/.exec(p);
+  if (p.startsWith('/api/ai-memory') && !memRoute) { json(400, { ok: false, why: '記憶碼格式不對' }); return; }
+  if (memRoute) {
+    const id = sanitizeMemoryId(memRoute[1]);
+    const leaf = memRoute[2] || '';
+    if (!id) { json(400, { ok: false, why: '記憶碼格式不對' }); return; }
+    try {
+      if (q.method === 'GET' && !leaf) {
+        json(200, { ok: true, ...publicMemoryView(loadProfile(id)) });
+        return;
+      }
+      if ((q.method === 'PUT' && !leaf) || (q.method === 'PUT' && leaf === 'roster')) {
+        const buf = await readBody(q, 4096);
+        const body = JSON.parse(buf.toString('utf8') || '{}');
+        const checked = validateRoster(body.roster || body);
+        if (!checked.ok) { json(400, { ok: false, why: checked.why }); return; }
+        const roster = saveRoster(id, checked.roster);
+        json(200, { ok: true, roster, ...publicMemoryView(loadProfile(id)) });
+        return;
+      }
+      if (q.method === 'DELETE' && leaf === 'entry') {
+        const buf = await readBody(q, 2048);
+        const body = JSON.parse(buf.toString('utf8') || '{}');
+        const next = deleteMemoryEntry(id, body);
+        if (!next) { json(400, { ok: false }); return; }
+        json(200, { ok: true, ...publicMemoryView(next) });
+        return;
+      }
+      json(405, { ok: false });
+    } catch {
+      json(400, { ok: false });
+    }
     return;
   }
   if (p === '/api/memory-wipe') {

@@ -47,7 +47,9 @@ async function checkHud(page, label) {
     memToggle: document.getElementById('memtoggle')?.textContent,
     memWipe: document.getElementById('memwipe')?.textContent,
     memCopy: document.getElementById('memcopy')?.textContent,
-    memPaste: document.getElementById('mempaste')?.getAttribute('placeholder')
+    memPaste: document.getElementById('mempaste')?.getAttribute('placeholder'),
+    rosterSlots: document.querySelectorAll('#roster .slot').length,
+    memView: document.querySelectorAll('#memview details').length
   }));
   assert.match(panel.ptt, /自由開麥|按住說話/);
   assert.equal(panel.chat, '100');
@@ -59,6 +61,9 @@ async function checkHud(page, label) {
   assert.match(panel.memWipe, /清除我的 AI 記憶/);
   assert.equal(panel.memCopy, '複製');
   assert.match(panel.memPaste, /記憶碼/);
+  await page.waitForFunction(() => document.getElementById('roster')?.dataset.ready === '1' && document.querySelectorAll('#roster .slot').length === 3, { timeout: 6000 });
+  assert.equal(await page.$$eval('#roster .slot', els => els.length), 3);
+  assert.equal(await page.$$eval('#memview details', els => els.length), 6);
   await page.click('#memtoggle');
   const off = await page.$eval('#memtoggle', el => el.textContent);
   assert.match(off, /記錄角色記憶 關/);

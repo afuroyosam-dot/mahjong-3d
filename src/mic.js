@@ -277,7 +277,7 @@ export function makeMicSystem(hooks = {}) {
       const next = String(e.target.value || '').trim();
       if (!MEM_RE.test(next)) { hooks.note?.('記憶碼格式不對。'); return; }
       memoryId = next; storeSet('mj-player-memory-id', memoryId); e.target.value = '';
-      syncMemory(); paintPanel(); hooks.note?.('已換上這組記憶碼。');
+      syncMemory(); paintPanel(); refreshMemoryUi(); hooks.note?.('已換上這組記憶碼。');
     });
     $('memtoggle')?.addEventListener('click', () => {
       memoryOn = !memoryOn; storeSet('mj-memory-on', memoryOn ? '1' : '0');
@@ -296,6 +296,7 @@ export function makeMicSystem(hooks = {}) {
       } catch {}
       hooks.memoryWipe?.(memoryId);
       if (btn) btn.textContent = '清除我的 AI 記憶';
+      refreshMemoryUi();
       hooks.note?.('已清除你的 AI 記憶。');
     });
     $('chatvol')?.addEventListener('input', e => { chatVol = (+e.target.value || 0) / 100; storeSet('mj-chat-vol', String(chatVol)); chat.setVolume(chatVol); hooks.setChatVol?.(chatVol); });
@@ -305,10 +306,129 @@ export function makeMicSystem(hooks = {}) {
       if (p.contains(e.target) || e.target.id === 'snd') return;
       p.hidden = true;
     });
+    $('snd')?.addEventListener('click', () => { if (!$('sndpanel')?.hidden) refreshMemoryUi(); });
+    $('roster')?.addEventListener('change', onRosterEdit);
+    $('roster')?.addEventListener('input', onRosterEdit);
+    $('memview')?.addEventListener('click', onMemoryDelete);
+    $('memview')?.addEventListener('toggle', e => { if (e.target?.open) refreshMemoryUi(); }, true);
     paintPanel(); paintMicBtn();
     chat.setVolume(chatVol);
     hooks.setChatVol?.(chatVol);
     hooks.setCallVol?.(callVol);
+  }
+
+  let templates = [];
+  let banterLevels = ['安靜', '適中', '愛嘴'];
+  let roster = [
+    { actor: 'hardy', name: '阿雄', note: '', banter: '適中' },
+    { actor: 'lucy', name: '小柔', note: '', banter: '適中' },
+    { actor: 'xiaobao', name: '阿凱', note: '', banter: '適中' }
+  ];
+  let memoryView = null;
+  let rosterSaveTimer = 0;
+  let rosterDirty = false;
+
+  function templateOf(actor) { return templates.find(t => t.actor === actor) || { actor, name: actor, title: '' }; }
+
+  async function refreshMemoryUi() {
+    try {
+      if (!templates.length) {
+        const cat = await fetch('/api/ai-templates').then(r => r.json());
+        templates = cat.templates || [];
+        if (Array.isArray(cat.defaultRoster) && cat.defaultRoster.length === 3) roster = cat.defaultRoster;
+        if (Array.isArray(cat.banter)) banterLevels = cat.banter;
+      }
+      const res = await fetch('/api/ai-memory/' + encodeURIComponent(memoryId));
+      if (res.ok) {
+        const data = await res.json();
+        if (!rosterDirty && Array.isArray(data.roster) && data.roster.length === 3) roster = data.roster;
+        memoryView = data;
+      }
+    } catch {}
+    paintRoster();
+    paintMemoryViewer();
+    if ($('roster')) $('roster').dataset.ready = '1';
+  }
+
+  function paintRoster() {
+    const box = $('roster'); if (!box) return;
+    const used = new Set(roster.map(s => s.actor));
+    box.innerHTML = roster.map((slot, i) => {
+      const opts = templates.map(t => {
+        const taken = used.has(t.actor) && t.actor !== slot.actor;
+        return `<option value="${t.actor}" ${t.actor === slot.actor ? 'selected' : ''} ${taken ? 'disabled' : ''}>${t.name}（${t.title}）</option>`;
+      }).join('');
+      const banter = banterLevels.map(b => `<option value="${b}" ${b === slot.banter ? 'selected' : ''}>${b}</option>`).join('');
+      return `<div class="slot" data-slot="${i}"><div class="slothead"><span>座位${i + 1}</span><select data-k="actor" aria-label="座位${i + 1}角色">${opts}</select></div><input data-k="name" maxlength="10" value="${escapeAttr(slot.name)}" placeholder="自訂名字" aria-label="座位${i + 1}名字"><input data-k="note" maxlength="80" value="${escapeAttr(slot.note)}" placeholder="關係備註，最多80字" aria-label="座位${i + 1}備註"><select data-k="banter" aria-label="座位${i + 1}嘴砲頻率">${banter}</select></div>`;
+    }).join('');
+  }
+
+  function paintMemoryViewer() {
+    const box = $('memview'); if (!box) return;
+    const personas = memoryView?.personas || {};
+    const order = templates.length ? templates : roster.map(s => ({ actor: s.actor, name: s.name }));
+    box.innerHTML = order.map(t => {
+      const p = personas[t.actor] || { summary: '', facts: [], grudges: [] };
+      const slot = roster.find(s => s.actor === t.actor);
+      const title = slot?.name || t.name;
+      const facts = (p.facts || []).map((f, i) => `<li><span>${escapeHtml(f)}</span><button type="button" data-actor="${t.actor}" data-kind="fact" data-index="${i}" aria-label="忘掉這則">×</button></li>`).join('') || '<li><span>還沒記下事情</span></li>';
+      const grudges = (p.grudges || []).map((g, i) => `<li><span>${escapeHtml(g)}</span><button type="button" data-actor="${t.actor}" data-kind="grudge" data-index="${i}" aria-label="忘掉這則恩怨">×</button></li>`).join('') || '<li><span>還沒記下恩怨</span></li>';
+      return `<details data-actor="${t.actor}"><summary>${escapeHtml(title)}</summary><p>${escapeHtml(p.summary || '還沒有關係摘要')}</p><ul>${facts}${grudges}</ul></details>`;
+    }).join('');
+  }
+
+  function escapeHtml(s) { return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function escapeAttr(s) { return escapeHtml(s); }
+
+  function readRosterFromUi() {
+    const slots = [...($('roster')?.querySelectorAll('.slot') || [])];
+    return slots.map((el, i) => ({
+      actor: el.querySelector('[data-k=actor]')?.value || roster[i].actor,
+      name: el.querySelector('[data-k=name]')?.value || '',
+      note: el.querySelector('[data-k=note]')?.value || '',
+      banter: el.querySelector('[data-k=banter]')?.value || '適中'
+    }));
+  }
+
+  function onRosterEdit(e) {
+    const next = readRosterFromUi();
+    const actors = next.map(s => s.actor);
+    if (new Set(actors).size !== 3) { paintRoster(); hooks.note?.('同一桌不能坐兩個一樣的角色。'); return; }
+    roster = next;
+    rosterDirty = true;
+    if (e?.target?.dataset?.k === 'actor') {
+      const t = templateOf(e.target.value);
+      const slot = e.target.closest('.slot');
+      const name = slot?.querySelector('[data-k=name]');
+      if (name && (!name.value || templates.some(x => x.name === name.value))) name.value = t.name;
+      roster = readRosterFromUi();
+      paintRoster();
+    }
+    clearTimeout(rosterSaveTimer);
+    rosterSaveTimer = setTimeout(saveRosterNow, 280);
+  }
+
+  async function saveRosterNow() {
+    try {
+      const res = await fetch('/api/ai-memory/' + encodeURIComponent(memoryId) + '/roster', {
+        method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ roster })
+      });
+      const data = await res.json();
+      if (data?.ok) { memoryView = data; if (data.roster) roster = data.roster; rosterDirty = false; paintRoster(); paintMemoryViewer(); }
+    } catch {}
+  }
+
+  async function onMemoryDelete(e) {
+    const btn = e.target.closest('button[data-kind]');
+    if (!btn) return;
+    try {
+      const res = await fetch('/api/ai-memory/' + encodeURIComponent(memoryId) + '/entry', {
+        method: 'DELETE', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ actor: btn.dataset.actor, kind: btn.dataset.kind, index: +btn.dataset.index })
+      });
+      const data = await res.json();
+      if (data?.ok) { memoryView = data; paintMemoryViewer(); }
+    } catch {}
   }
 
   async function playAiSpeak(msg) {
@@ -343,7 +463,11 @@ export function makeMicSystem(hooks = {}) {
 
   function onNet(msg) {
     if (!msg) return;
-    if (msg.t === 'ai_speak') { playAiSpeak(msg); return; }
+    if (msg.t === 'ai_speak') {
+      playAiSpeak(msg);
+      if (!$('sndpanel')?.hidden) setTimeout(refreshMemoryUi, 400);
+      return;
+    }
     if (String(msg.t || '').startsWith('rtc_')) chat.onSignal(msg);
   }
 

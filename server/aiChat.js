@@ -1,19 +1,24 @@
 /* AI 牌咖：只用公開桌況回話與吐槽，絕不讀任何人的手牌或牌牆內容。 */
 import { VOICE_IDS, synthesizeTts, ttsProvider } from './tts.js';
 import {
-  loadMemory, recordTurn, recordRoundOutcome, maybeSummarize, shouldSummarize,
-  memoryPromptBlock, sanitizeMemoryId
+  loadMemory, loadProfile, recordTurn, recordRoundOutcome, maybeSummarize, shouldSummarize,
+  memoryPromptBlock, sanitizeMemoryId, shouldCaptureChat, captureChatMemory, parseMemoryDelta
 } from './memoryStore.js';
+import {
+  AI_TEMPLATES, DEFAULT_ROSTER_ACTORS, defaultRoster, personasFromRoster, templateByActor
+} from '../shared/aiTemplates.js';
 
 const isBot = id => typeof id === 'string' && /^bot\d$/.test(id);
 const isAuto = id => typeof id === 'string' && /^ap\d$/.test(id);
 const isCpu = id => isBot(id) || isAuto(id);
 
-export const PERSONAS = [
-  { key: 'xiong', name: '阿雄', actor: 'hardy', title: '熱血大叔' },
-  { key: 'rou', name: '小柔', actor: 'lucy', title: '迷信小姊姊' },
-  { key: 'kai', name: '阿凱', actor: 'xiaobao', title: '毒舌軍師' }
-];
+export const PERSONAS = DEFAULT_ROSTER_ACTORS.map(actor => {
+  const t = templateByActor(actor);
+  return { key: t.key, name: t.name, actor: t.actor, title: t.title, style: t.style };
+});
+export const ALL_PERSONAS = AI_TEMPLATES.map(t => ({
+  key: t.key, name: t.name, actor: t.actor, title: t.title, style: t.style
+}));
 
 export const ACTOR_FALLBACK = ['xiaobai', 'djallen', 'tiffy', 'hardy', 'lucy', 'xiaobao'];
 export const EVENT_COOLDOWN_MS = 14000;
@@ -81,6 +86,60 @@ const BANKS = {
     draw: ['流局。重來。', '沒人胡，洗掉。', '流局也是結果。'],
     lian: ['連莊。台數在漲。', '莊還沒下來。', '連莊兩次以上，小心拉莊。'],
     idle: ['先看河。', '還早。', '記牌，別靠感覺。']
+  },
+  tiffy: {
+    greet: ['來坐啊吃飽沒有', '外套有沒有帶今晚風大', '美玲姐在這桌你們放心打'],
+    luck: ['衰小沒關係阿姨幫你看', '先喝口水等等就轉運', '手氣差就先吃飽再說'],
+    brag: ['自摸而已別大驚小怪', '阿姨今天手氣比較旺', '看到沒這把收得很乾淨'],
+    tease: ['打那麼保守肚子會餓', '你是來打牌還是來發呆', '放槍也太客氣了吧'],
+    hurry: ['快點出牌湯要涼了', '想那麼久阿姨都餓了', '輪到你了別讓大家等'],
+    win: ['阿姨先收這把不好意思', '自摸來了你們加油', '今晚手氣站在我這邊'],
+    lose: ['沒關係下把再來', '你們年輕人比較衝', '這把先讓你們開心'],
+    hu: ['放槍也要看對象啊', '這張打出去阿姨都替你急', '下次小心一點喔'],
+    zimo: ['自摸了今晚吃香的', '自己摸到最省事', '這張就是等阿姨的'],
+    kong: ['槓下去補牌看看', '開槓氣勢要夠', '槓一個給你們瞧瞧'],
+    pon: ['這張阿姨先拿走', '碰完記得快點打', '不要跟阿姨搶牌啦'],
+    flower: ['花牌來了補個運', '摸到花心情就好', '補花補運最好'],
+    flower_streak: ['又是花牌阿姨笑了', '連摸花今晚有望', '花這麼多台數要小心'],
+    draw: ['流局也好先休息', '沒人胡再洗一次', '流局連莊也沒關係'],
+    lian: ['連莊了你們守好', '莊家連莊台數很痛', '又連莊阿姨提醒你們'],
+    idle: ['吃飽沒有啊', '衣服穿暖一點', '這桌氣氛還不錯']
+  },
+  xiaobai: {
+    greet: ['大家好我是阿白', '這台怎麼算我再問一次', '我也想胡大牌嘿嘿'],
+    luck: ['我是不是又打錯了', '手氣好像有點奇怪', '等一下我先搞清楚狀況'],
+    brag: ['咦我這樣也能胡喔', '原來這樣就算台喔', '嘿嘿我好像胡很大'],
+    tease: ['你們打好快我跟不上', '這張可以碰嗎我問問', '大家都好會我好緊張'],
+    hurry: ['換我了嗎我看一下', '等我一下下就好', '我還在數牌啦'],
+    win: ['我胡了嗎真的假的', '哇這樣也行喔', '莫名其妙就胡了耶'],
+    lose: ['沒關係我再學一次', '原來那張不能打喔', '下把我會比較懂'],
+    hu: ['放槍是什麼意思啊', '這張很危險嗎', '啊我是不是講錯話'],
+    zimo: ['自摸是自己摸到對吧', '我自己摸到了耶', '這樣也算自摸喔'],
+    kong: ['槓是四張一樣對吧', '我開槓了耶', '槓完還要再摸嗎'],
+    pon: ['碰碰碰我學會了', '這張我可以拿走嗎', '被碰走了沒關係'],
+    flower: ['花牌是要補花對吧', '我又摸到花了', '花牌好好看'],
+    flower_streak: ['又是花我運氣好好', '連摸花是不是很厲害', '再來一張花我要拍手'],
+    draw: ['流局就是沒人胡對吧', '那就再洗一次嘛', '流局我也可以接受'],
+    lian: ['連莊是莊家繼續嗎', '又連莊了我記下來', '連莊好像台數比較多'],
+    idle: ['現在輪到誰啊', '我再看一下規則', '大家打得好熱鬧']
+  },
+  djallen: {
+    greet: ['各位觀眾牌桌開打啦', 'DJ艾倫今晚現場直播', '燈光給我氣氛拉滿'],
+    luck: ['這波節奏有點卡喔', '沒關係等等副歌就來', '手氣先蹲低再炸場'],
+    brag: ['這把直接上主歌', '聽到沒全場都在叫', '今晚MVP就是我'],
+    tease: ['這出牌也太保守了吧', '觀眾都等不及了快打', '放槍這段可以重播'],
+    hurry: ['節奏斷了快接回來', '麥克風在你那邊快講', '不要冷場出牌啊'],
+    win: ['胡了全場尖叫起來', '這就是今晚的高潮', 'DJ艾倫收下這波掌聲'],
+    lose: ['這把先讓你們上台', '沒關係等等再炸回來', '現場還是很熱繼續'],
+    hu: ['放槍這球太精彩', '這張打出去全場譁然', '導播請重播這一槍'],
+    zimo: ['自摸現場直接沸騰', '自己摸到最有舞台', '這張就是今晚主打'],
+    kong: ['開槓燈光打起來', '槓下去節奏整個炸', '補牌看看有沒有彩蛋'],
+    pon: ['碰得好全場一起喊', '這碰太有舞台效果', '拿走這張氣氛到位'],
+    flower: ['花牌登場掌聲一下', '補花就像安可一樣', '這花來得正是時候'],
+    flower_streak: ['連花連花現場失控', '花神降臨今晚太旺', '再來一張我要放煙火'],
+    draw: ['流局先休息一下下', '沒人胡我們重開一場', '流局也是一種節奏'],
+    lian: ['連莊連莊氣氛拉高', '莊家還在台上別眨眼', '連莊台數正在加熱'],
+    idle: ['現場交給我來炒熱', '下一張會是什麼呢', '大家把手舉起來']
   }
 };
 
@@ -107,6 +166,14 @@ function humanActor(table, seat) {
   return ['xiaobao', 'lucy', 'tiffy', 'hardy', 'xiaobai', 'djallen'].includes(v) ? v : '';
 }
 
+export function hostRoster(table) {
+  const host = table?.players?.get?.(table.host) || [...(table?.players?.values?.() || [])].find(p => p.id === table.host);
+  const id = sanitizeMemoryId(host?.memoryId);
+  if (!id) return defaultRoster();
+  const mem = loadProfile(id, { nickname: host?.name || '' });
+  return mem?.roster || defaultRoster();
+}
+
 export function assignPersonas(table) {
   const seats = table?.G?.seats || [0, 0, 0, 0];
   const usedActors = new Set();
@@ -114,6 +181,7 @@ export function assignPersonas(table) {
     const v = humanActor(table, s);
     if (v) usedActors.add(v);
   }
+  const rosterPersonas = personasFromRoster(hostRoster(table));
   const takenPersona = new Set();
   const out = [null, null, null, null];
   let pIdx = 0;
@@ -121,14 +189,14 @@ export function assignPersonas(table) {
     const id = seats[s];
     if (!isBot(id)) continue;
     let persona = null;
-    for (let k = 0; k < PERSONAS.length; k++) {
-      const cand = PERSONAS[(pIdx + k) % PERSONAS.length];
+    for (let k = 0; k < rosterPersonas.length; k++) {
+      const cand = rosterPersonas[(pIdx + k) % rosterPersonas.length];
       if (takenPersona.has(cand.key)) continue;
       persona = cand;
       break;
     }
     pIdx++;
-    if (!persona) persona = PERSONAS[s % PERSONAS.length];
+    if (!persona) persona = rosterPersonas[s % rosterPersonas.length] || PERSONAS[s % PERSONAS.length];
     takenPersona.add(persona.key);
     let actor = persona.actor;
     if (usedActors.has(actor)) {
@@ -221,7 +289,11 @@ export function detectIntent(text) {
 
 export function addressedPersona(text, personas) {
   const t = String(text || '');
-  return (personas || []).find(p => p && (t.includes(p.name) || t.includes(p.title))) || null;
+  return (personas || []).find(p => p && (
+    (p.name && t.includes(p.name)) ||
+    (p.title && t.includes(p.title)) ||
+    (p.defaultName && t.includes(p.defaultName))
+  )) || null;
 }
 
 export function pickReplySeat(table, text, lastSeat = -1) {
@@ -239,7 +311,7 @@ function recentHas(recent, line) {
 }
 
 export function fallbackReply(persona, intent, recent = [], seed = Date.now()) {
-  const actor = persona?.actor && BANKS[persona.actor] ? persona.actor : (persona?.key === 'rou' ? 'lucy' : persona?.key === 'kai' ? 'xiaobao' : 'hardy');
+  const actor = persona?.actor && BANKS[persona.actor] ? persona.actor : (persona?.key === 'lucy' || persona?.key === 'rou' ? 'lucy' : persona?.key === 'xiaobao' || persona?.key === 'kai' ? 'xiaobao' : (BANKS[persona?.key] ? persona.key : 'hardy'));
   const bank = BANKS[actor] || BANKS.hardy;
   const list = bank[intent] || bank.idle;
   for (let i = 0; i < list.length; i++) {
@@ -261,10 +333,20 @@ export function eventIntent(type) {
   return 'idle';
 }
 
-export function shouldBanterEvent(type, rng = Math.random) {
-  if (type === 'pon') return rng() < 0.3;
-  if (type === 'flower') return rng() < 0.45;
-  return ['hu', 'zimo', 'kong', 'flower_streak', 'draw', 'lian'].includes(type);
+export function banterChance(type, level = '適中') {
+  const quiet = level === '安靜';
+  const loud = level === '愛嘴';
+  if (type === 'pon') return quiet ? 0.08 : loud ? 0.7 : 0.3;
+  if (type === 'flower') return quiet ? 0.12 : loud ? 0.8 : 0.45;
+  if (['hu', 'zimo', 'kong', 'flower_streak', 'draw', 'lian'].includes(type)) return quiet ? 0.4 : 1;
+  return 0;
+}
+
+export function shouldBanterEvent(type, rng = Math.random, level = '適中') {
+  const p = banterChance(type, level);
+  if (p <= 0) return false;
+  if (p >= 1) return true;
+  return rng() < p;
 }
 
 export function llmTimeoutMs(env = process.env) {
@@ -339,13 +421,16 @@ export function buildLlmMessages(persona, ctx, userText, event, memoryBlock = ''
   const system = [
     '你是台灣麻將桌上的牌咖，不是助理，也不是客服。',
     `你叫${persona.name}，個性：${persona.title}。`,
+    persona.style ? ('人設：' + persona.style) : '',
+    persona.note ? ('玩家給你的關係備註：' + persona.note) : '',
+    persona.banter === '安靜' ? '你今天比較少開口，除非被點名或大局才講話。' : persona.banter === '愛嘴' ? '你今天特別愛嘴，看到機會就吐槽。' : '',
     '只用台灣繁體中文口語，回 1 到 2 句，大約 10 到 30 字。',
     '可以吐槽、講風水、催出牌，但禁止提到任何人的手牌、牌牆內容或未公開的牌。',
     '只能根據公開資訊：捨牌、明牌、花牌、分數、莊家、圈風、剩牌數。',
     '若記得這位玩家的暱稱、玩笑或恩怨，就自然帶一句，口氣像真人牌咖。',
     memoryBlock ? ('你記得的事：\n' + memoryBlock) : '這桌先用公開氣氛聊天，不要假裝記得私事。',
     '公開桌況：' + JSON.stringify(ctx)
-  ].join('\n');
+  ].filter(Boolean).join('\n');
   const user = (event ? ('剛剛發生：' + event) : ('玩家說：' + userText)) + '\n只輸出那一句台詞，不要引號，不要解釋。';
   return { system, user, prompt: system + '\n' + user };
 }
@@ -473,10 +558,11 @@ function speakerMemory(table, speaker) {
 
 function memoryActor(persona) {
   if (!persona) return '';
-  if (persona.key === 'xiong' || persona.name === '阿雄') return 'hardy';
-  if (persona.key === 'rou' || persona.name === '小柔') return 'lucy';
-  if (persona.key === 'kai' || persona.name === '阿凱') return 'xiaobao';
-  return persona.actor || '';
+  if (persona.key && templateByActor(persona.key)) return persona.key;
+  if (persona.actor && templateByActor(persona.actor) && persona.defaultName && persona.name === persona.defaultName) return persona.actor;
+  const named = AI_TEMPLATES.find(t => t.name === persona.name || t.name === persona.defaultName);
+  if (named) return named.actor;
+  return persona.key || persona.actor || '';
 }
 
 function outcomeNote(table, ev) {
@@ -529,6 +615,21 @@ export function makeDirector(opts = {}) {
     recordTurn(pack.memoryId, { speaker: '玩家', actor: memoryActor(persona), text: userText, nickname: nick }, { nickname: nick, memoryEnabled: true });
     if (reply) recordTurn(pack.memoryId, { speaker: persona?.name || '牌咖', actor: memoryActor(persona), text: reply }, { nickname: nick, memoryEnabled: true });
     const mem = loadMemory(pack.memoryId, { nickname: nick });
+    const actor = memoryActor(persona);
+    const capture = () => captureChatMemory(pack.memoryId, {
+      nickname: nick,
+      actor,
+      texts: (mem?.recentTurns || []).filter(t => t.speaker === '玩家').slice(-3).map(t => t.text).concat(userText).filter((t, i, a) => t && a.indexOf(t) === i),
+      env: opts.llm?.env,
+      llmCapture: opts.llmCapture || (selectLlmProvider(opts.llm?.env || process.env).provider === 'fallback' ? null : (async () => {
+        const raw = await callLlm({
+          system: '從台灣麻將牌桌閒聊抽出可記住的私事。只輸出 JSON，禁止手牌、牌牆或未公開的牌。沒有新資訊就輸出空欄。',
+          user: JSON.stringify({ nickname: nick, actor, text: userText, recentTurns: mem?.recentTurns || [] }) + '\n只輸出 {"nickname":"","fact":"","grudge":"","summary":""}'
+        }, { ...(opts.llm || {}), maxTokens: 120 });
+        return parseMemoryDelta(raw);
+      }))
+    });
+    if (shouldCaptureChat(mem)) capture().catch(() => {});
     if (shouldSummarize(mem)) {
       maybeSummarize(pack.memoryId, {
         nickname: nick,
@@ -551,6 +652,14 @@ export function makeDirector(opts = {}) {
       const id = sanitizeMemoryId(p.memoryId);
       if (!id) continue;
       recordRoundOutcome(id, { note, actors }, { nickname: p.name || '', memoryEnabled: true });
+      captureChatMemory(id, {
+        nickname: p.name || '',
+        actor: actors[0] || 'hardy',
+        actors,
+        roundNote: note,
+        texts: [note],
+        llmCapture: opts.llmCapture
+      }).catch(() => {});
       maybeSummarize(id, { force: true, nickname: p.name || '' }).catch(() => {});
     }
   }
@@ -583,7 +692,10 @@ export function makeDirector(opts = {}) {
       if (now - st.lastEventAt < EVENT_COOLDOWN_MS) return null;
       if (now < st.speakingUntil) return null;
       if (now - st.lastHumanAt < 4000) return null;
-      if (!shouldBanterEvent(ev.type, rng)) return null;
+      const preview = assignPersonas(table);
+      const previewSeat = preview.map((p, s) => p ? s : -1).find(s => s >= 0);
+      const level = preview[previewSeat]?.banter || '適中';
+      if (!shouldBanterEvent(ev.type, rng, level)) return null;
       const bots = assignPersonas(table).map((p, s) => p ? s : -1).filter(s => s >= 0);
       if (!bots.length) return null;
       let seat = bots.find(s => s !== ev.seat);
