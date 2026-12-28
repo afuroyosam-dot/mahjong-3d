@@ -174,6 +174,31 @@ i{font-style:normal}#acts i,#res i{display:inline-block;width:27px;height:36px;b
 .land #sortb{left:8px;bottom:118px;min-height:34px;padding:4px 10px;font-size:14px}
 @media (max-height:400px){.land #sortb{left:8px;bottom:108px;min-width:46px;min-height:32px;padding:3px 8px;font-size:13px}}
 .cine #sortb{opacity:0;pointer-events:none}
+#tingui,#tingdock{position:absolute;z-index:6;pointer-events:none}
+#tingui{left:0;top:0;right:0;bottom:0}
+#tingbtn{pointer-events:auto;position:absolute;left:12px;bottom:214px;min-width:52px;min-height:40px;padding:6px 14px;font:900 22px/1 var(--serif);background:#c4212d;color:#fff;box-shadow:0 4px 0 #6d1018,0 8px 14px #0007}
+#tingbtn[aria-pressed=true]{background:#e02432}
+#tingpanel{pointer-events:auto;position:absolute;left:12px;bottom:260px;display:grid;gap:4px;max-width:min(280px,calc(100% - 24px));padding:6px;border-radius:12px;background:#240b13ee;box-shadow:0 8px 18px #0008}
+#tingpanel .tingrow{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;min-height:32px;padding:4px 8px;border-radius:8px;background:#3a0f1acc;color:var(--ink);font-size:13px;text-align:left}
+#tingpanel .tingrow b{font-weight:700}#tingpanel .tingrow span{color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#tingpanel .tingrow em{font-style:normal;color:#ffd86b;font-weight:700;white-space:nowrap}
+#tingpill{position:absolute;left:50%;bottom:228px;transform:translateX(-50%);margin:0;padding:5px 12px;border-radius:999px;background:#240b13f0;color:#fff6e6;font-size:14px;font-weight:700;white-space:nowrap;max-width:min(520px,calc(100% - 20px));overflow:hidden;text-overflow:ellipsis;box-shadow:0 6px 14px #0007}
+#tingmarks{position:absolute;inset:0}
+#tingmarks .tingdot{position:absolute;left:0;top:0;width:11px;height:11px;border-radius:50%;background:#ffd86b;box-shadow:0 0 0 2px #c4212d,0 0 10px #ffd86bcc}
+#tingmarks .tingdot.on{background:#fff;box-shadow:0 0 0 2px #ffd86b,0 0 12px #fff}
+#tingdock{right:12px;bottom:214px;top:auto;display:grid;gap:8px;justify-items:end;width:max-content;max-width:min(260px,46vw)}
+#tingwait{pointer-events:none;padding:6px 10px;border-radius:10px;background:#240b13ee;color:var(--ink);font-size:13px;font-weight:700;line-height:1.35;text-align:right;box-shadow:0 6px 14px #0007;white-space:nowrap}
+#autowait{pointer-events:auto;min-width:118px;min-height:40px;padding:6px 10px;font-size:14px;line-height:1.2}
+#autowait[aria-pressed=true]{background:var(--jade2);color:var(--ink)}
+#acts .tile.tingwin{animation:nudge 1.05s ease-in-out infinite;box-shadow:0 0 0 3px #ffd86b,0 6px 0 #6d1018}
+.land #tingbtn{left:8px;bottom:156px;min-height:34px;font-size:18px;padding:4px 12px}
+.land #tingpanel{left:8px;top:96px;bottom:auto;max-width:min(260px,42vw)}
+.land #tingpill{bottom:168px;font-size:13px;padding:4px 10px}
+.land #tingdock{right:8px;bottom:156px;top:auto;width:max-content;max-width:min(240px,42vw)}
+@media (min-height:500px){.land #tingpill{bottom:236px}.land #tingdock{bottom:222px}.land #tingbtn{bottom:168px}}
+.land #tingwait{font-size:12px;padding:5px 8px}
+.land #autowait{min-width:108px;min-height:36px;font-size:13px}
+@media (max-height:400px){.land #tingbtn{left:8px;bottom:144px}.land #tingpanel{top:88px;bottom:auto}.land #tingpill{bottom:156px}.land #tingdock{bottom:148px}}
+.peek #tingui,.peek #tingdock{opacity:0;pointer-events:none}
 .narrow #play{bottom:34%}
 #bye,#kickask{position:absolute;inset:0;z-index:9;display:grid;place-items:center;background:#120408b0}
 #bye>div,#kickask>div{width:min(400px,calc(100% - 32px));background:#4a0f1c;border-radius:16px;box-shadow:inset 0 0 0 2px #ffffff24,0 12px 40px #000a;padding:20px 24px 26px;text-align:center}
@@ -300,6 +325,16 @@ body.shake #stage{animation:shake .42s ease-in-out}
   <div id="da" role="status" hidden><span class="who"><b></b><em></em></span><span class="tiles"></span></div>
   <div id="sayb" role="status" hidden></div>
   <div id="cry" role="status" hidden><div class="rays"></div><div class="burst"></div><div class="tileface"></div><b></b><div class="tags"></div><span></span></div>
+  <div id="tingui" hidden>
+    <button type="button" class="tile" id="tingbtn" hidden>聽</button>
+    <div id="tingpanel" hidden></div>
+    <p id="tingpill" role="status" hidden></p>
+    <div id="tingmarks" aria-hidden="true"></div>
+  </div>
+  <div id="tingdock" hidden>
+    <div id="tingwait" role="status"></div>
+    <button type="button" class="tile" id="autowait" aria-pressed="false">自動等胡 OFF</button>
+  </div>
   <button class="tile" id="sortb" hidden aria-pressed="true">自動理牌</button>
   <button class="tile" id="back" hidden>結算</button>
   <div id="res" role="dialog" aria-label="結算" hidden></div>
