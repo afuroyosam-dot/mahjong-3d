@@ -94,13 +94,14 @@ export class Table {
     if (ghost) {
       const p = this.reclaim(user, name, ghost);
       if (p && voice) p.voice = cleanVoice(voice);
+      if (p) { if (user.memoryId) p.memoryId = user.memoryId; if (user.memoryEnabled != null) p.memoryEnabled = user.memoryEnabled !== false; }
       return p;
     }
     let p = this.players.get(user.id);
     if (!p) {
-      p = { id: user.id, token: user.token, name: nick(name), seat: -1, away: false, gone: false, rd: 0, hands: [0, 0], fl: [0, 0], sl: [0, 0, 0], pt: [0, 0], ab: [0, -1], act: [0], lastH: [null, null], lastHT: now, disc: 0, ws: user.ws, ord: ++this.ord, voice: cleanVoice(voice), autoplay: false };
+      p = { id: user.id, token: user.token, name: nick(name), seat: -1, away: false, gone: false, rd: 0, hands: [0, 0], fl: [0, 0], sl: [0, 0, 0], pt: [0, 0], ab: [0, -1], act: [0], lastH: [null, null], lastHT: now, disc: 0, ws: user.ws, ord: ++this.ord, voice: cleanVoice(voice), autoplay: false, memoryId: user.memoryId || '', memoryEnabled: user.memoryEnabled !== false };
       this.players.set(user.id, p);
-    } else { p.gone = false; p.away = false; p.ws = user.ws; p.disc = 0; if (name) p.name = nick(name); if (!p.ord) p.ord = ++this.ord; if (voice) p.voice = cleanVoice(voice); if (p.autoplay == null) p.autoplay = false; }
+    } else { p.gone = false; p.away = false; p.ws = user.ws; p.disc = 0; if (name) p.name = nick(name); if (!p.ord) p.ord = ++this.ord; if (voice) p.voice = cleanVoice(voice); if (p.autoplay == null) p.autoplay = false; if (user.memoryId) p.memoryId = user.memoryId; if (user.memoryEnabled != null) p.memoryEnabled = user.memoryEnabled !== false; }
     if (!this.host) this.host = user.id;
     else if (this.hostGonePastGrace() || !this.players.has(this.host)) this.transferHost();
     this.seatHuman(p);
@@ -124,10 +125,12 @@ export class Table {
     const now = this.t();
     let p = this.players.get(ghost.id) || this.players.get(user.id);
     if (!p) {
-      p = { id: user.id, token: user.token, name: nick(name || ghost.name), seat: -1, away: false, gone: false, rd: 0, hands: [0, 0], fl: [0, 0], sl: [0, 0, 0], pt: [0, 0], ab: [0, -1], act: [0], lastH: [null, null], lastHT: now, disc: 0, ws: user.ws, ord: ghost.ord || ++this.ord, voice: cleanVoice(ghost.voice), autoplay: false };
+      p = { id: user.id, token: user.token, name: nick(name || ghost.name), seat: -1, away: false, gone: false, rd: 0, hands: [0, 0], fl: [0, 0], sl: [0, 0, 0], pt: [0, 0], ab: [0, -1], act: [0], lastH: [null, null], lastHT: now, disc: 0, ws: user.ws, ord: ghost.ord || ++this.ord, voice: cleanVoice(ghost.voice), autoplay: false, memoryId: user.memoryId || '', memoryEnabled: user.memoryEnabled !== false };
       this.players.set(user.id, p);
     }
     p.id = user.id; p.token = user.token; p.ws = user.ws; p.gone = false; p.away = false; p.disc = 0;
+    if (user.memoryId) p.memoryId = user.memoryId;
+    if (user.memoryEnabled != null) p.memoryEnabled = user.memoryEnabled !== false;
     if (!p.ord) p.ord = ghost.ord || ++this.ord;
     if (name) p.name = nick(name);
     const seat = ghost.seat;

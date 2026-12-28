@@ -8,8 +8,9 @@ import { WebSocketServer } from 'ws';
 import { loadEngine } from './src/engine.js';
 import { Table, nick } from './src/table.js';
 import { iceServersFromEnv, relayRtc, micSnapshot, dropSeat, humanSeatOf } from './server/rtc.js';
-import { makeDirector } from './server/aiChat.js';
+import { makeDirector, warmupLlm, aiPublicStatus } from './server/aiChat.js';
 import { transcribeScribe } from './server/tts.js';
+import { sanitizeMemoryId, deleteMemory } from './server/memoryStore.js';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const PORT = process.env.PORT || 3000;
@@ -41,6 +42,24 @@ const server = http.createServer(async (q, s) => {
   if (p === '/healthz') { s.end('ok'); return; }
   if (p === '/api/rtc-config') {
     s.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' }).end(JSON.stringify({ iceServers: iceServersFromEnv() }));
+    return;
+  }
+  if (p === '/api/ai-status') {
+    s.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' }).end(JSON.stringify(aiPublicStatus()));
+    return;
+  }
+  if (p === '/api/memory-wipe') {
+    if (q.method !== 'POST') { s.writeHead(405).end(); return; }
+    try {
+      const buf = await readBody(q, 2048);
+      const body = JSON.parse(buf.toString('utf8') || '{}');
+      const id = sanitizeMemoryId(body.playerMemoryId || body.mem);
+      if (!id) { s.writeHead(400, { 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify({ ok: false })); return; }
+      deleteMemory(id);
+      s.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' }).end(JSON.stringify({ ok: true }));
+    } catch {
+      s.writeHead(400, { 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify({ ok: false }));
+    }
     return;
   }
   if (p === '/api/stt') {
@@ -193,6 +212,10 @@ wss.on('connection', ws => {
       const tb = ensureTable(code);
       u.name = nick(m.n || u.name);
       if (m.v || m.voice) u.voice = m.v || m.voice;
+      const memId = sanitizeMemoryId(m.mem || m.playerMemoryId);
+      if (memId) u.memoryId = memId;
+      if (m.memOn !== undefined) u.memoryEnabled = !(m.memOn === false || m.memOn === 0 || m.memOn === '0');
+      else if (u.memoryEnabled == null) u.memoryEnabled = true;
       if (tb.isKicked(u)) {
         u.table = null; lobby.add(u.id);
         send(u, { t: 'kick', why: '你已被房主移出牌桌', code });
@@ -211,6 +234,7 @@ wss.on('connection', ws => {
       send(u, micSnapshot(tb));
       bumpTable(tb);
       castLobby();
+      warmupLlm().catch(() => {});
       return;
     }
     if (m.t === 'leave') {
@@ -250,6 +274,20 @@ wss.on('connection', ws => {
       if (!r.ok) { send(u, { t: 'no', why: r.why || '不行' }); return; }
       if (r.broadcast) castTable(tb, r.broadcast);
       else if (r.toId) send(byId.get(r.toId), r.relay);
+      if (m.t === 'rtc_mic_state' && m.on) warmupLlm().catch(() => {});
+      return;
+    }
+    if ((m.t === 'memory_pref' || m.t === 'memory_wipe') && u) {
+      const memId = sanitizeMemoryId(m.mem || m.playerMemoryId || u.memoryId);
+      if (memId) u.memoryId = memId;
+      if (m.t === 'memory_pref') {
+        u.memoryEnabled = !(m.memOn === false || m.memOn === 0 || m.memOn === '0');
+        const tb = tableOf(u);
+        const p = tb?.players.get(u.id);
+        if (p) { p.memoryId = u.memoryId || p.memoryId; p.memoryEnabled = u.memoryEnabled; }
+      } else if (memId) {
+        deleteMemory(memId);
+      }
       return;
     }
     if (m.t === 'player_speech' && u.table) {
@@ -258,7 +296,13 @@ wss.on('connection', ws => {
       const now = Date.now();
       if (u.speechAt && now - u.speechAt < 900) return;
       u.speechAt = now;
-      director.onPlayerSpeech(tb, m.text, payload => castTable(tb, payload)).catch(() => {});
+      const p = tb.players.get(u.id);
+      director.onPlayerSpeech(tb, m.text, payload => castTable(tb, payload), {
+        memoryId: u.memoryId || p?.memoryId || '',
+        memoryEnabled: u.memoryEnabled !== false && p?.memoryEnabled !== false,
+        nickname: u.name || p?.name || '',
+        name: u.name || p?.name || ''
+      }).catch(() => {});
       return;
     }
     if (m.t === 'in' && u.table) {

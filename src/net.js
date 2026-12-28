@@ -8,6 +8,15 @@ window.claude = (() => {
   let lobbyTables = [], tableHandler = null, poseHandler = null, rejectHandler = null, kickHandler = null, washHandler = null, rtcHandler = null, tableCode = '', lastSt = null, lastPose = null;
   try { token = sessionStorage.getItem('mj-token') || ''; } catch {}
   const post = m => { if (up) ws.send(JSON.stringify(m)); };
+  const memJoin = () => {
+    let mem = window.__mjMemoryId || '';
+    let memOn = window.__mjMemoryOn !== false;
+    try {
+      if (!mem) mem = localStorage.getItem('mj-player-memory-id') || '';
+      if (localStorage.getItem('mj-memory-on') === '0') memOn = false;
+    } catch {}
+    return { mem, memOn };
+  };
   function open() {
     ws = new WebSocket(URL_);
     ws.binaryType = 'arraybuffer';
@@ -20,7 +29,7 @@ window.claude = (() => {
         me = m.id; token = m.token; try { sessionStorage.setItem('mj-token', token); } catch {}
         up = true; wait = 500; conn.forEach(f => f(true)); ready(true);
         post({ t: 'join', r: 'lobby' });
-        if (tableCode) post({ t: 'join', r: 'table-' + tableCode, n: window.__mjName || '', v: window.__mjVoice || '' });
+        if (tableCode) post({ t: 'join', r: 'table-' + tableCode, n: window.__mjName || '', v: window.__mjVoice || '', ...memJoin() });
         return;
       }
       if (m.t === 'lb') { lobbyTables = m.tables || []; lobbySubs.forEach(f => f(lobbyTables)); return; }
@@ -49,7 +58,7 @@ window.claude = (() => {
     async join(n) {
       const code = String(n).replace(/^table-/, '');
       tableCode = code; lastSt = null; lastPose = null;
-      post({ t: 'join', r: 'table-' + code, n: window.__mjName || '', v: window.__mjVoice || '' });
+      post({ t: 'join', r: 'table-' + code, n: window.__mjName || '', v: window.__mjVoice || '', ...memJoin() });
       return tableApi;
     }
   };
@@ -69,7 +78,9 @@ window.claude = (() => {
     onKick(f) { kickHandler = f; },
     onRtc(f) { rtcHandler = f; },
     rtc(m) { post(m); },
-    speech(text) { post({ t: 'player_speech', text }); }
+    speech(text) { post({ t: 'player_speech', text }); },
+    memoryPref(mem, memOn) { post({ t: 'memory_pref', mem, memOn }); },
+    memoryWipe(mem) { post({ t: 'memory_wipe', mem }); }
   };
   return {
     use: async n => n === 'room' ? (await Promise.race([first, new Promise(r => setTimeout(() => r(false), 8000))])) && lobbyApi : null,

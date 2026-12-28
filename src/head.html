@@ -67,7 +67,7 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 #mic.gated{background:#8a5a12;color:#fff}
 #mic.off{opacity:.92}
 @keyframes micpulse{50%{filter:brightness(1.18);box-shadow:0 0 0 3px #7dffb388}}
-#sndpanel{position:absolute;top:54px;right:12px;z-index:7;width:min(240px,calc(100% - 24px));padding:10px 12px;border-radius:12px;background:#4a0f1cf2;box-shadow:inset 0 0 0 2px #ffffff24,0 10px 24px #0008;display:grid;gap:8px}
+#sndpanel{position:absolute;top:54px;right:12px;z-index:7;width:min(260px,calc(100% - 24px));max-height:calc(100% - 70px);overflow:auto;padding:10px 12px;border-radius:12px;background:#4a0f1cf2;box-shadow:inset 0 0 0 2px #ffffff24,0 10px 24px #0008;display:grid;gap:8px}
 #sndpanel[hidden]{display:none!important}
 #sndpanel label{display:grid;gap:3px;font-size:13px;color:var(--dim)}
 #sndpanel input[type=range]{width:100%}
@@ -77,7 +77,13 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 .land #sndpanel button{min-height:30px;font-size:12px;padding:3px 8px}
 .land #sndpanel label{font-size:11px;gap:1px}
 .land #sndpanel input[type=range]{height:18px}
-.land #sndpanel #aichat{grid-column:1/-1}
+.land #sndpanel #aichat,.land #sndpanel #aimem{grid-column:1/-1}
+#aimem{display:grid;gap:6px;padding-top:4px;border-top:1px solid #ffffff24}
+#aimem b{font-size:13px}
+#aimem .memrow{display:flex;gap:6px;align-items:center}
+#aimem code{flex:1;font-size:12px;color:var(--ink);overflow:hidden;text-overflow:ellipsis}
+#aimem input{width:100%;min-height:32px;border-radius:8px;background:#3a0f1acc;padding:4px 8px}
+#aimem small{color:var(--dim);font-size:11px}
 .land #mic{min-width:4.8em;font-size:12px;padding:5px 8px}
 .seat .kick,.ps .kick{display:none;min-width:36px;min-height:36px;padding:0 8px;border-radius:8px;background:#c4212d;color:#fff;font:700 16px/1 var(--sans);box-shadow:none}
 .seat .kick{display:none!important;pointer-events:none!important}
@@ -249,6 +255,14 @@ body.shake #stage{animation:shake .42s ease-in-out}
     <label>人聲／牌咖聊天<input id="chatvol" type="range" min="0" max="100" value="100"></label>
     <label>報牌語音<input id="callvol" type="range" min="0" max="100" value="100"></label>
     <button type="button" id="aichat" aria-pressed="true">AI 牌咖聊天 開</button>
+    <div id="aimem">
+      <b>AI 記憶</b>
+      <div class="memrow"><span>記憶碼</span><code id="memcode">—</code><button type="button" id="memcopy">複製</button></div>
+      <input id="mempaste" maxlength="48" placeholder="貼上其他裝置的記憶碼" aria-label="貼上記憶碼">
+      <button type="button" id="memtoggle" aria-pressed="true">記錄角色記憶 開</button>
+      <button type="button" id="memwipe">清除我的 AI 記憶</button>
+      <small>阿雄、小柔、阿凱只記得你這份私人記憶，不會看到手牌。</small>
+    </div>
   </div>
   <button class="tile" id="preset" hidden>洗牌預設<small></small></button>
   <div id="prac" hidden>

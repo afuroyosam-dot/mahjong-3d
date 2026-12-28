@@ -1,4 +1,4 @@
-/* ElevenLabs TTS：有金鑰才合成，失敗就回 null，讓客戶端只顯示對話泡泡。 */
+/* TTS：CUSTOM_TTS_URL 優先；否則 ElevenLabs Flash v2.5；都沒有就只出對話泡泡。 */
 export const VOICE_IDS = {
   xiaobao: 'H5cwfyNzXJCflQ525hPa',
   lucy: 'r4thHOi5MAZw256OxDPJ',
@@ -20,6 +20,27 @@ export function ttsRequest(voiceId, text) {
   };
 }
 
+export function customTtsRequest(actor, text, opts = {}) {
+  const env = opts.env || process.env;
+  const voiceId = VOICE_IDS[actor] || actor || '';
+  const headers = { 'content-type': 'application/json', accept: 'audio/mpeg, application/json' };
+  const key = opts.customApiKey ?? env.CUSTOM_TTS_API_KEY ?? '';
+  if (key) headers.authorization = 'Bearer ' + key;
+  return {
+    url: String(opts.customUrl ?? env.CUSTOM_TTS_URL ?? ''),
+    method: 'POST',
+    headers,
+    body: { text: String(text || ''), actor: String(actor || ''), voiceId, language: 'zh-TW' }
+  };
+}
+
+export function ttsProvider(opts = {}) {
+  const env = opts.env || process.env;
+  if (opts.customUrl ?? env.CUSTOM_TTS_URL) return 'custom';
+  if (opts.apiKey ?? env.ELEVENLABS_API_KEY) return 'elevenlabs';
+  return 'none';
+}
+
 function cacheGet(key) {
   if (!cache.has(key)) return null;
   const v = cache.get(key);
@@ -36,38 +57,82 @@ function cacheSet(key, val) {
 export function ttsCacheSize() { return cache.size; }
 export function clearTtsCache() { cache.clear(); }
 
+async function readAudioB64(res) {
+  const ctype = String(res.headers?.get?.('content-type') || res.headers?.['content-type'] || '');
+  if (ctype.includes('application/json')) {
+    const data = await res.json();
+    const b64 = String(data?.audioB64 || '');
+    return b64.length > 20 ? b64 : null;
+  }
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length < 80) return null;
+  return buf.toString('base64');
+}
+
+async function fetchWithTimeout(fetchFn, url, init, timeout) {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), timeout);
+  try {
+    return await fetchFn(url, { ...init, signal: ac.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function synthesizeCustom(actor, line, opts) {
+  const req = customTtsRequest(actor, line, opts);
+  if (!req.url) return null;
+  const fetchFn = opts.fetch || fetch;
+  const timeout = opts.timeout ?? 6000;
+  try {
+    const res = await fetchWithTimeout(fetchFn, req.url, {
+      method: req.method,
+      headers: req.headers,
+      body: JSON.stringify(req.body)
+    }, timeout);
+    if (!res.ok) return null;
+    return await readAudioB64(res);
+  } catch {
+    return null;
+  }
+}
+
+async function synthesizeEleven(actor, line, opts) {
+  const voiceId = VOICE_IDS[actor] || actor;
+  const apiKey = opts.apiKey ?? process.env.ELEVENLABS_API_KEY;
+  if (!apiKey || !voiceId || !line) return null;
+  const req = ttsRequest(voiceId, line);
+  const fetchFn = opts.fetch || fetch;
+  const timeout = opts.timeout ?? 6000;
+  try {
+    const res = await fetchWithTimeout(fetchFn, req.url, {
+      method: req.method,
+      headers: { ...req.headers, 'xi-api-key': apiKey },
+      body: JSON.stringify(req.body)
+    }, timeout);
+    if (!res.ok) return null;
+    return await readAudioB64(res);
+  } catch {
+    return null;
+  }
+}
+
 export async function synthesizeTts(actor, text, opts = {}) {
   const keyName = String(actor || '');
   const voiceId = VOICE_IDS[keyName] || keyName;
   const line = String(text || '').trim();
-  const apiKey = opts.apiKey ?? process.env.ELEVENLABS_API_KEY;
-  if (!apiKey || !voiceId || !line) return null;
-  const ck = voiceId + '|' + line;
+  if (!voiceId || !line) return null;
+  const env = opts.env || process.env;
+  const provider = ttsProvider({ ...opts, env });
+  if (provider === 'none') return null;
+  const ck = provider + '|' + voiceId + '|' + line;
   const hit = cacheGet(ck);
   if (hit) return hit;
-  const req = ttsRequest(voiceId, line);
-  const fetchFn = opts.fetch || fetch;
-  const timeout = opts.timeout ?? 6000;
-  const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), timeout);
-  try {
-    const res = await fetchFn(req.url, {
-      method: req.method,
-      headers: { ...req.headers, 'xi-api-key': apiKey },
-      body: JSON.stringify(req.body),
-      signal: ac.signal
-    });
-    if (!res.ok) return null;
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length < 80) return null;
-    const b64 = buf.toString('base64');
-    cacheSet(ck, b64);
-    return b64;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
+  const b64 = provider === 'custom'
+    ? await synthesizeCustom(keyName, line, { ...opts, env })
+    : await synthesizeEleven(keyName, line, { ...opts, env });
+  if (b64) cacheSet(ck, b64);
+  return b64;
 }
 
 export async function transcribeScribe(buf, mime, opts = {}) {

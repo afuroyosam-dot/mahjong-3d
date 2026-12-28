@@ -3,6 +3,25 @@ const MIC_CONSTRAINTS = { audio: { echoCancellation: true, noiseSuppression: tru
 
 function storeGet(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch { return d; } }
 function storeSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
+const MEM_RE = /^[a-zA-Z0-9_-]{8,48}$/;
+function newMemoryId() {
+  const buf = new Uint8Array(8);
+  if (globalThis.crypto?.getRandomValues) crypto.getRandomValues(buf);
+  else for (let i = 0; i < buf.length; i++) buf[i] = Math.floor(Math.random() * 256);
+  return 'mem_' + [...buf].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+export function ensurePlayerMemoryId() {
+  let id = storeGet('mj-player-memory-id', '');
+  if (!MEM_RE.test(id)) { id = newMemoryId(); storeSet('mj-player-memory-id', id); }
+  window.__mjMemoryId = id;
+  window.__mjMemoryOn = storeGet('mj-memory-on', '1') !== '0';
+  return id;
+}
+function maskMemoryId(id) {
+  const s = String(id || '');
+  if (s.length < 8) return '—';
+  return s.slice(0, 4) + '****' + s.slice(-4);
+}
 
 export function makeMicSystem(hooks = {}) {
   const gate = makeAudioGate();
@@ -16,6 +35,9 @@ export function makeMicSystem(hooks = {}) {
   let chatVol = +storeGet('mj-chat-vol', '1') || 1;
   let callVol = +storeGet('mj-call-vol', '1') || 1;
   let aiChat = storeGet('mj-ai-chat', '1') !== '0';
+  let memoryId = ensurePlayerMemoryId();
+  let memoryOn = window.__mjMemoryOn !== false;
+  let wipeArmed = 0;
   let localLv = 0, meterRaf = 0, localAn = null;
   const remoteLv = [0, 0, 0, 0];
   const aiSpeak = [null, null, null, null];
@@ -69,7 +91,7 @@ export function makeMicSystem(hooks = {}) {
   }
 
   function showBubble(seat, text, holdMs) {
-    const line = String(text || '').slice(0, 28);
+    const line = String(text || '').slice(0, 30);
     bubbles[seat] = { text: line, until: performance.now() + (holdMs || 2800) };
     paintSpeak();
   }
@@ -216,6 +238,16 @@ export function makeMicSystem(hooks = {}) {
     const ai = $('aichat'); if (ai) { ai.textContent = aiChat ? 'AI 牌咖聊天 開' : 'AI 牌咖聊天 關'; ai.setAttribute('aria-pressed', aiChat ? 'true' : 'false'); }
     if ($('chatvol')) $('chatvol').value = String(Math.round(chatVol * 100));
     if ($('callvol')) $('callvol').value = String(Math.round(callVol * 100));
+    if ($('memcode')) $('memcode').textContent = maskMemoryId(memoryId);
+    const mt = $('memtoggle');
+    if (mt) { mt.textContent = memoryOn ? '記錄角色記憶 開' : '記錄角色記憶 關'; mt.setAttribute('aria-pressed', memoryOn ? 'true' : 'false'); }
+    const wipe = $('memwipe');
+    if (wipe && Date.now() > wipeArmed) wipe.textContent = '清除我的 AI 記憶';
+  }
+  function syncMemory() {
+    window.__mjMemoryId = memoryId;
+    window.__mjMemoryOn = memoryOn;
+    hooks.memoryPref?.(memoryId, memoryOn);
   }
 
   function bind() {
@@ -237,6 +269,35 @@ export function makeMicSystem(hooks = {}) {
     $('sndmaster')?.addEventListener('click', () => hooks.toggleSound?.());
     $('micmode')?.addEventListener('click', () => setPtt(!ptt));
     $('aichat')?.addEventListener('click', () => { aiChat = !aiChat; storeSet('mj-ai-chat', aiChat ? '1' : '0'); paintPanel(); });
+    $('memcopy')?.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(memoryId); hooks.note?.('記憶碼已複製，可在其他裝置貼上。'); }
+      catch { hooks.note?.('記憶碼：' + memoryId); }
+    });
+    $('mempaste')?.addEventListener('change', e => {
+      const next = String(e.target.value || '').trim();
+      if (!MEM_RE.test(next)) { hooks.note?.('記憶碼格式不對。'); return; }
+      memoryId = next; storeSet('mj-player-memory-id', memoryId); e.target.value = '';
+      syncMemory(); paintPanel(); hooks.note?.('已換上這組記憶碼。');
+    });
+    $('memtoggle')?.addEventListener('click', () => {
+      memoryOn = !memoryOn; storeSet('mj-memory-on', memoryOn ? '1' : '0');
+      syncMemory(); paintPanel();
+    });
+    $('memwipe')?.addEventListener('click', async () => {
+      const btn = $('memwipe');
+      if (Date.now() > wipeArmed) {
+        wipeArmed = Date.now() + 3000;
+        if (btn) btn.textContent = '再按一次確認清除';
+        return;
+      }
+      wipeArmed = 0;
+      try {
+        await fetch('/api/memory-wipe', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ playerMemoryId: memoryId }) });
+      } catch {}
+      hooks.memoryWipe?.(memoryId);
+      if (btn) btn.textContent = '清除我的 AI 記憶';
+      hooks.note?.('已清除你的 AI 記憶。');
+    });
     $('chatvol')?.addEventListener('input', e => { chatVol = (+e.target.value || 0) / 100; storeSet('mj-chat-vol', String(chatVol)); chat.setVolume(chatVol); hooks.setChatVol?.(chatVol); });
     $('callvol')?.addEventListener('input', e => { callVol = (+e.target.value || 0) / 100; storeSet('mj-call-vol', String(callVol)); hooks.setCallVol?.(callVol); });
     document.addEventListener('pointerdown', e => {
@@ -308,6 +369,8 @@ export function makeMicSystem(hooks = {}) {
     get callVol() { return callVol; },
     get chatVol() { return chatVol; },
     get aiChat() { return aiChat; },
+    get memoryId() { return memoryId; },
+    get memoryOn() { return memoryOn; },
     gated, paintMicBtn
   };
 }

@@ -1,6 +1,6 @@
 // ElevenLabs TTS 請求格式，以及沒有金鑰時要安靜失敗
 import assert from 'node:assert';
-import { ttsRequest, synthesizeTts, VOICE_IDS, transcribeScribe } from '../server/tts.js';
+import { ttsRequest, synthesizeTts, VOICE_IDS, transcribeScribe, ttsProvider, customTtsRequest, clearTtsCache } from '../server/tts.js';
 
 assert.equal(VOICE_IDS.xiaobao, 'H5cwfyNzXJCflQ525hPa');
 assert.equal(VOICE_IDS.lucy, 'r4thHOi5MAZw256OxDPJ');
@@ -36,5 +36,24 @@ assert.equal(cached, b64);
 
 const fail = await synthesizeTts('kai', 'x', { apiKey: 'k', fetch: async () => ({ ok: false }) });
 assert.equal(fail, null);
+
+assert.equal(ttsProvider({ env: {} }), 'none');
+assert.equal(ttsProvider({ env: { ELEVENLABS_API_KEY: 'k' } }), 'elevenlabs');
+assert.equal(ttsProvider({ env: { CUSTOM_TTS_URL: 'https://tts.example/speak', ELEVENLABS_API_KEY: 'k' } }), 'custom');
+const custom = customTtsRequest('hardy', '衝啊', { env: { CUSTOM_TTS_URL: 'https://tts.example/speak', CUSTOM_TTS_API_KEY: 'abc' } });
+assert.equal(custom.body.language, 'zh-TW');
+assert.equal(custom.headers.authorization, 'Bearer abc');
+
+clearTtsCache();
+let rawSeen = 0;
+const rawB64 = await synthesizeTts('hardy', '自摸啦', {
+  env: { CUSTOM_TTS_URL: 'https://tts.example/raw' },
+  fetch: async () => {
+    rawSeen++;
+    return { ok: true, headers: { get: () => 'audio/mpeg' }, arrayBuffer: async () => Uint8Array.from({ length: 100 }, (_, i) => i + 2).buffer };
+  }
+});
+assert.ok(rawB64 && rawSeen === 1);
+assert.equal(await synthesizeTts('hardy', '沒有服務', { env: {}, apiKey: '' }), null);
 
 console.log('tts helper ok');

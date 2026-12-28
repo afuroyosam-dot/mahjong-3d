@@ -1838,6 +1838,8 @@ bindVoiceUi();
 micSys = makeMicSystem({
   sendRtc: m => window.claude?.table?.rtc?.(m),
   sendSpeech: text => window.claude?.table?.speech?.(text),
+  memoryPref: (mem, memOn) => window.claude?.table?.memoryPref?.(mem, memOn),
+  memoryWipe: mem => window.claude?.table?.memoryWipe?.(mem),
   localSeat: () => localSeat(),
   getAudioContext: () => ac,
   unlockAudio: () => audio(),
