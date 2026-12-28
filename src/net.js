@@ -6,7 +6,21 @@ window.claude = (() => {
   const first = new Promise(r => ready = r);
   const conn = new Set(), lobbySubs = new Set();
   let lobbyTables = [], tableHandler = null, poseHandler = null, rejectHandler = null, kickHandler = null, washHandler = null, rtcHandler = null, tableCode = '', lastSt = null, lastPose = null;
-  try { token = localStorage.getItem('mj-token') || sessionStorage.getItem('mj-token') || ''; } catch { try { token = sessionStorage.getItem('mj-token') || ''; } catch {} }
+  const tabId = (() => { try { let id = sessionStorage.getItem('mj-tab'); if (!id) { id = Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem('mj-tab', id); } return id; } catch { return 'tab'; } })();
+  const readToken = () => {
+    try {
+      const ss = sessionStorage.getItem('mj-token') || '';
+      if (ss) return ss;
+      const ls = localStorage.getItem('mj-token') || '';
+      const owner = localStorage.getItem('mj-token-tab') || '';
+      if (ls && (!owner || owner === tabId)) return ls;
+    } catch { try { return sessionStorage.getItem('mj-token') || ''; } catch {} }
+    return '';
+  };
+  const writeToken = t => {
+    try { sessionStorage.setItem('mj-token', t); localStorage.setItem('mj-token', t); localStorage.setItem('mj-token-tab', tabId); } catch { try { sessionStorage.setItem('mj-token', t); } catch {} }
+  };
+  token = readToken();
   const post = m => { if (up) ws.send(JSON.stringify(m)); };
   const memJoin = () => {
     let mem = window.__mjMemoryId || '';
@@ -26,7 +40,7 @@ window.claude = (() => {
       if (raw && typeof raw !== 'string') { lastPose = raw; poseHandler?.(raw); return; }
       let m; try { m = JSON.parse(raw); } catch { return; }
       if (m.t === 'hi') {
-        me = m.id; token = m.token; try { sessionStorage.setItem('mj-token', token); localStorage.setItem('mj-token', token); } catch { try { sessionStorage.setItem('mj-token', token); } catch {} }
+        me = m.id; token = m.token; writeToken(token);
         up = true; wait = 500; conn.forEach(f => f(true)); ready(true);
         post({ t: 'join', r: 'lobby' });
         if (tableCode) post({ t: 'join', r: 'table-' + tableCode, n: window.__mjName || '', v: window.__mjVoice || '', ...memJoin() });

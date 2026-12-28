@@ -322,7 +322,7 @@ export class Table {
         try { if (this.X.options(E, s)) seats.push(s); } catch {}
       }
       const key = E.s + ':' + E.l + ':' + E.lf;
-      const startedAt = (this.claimKey === key && this.claimT) ? this.claimT : this.stepT;
+      const startedAt = (this.claimKey === key && this.claimT) ? this.claimT : (this.claimT || this.stepT);
       return startedAt ? this.packDecisionTimer(seats, startedAt, this.claimLimitMs()) : null;
     }
     return null;
@@ -583,7 +583,14 @@ export class Table {
       }
     }
   }
-  changed() { this.spread(this.E); this.stepT = this.t(); this.dirty = true; }
+  changed() {
+    this.spread(this.E); this.stepT = this.t(); this.dirty = true;
+    const E = this.E;
+    if (E && (E.s === 'claim' || E.s === 'rob')) {
+      const key = E.s + ':' + E.l + ':' + E.lf;
+      if (this.claimKey !== key) { this.claimKey = key; this.claimT = this.stepT; }
+    } else this.claimKey = '';
+  }
   throwOut(s, i, a) {
     const dir = [Math.sin(s * Math.PI / 2), Math.cos(s * Math.PI / 2)]; let x, z, vx, vz;
     if (a) { x = num(a[0], -16, 16); z = num(a[1], -16, 16); vx = num(a[2], -120, 120) * .55; vz = num(a[3], -120, 120) * .55; }

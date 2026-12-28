@@ -196,7 +196,24 @@ async function checkOppositeBadge(page, label) {
 async function checkOpponentBacks(page, label) {
   await tapEl(page, '#cam');
   await page.waitForFunction(() => document.getElementById('cam')?.textContent === '入座', { timeout: 4000 });
-  await nap(250);
+  await waitUntil(page, () => {
+    const t = window.mj?.table, shown = window.mj?.shown;
+    if (!t || !shown || typeof window.mj.tileFaceUp !== 'function') return false;
+    const me = t.G.seats.indexOf(t.me);
+    const seatUO = (s, x, z) => { const c = Math.cos(s * Math.PI / 2), n = Math.sin(s * Math.PI / 2); return [x * c - z * n, x * n + z * c]; };
+    let opp = 0, blank = 0;
+    for (let i = 0; i < 144; i++) {
+      const up = window.mj.tileFaceUp(i);
+      for (let s = 0; s < 4; s++) {
+        if (s === me) continue;
+        const [, o] = seatUO(s, shown[i * 7], shown[i * 7 + 2]);
+        if (o < 31.2 || shown[i * 7 + 1] < 1.45 || shown[i * 7 + 1] > 4.4) continue;
+        opp++;
+        if (up > -0.4) blank++;
+      }
+    }
+    return opp >= 8 && blank === 0;
+  }, 4000, label + ' 俯視對家手牌應蓋成綠背');
   const report = await page.evaluate(() => {
     const t = window.mj.table, me = t.G.seats.indexOf(t.me), shown = window.mj.shown;
     const seatUO = (s, x, z) => { const c = Math.cos(s * Math.PI / 2), n = Math.sin(s * Math.PI / 2); return [x * c - z * n, x * n + z * c]; };
