@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { loadEngine } from '../src/engine.js';
 
 const require = createRequire(import.meta.url);
-const H = require('./load.cjs')(['hand.js'], 'handPoseSignature,pinRestingTiles');
+const H = require('./load.cjs')(['hand.js'], 'handPoseSignature,pinRestingTiles,handTileFlying,handApproach,lerpHandValue,viewportChanged');
 const X = await loadEngine();
 
 const ids = [11, 22, 33, 44];
@@ -64,6 +64,28 @@ assert.deepEqual(handA, handB, '別人摸牌或換階段不可改變本家手牌
   const vis1 = X.localHandVisual(X.layoutRow(withFlats, 0).filter(t => t.kind === 'hand'), [{ u: 12, half: 4 }], 1.32, 34.15);
   assert.equal(vis0.scale, vis1.scale, '花牌或副露不可讓本家手牌突然縮小');
   assert.deepEqual(vis0.tiles.map(t => +t.u.toFixed(4)), vis1.tiles.map(t => +t.u.toFixed(4)), '花牌或副露不可推動本家手牌錨點');
+}
+
+{
+  assert.equal(H.handTileFlying(20, 2.2, 33.35), true, '還在牌牆附近的摸牌應視為飛行中');
+  assert.equal(H.handTileFlying(33.35, 2.2, 33.35), false, '已到手牌列的牌不可再當成飛行');
+  assert.ok(H.handApproach(33.2, 2.2, 33.35) > 0.9, '接近手牌列時應幾乎完全接手視覺槽位');
+  const mid = H.lerpHandValue(0, 10, 1 / 60, 16);
+  assert.ok(mid > 0 && mid < 10, '理牌位移應逐幀靠近目標，不可瞬間跳過去');
+  assert.equal(H.viewportChanged(680, 390, 684, 392, 10), false, 'Safari 網址列造成的微小尺寸變化不可重鎖手牌');
+  assert.equal(H.viewportChanged(680, 390, 844, 390, 10), true);
+}
+
+{
+  const span1 = 560;
+  const fitted = X.fitHandScaleToView(1.32, span1, 680, 18);
+  assert.ok(fitted < 1.32, '窄螢幕應縮小手牌以留出左右邊距');
+  assert.ok(fitted * span1 <= 680 - 36 + 1e-6, '縮小後 17 張手牌應落在可視寬度內');
+  const wide = X.fitHandScaleToView(1.32, 560, 1100, 18);
+  assert.equal(wide, 1.32, '夠寬的畫面應保持原本放大倍率');
+  const s16 = X.stableHandVisual(16, false, 1.32, 34.15, fitted);
+  const s17 = X.stableHandVisual(17, true, 1.32, 34.15, fitted);
+  assert.equal(s16.scale, s17.scale, '視口鎖定後摸牌不可改變手牌大小');
 }
 
 console.log('hand steady ok');

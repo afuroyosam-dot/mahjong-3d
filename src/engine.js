@@ -21,7 +21,7 @@ export async function loadEngine() {
     'encE', 'decE', 'limit', 'isFl', 'byKind', 'kOf',
     'layoutRow', 'layoutRowTuples', 'layoutHits', 'railHits', 'wallTilesForSeat', 'localHandVisual',
     'LAY_HAND_BOOST', 'LAY_U_LIM', 'LAY_HAND_O', 'LAY_FLAT_O', 'LAY_FLAT_O1', 'LAY_FLAT_O2', 'LAY_FLAT_U', 'LAY_SIDE_INNER',
-    'stableHandScale', 'stableHandVisual'
+    'stableHandScale', 'stableHandVisual', 'handSpan17', 'fitHandScaleToView'
   ].join(',');
   const strip = s => s.replace(/^export /gm, '').replace(/^import\s+.*$/gm, '');
   const M = new Function(`${strip(src('dice-physics.js'))}\n${src('sim.js')}\n${src('rules.js')}\n${src('layout.js')}\nreturn {${names}}`)();

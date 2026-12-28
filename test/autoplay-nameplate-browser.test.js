@@ -146,6 +146,11 @@ try {
   const on = await plateState(b, aId);
   assert.equal(on.au, 1);
   assert.ok(on.name.includes('代打中') || on.badge === '代打中' || on.plate.includes('代打中'), '其他玩家名牌應清楚顯示代打中');
+  const selfOn = await plateState(a, aId);
+  const selfHits = (selfOn.plate.match(/代打中/g) || []).length;
+  assert.equal(selfOn.badge, '代打中', '本家名牌應以徽章顯示代打中');
+  assert.equal(selfHits, 1, '本家名牌的代打中只能出現一次，實際 ' + selfOn.plate);
+  assert.notEqual(selfOn.name, '代打中', '本家名牌應保留原本名字');
 
   await tapEl(a, '#playauto');
   await waitUntil(b, () => {

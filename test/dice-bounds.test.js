@@ -78,6 +78,9 @@ assert.ok(maxAbs <= DICE_ARENA + 0.08, '全程最大偏移 ' + maxAbs);
   const moved = a.some((p, k) => Math.hypot(p.p[0] - b[k].p[0], p.p[1] - b[k].p[1], p.p[2] - b[k].p[2]) > 0.08
     || p.q.some((v, i) => Math.abs(v - b[k].q[i]) > 0.02));
   assert.ok(moved, '搖動時骰子應在手中滾動');
+  const qdot = Math.abs(a[0].q[0] * b[0].q[0] + a[0].q[1] * b[0].q[1] + a[0].q[2] * b[0].q[2] + a[0].q[3] * b[0].q[3]);
+  const ang = 2 * Math.acos(Math.min(1, qdot));
+  assert.ok(ang < 1.35, '手中骰子 160ms 內轉角應放慢，實際 ' + ang.toFixed(3));
 }
 
 {

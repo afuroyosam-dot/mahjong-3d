@@ -564,7 +564,7 @@ export class Table {
     seq.forEach((ids, k) => ids.forEach(i => (at[i] ||= []).push(k)));
     this.E = E; this.goal = {}; this.parkDice(G.m.dl, true); G.ph = PH.deal; G.k++;
     this.spread(E, i => { const a = at[i]; return a ? a[0] * .17 : 0; }, .4);
-    this.dealT = this.t() + (this.fast ? 400 : seq.length * 170 + 700); this.dirty = true; this.phase(PH.dice); this.noteChat();
+    this.dealT = this.t() + (this.fast ? 400 : seq.length * 170 + 1100); this.dirty = true; this.phase(PH.dice); this.noteChat();
   }
   rowOf(E, s) {
     const X = this.X, w = E.r?.w.find(x => x.s === s), show = !!w || (E.r && this.G.sh?.[s]);
@@ -579,7 +579,14 @@ export class Table {
         const g = p.map(v => v.toFixed(2)) + '|' + q.map(v => v.toFixed(2)); if (this.goal[i] === g) continue; this.goal[i] = g;
         const last = w && i === w.id, drawn = !wait && !w && E.dr === i && (E.s === 'act' || E.s === 'hua');
         const dl = wait ? wait(i) : w ? (last ? 1.75 : .7 + k++ * .05) : 0; if (last) delete this.loose[i];
-        this.sim.go(i, p, q, { t: dl, d: last ? .22 : drawn ? .42 : d, h: last ? 7 : drawn ? 5 : wait && dl || d > .3 ? 5 : 1, then: last ? () => { this.sim.S.hits += 6; this.sim.S.loud = 1; } : undefined });
+        if (wait && !w) {
+          const seat = E.h.findIndex(h => h.includes(i));
+          const down = this.X.qmul(this.X.qy(Math.max(0, seat) * Math.PI / 2), this.X.DOWN);
+          const rest = [p[0], this.X.TH / 2, p[2]];
+          this.sim.go(i, rest, down, { t: dl, d: .62, h: 3.2, then2: [{ t: dl + .62, d: .30, p, q, h: 1.05 }] });
+        } else {
+          this.sim.go(i, p, q, { t: dl, d: last ? .22 : drawn ? .52 : d, h: last ? 7 : drawn ? 4.4 : wait && dl || d > .3 ? 5 : 1, then: last ? () => { this.sim.S.hits += 6; this.sim.S.loud = 1; } : undefined });
+        }
       }
     }
   }
@@ -1037,7 +1044,7 @@ export class Table {
   fillSlot(rec, i, vis, hide, gather) {
     rec.id = this.fog.eph[i]; rec.o = hide[i] ? 1 : 0; rec.g = gather ? 1 : 0;
     rec.k = vis.has(i) ? vis.get(i) : undefined;
-    const faceUp = this.G.ph === PH.wash ? this.washFace[i] > 0 : this.X.upY(this.P, i) > -0.25;
+    const faceUp = this.G.ph === PH.wash ? this.washFace[i] > 0 : this.G.ph === PH.deal ? this.X.upY(this.P, i) > 0.72 : this.X.upY(this.P, i) > -0.25;
     if (faceUp) rec.o = 0;
     if (gather || (hide[i] && !faceUp)) rec.p = null;
     else { const o = i * 7, p = rec.p && rec.p.length === 7 ? rec.p : (rec.p = [0, 0, 0, 0, 0, 0, 1]); p[0] = this.P[o]; p[1] = this.P[o + 1]; p[2] = this.P[o + 2]; p[3] = this.P[o + 3]; p[4] = this.P[o + 4]; p[5] = this.P[o + 5]; p[6] = this.P[o + 6]; }
