@@ -365,6 +365,14 @@ wss.on('connection', ws => {
       }
       return;
     }
+    if (m.t === 'ai_barge_in' && u.table) {
+      const tb = tables.get(u.table); if (!tb) return;
+      if (!u.aiChatOn) return;
+      if (humanSeatOf(tb, u.id) < 0) return;
+      u.speechAt = 0;
+      director.bargeIn(tb.code, payload => castTable(tb, payload));
+      return;
+    }
     if (m.t === 'player_speech' && u.table) {
       const tb = tables.get(u.table); if (!tb) return;
       if (!u.aiChatOn) return;

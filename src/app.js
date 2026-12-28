@@ -1838,6 +1838,7 @@ bindVoiceUi();
 micSys = makeMicSystem({
   sendRtc: m => window.claude?.table?.rtc?.(m),
   sendSpeech: text => window.claude?.table?.speech?.(text),
+  sendBargeIn: () => window.claude?.table?.bargeIn?.(),
   aiChatPref: on => window.claude?.table?.aiChat?.(on),
   aiWarmup: () => window.claude?.table?.aiWarmup?.(),
   tablePersonas: () => table?.G?.personas || [],

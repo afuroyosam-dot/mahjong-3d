@@ -46,10 +46,19 @@ export function makeMicSystem(hooks = {}) {
   const aiSpeak = [null, null, null, null];
   const bubbles = [null, null, null, null];
   let lastHumanSpeech = 0;
+  let lastSentText = '', lastSentAt = 0;
+  let interimText = '', interimTimer = 0;
+  let bargeHeldSince = 0, aiSpeaking = false, aiLine = '', aiTurnId = 0;
+  let pcmState = makePcmScheduler();
+  const pcmSources = [];
+  let pcmGain = null, pcmComp = null, pcmSeat = -1, pcmEnded = 0, pcmExpected = 0;
+  let fallbackSrc = null, fallbackHtml = null;
+  let bcSrc = null, bcGain = null, bcLastAt = 0, bcSeat = -1;
+  const bcBuf = new Map();
 
   const $ = id => document.getElementById(id);
 
-  function gated() { return gateBusy(gate, performance.now()); }
+  function gated() { return gateBusy(gate, performance.now()) && !gate.aiVoiceBusy; }
 
   function paintMicBtn() {
     const btn = $('mic'); if (!btn) return;
@@ -106,8 +115,11 @@ export function makeMicSystem(hooks = {}) {
   }
   function noteAiVoice(busy) {
     setAiVoiceBusy(gate, busy, performance.now());
-    if (busy) pauseListen();
-    else setTimeout(() => { if (!gateBusy(gate, performance.now())) resumeListen(); paintMicBtn(); }, AI_GATE_TAIL_MS + 20);
+    aiSpeaking = !!busy;
+    if (!busy) {
+      bargeHeldSince = 0;
+      setTimeout(() => { if (!gateBusy(gate, performance.now())) resumeListen(); paintMicBtn(); }, AI_GATE_TAIL_MS + 20);
+    } else if (micOn) resumeListen();
     paintMicBtn();
   }
 
@@ -132,6 +144,7 @@ export function makeMicSystem(hooks = {}) {
         localAn.getByteTimeDomainData(data);
         let sum = 0; for (let i = 0; i < data.length; i++) { const v = (data[i] - 128) / 128; sum += v * v; }
         localLv = micOn && (!ptt || holding) ? Math.sqrt(sum / data.length) : 0;
+        watchBargeEnergy();
         paintSpeak();
         meterRaf = requestAnimationFrame(tick);
       };
@@ -157,11 +170,45 @@ export function makeMicSystem(hooks = {}) {
     startRecogniser();
   }
 
-  function acceptText(text) {
+  function rememberSent(text) {
+    lastSentText = String(text || '').trim();
+    lastSentAt = performance.now();
+  }
+
+  function submitSpeech(text) {
+    const line = String(text || '').trim();
+    if (!line) return;
     const now = performance.now();
-    if (!shouldAcceptSpeech(gate, now, text)) return;
+    if (isDuplicateUtterance(line, lastSentText, lastSentAt, now)) return;
+    if (aiSpeaking) {
+      if (isAiLineEcho(line, aiLine) || isAiSpeechEcho(gate, now, line)) return;
+      bargeInNow();
+    }
+    if (!shouldAcceptSpeech(gate, now, line)) return;
     lastHumanSpeech = now;
-    hooks.sendSpeech?.(String(text).trim());
+    rememberSent(line);
+    hooks.sendSpeech?.(line);
+  }
+
+  function acceptText(text) { submitSpeech(text); }
+
+  function clearInterimTimer() {
+    if (interimTimer) { clearTimeout(interimTimer); interimTimer = 0; }
+  }
+
+  function armInterimFlush(text) {
+    interimText = String(text || '').trim();
+    clearInterimTimer();
+    const tileEcho = isBareCalloutSpeech(interimText) || isCalloutEcho(gate, performance.now(), interimText);
+    if (!shouldFlushInterim(interimText, {
+      micOn, ptt, holding, tileEcho, lastSentText, lastSentAt, now: performance.now()
+    })) return;
+    interimTimer = setTimeout(() => {
+      interimTimer = 0;
+      const line = interimText;
+      if (!line) return;
+      submitSpeech(line);
+    }, INTERIM_FLUSH_MS);
   }
 
   function startRecogniser() {
@@ -169,14 +216,25 @@ export function makeMicSystem(hooks = {}) {
     if (!SR) { startVad(); return; }
     if (rec) { try { rec.start(); recOn = true; } catch {} return; }
     rec = new SR();
-    rec.lang = 'zh-TW'; rec.continuous = true; rec.interimResults = false;
+    rec.lang = 'zh-TW'; rec.continuous = true; rec.interimResults = true;
     rec.onresult = e => {
-      if (!micOn || gateBusy(gate, performance.now()) || (ptt && !holding)) return;
-      const last = e.results[e.results.length - 1];
-      const text = last?.[0]?.transcript || '';
-      if (text) acceptText(text);
+      if (!micOn || (ptt && !holding)) return;
+      if (gateBusy(gate, performance.now()) && !gate.aiVoiceBusy) return;
+      let interim = '', finalText = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const piece = e.results[i]?.[0]?.transcript || '';
+        if (e.results[i].isFinal) finalText += piece;
+        else interim += piece;
+      }
+      if (finalText) {
+        clearInterimTimer();
+        interimText = '';
+        submitSpeech(finalText);
+        return;
+      }
+      if (interim) armInterimFlush(interim);
     };
-    rec.onend = () => { recOn = false; if (micOn && !gated() && (!ptt || holding)) try { rec.start(); recOn = true; } catch {} };
+    rec.onend = () => { recOn = false; if (micOn && (!gated() || gate.aiVoiceBusy) && (!ptt || holding)) try { rec.start(); recOn = true; } catch {} };
     rec.onerror = () => { recOn = false; };
     try { rec.start(); recOn = true; } catch { startVad(); }
   }
@@ -186,7 +244,6 @@ export function makeMicSystem(hooks = {}) {
     if (vadTimer) return;
     vadTimer = setInterval(() => {
       if (!micOn || (ptt && !holding) || !stream) return;
-      if (gate.aiVoiceBusy) return;
       if (localLv > 0.07) { silentSince = 0; beginChunk(); }
       else if (mediaRec && mediaRec.state === 'recording' && localLv < 0.035) {
         if (!silentSince) silentSince = Date.now();
@@ -204,7 +261,7 @@ export function makeMicSystem(hooks = {}) {
       mediaRec.onstop = async () => {
         const blob = new Blob(chunks, { type: mediaRec?.mimeType || 'audio/webm' });
         mediaRec = null;
-        if (blob.size < 800 || gate.aiVoiceBusy) return;
+        if (blob.size < 800) return;
         try {
           const r = await fetch('/api/stt', { method: 'POST', headers: { 'content-type': blob.type || 'audio/webm' }, body: blob });
           const j = await r.json();
@@ -259,7 +316,7 @@ export function makeMicSystem(hooks = {}) {
   function bind() {
     const mic = $('mic');
     if (mic) {
-      const down = e => { if (!ptt || !micOn) return; e.preventDefault(); holding = true; resumeListen(); paintMicBtn(); };
+      const down = e => { if (!ptt || !micOn) return; e.preventDefault(); holding = true; if (aiSpeaking) bargeInNow(); resumeListen(); paintMicBtn(); };
       const up = () => { if (!ptt) return; holding = false; pauseListen(); endChunk(); paintMicBtn(); };
       mic.addEventListener('pointerdown', down);
       mic.addEventListener('pointerup', up);
@@ -306,7 +363,7 @@ export function makeMicSystem(hooks = {}) {
       refreshMemoryUi();
       hooks.note?.('已清除你的 AI 記憶。');
     });
-    $('chatvol')?.addEventListener('input', e => { chatVol = (+e.target.value || 0) / 100; storeSet('mj-chat-vol', String(chatVol)); chat.setVolume(chatVol); hooks.setChatVol?.(chatVol); });
+    $('chatvol')?.addEventListener('input', e => { chatVol = (+e.target.value || 0) / 100; storeSet('mj-chat-vol', String(chatVol)); chat.setVolume(chatVol); hooks.setChatVol?.(chatVol); if (pcmGain) try { pcmGain.gain.value = aiSpeakGain(chatVol); } catch {} });
     $('callvol')?.addEventListener('input', e => { callVol = (+e.target.value || 0) / 100; storeSet('mj-call-vol', String(callVol)); hooks.setCallVol?.(callVol); });
     document.addEventListener('pointerdown', e => {
       const p = $('sndpanel'); if (!p || p.hidden) return;
@@ -490,18 +547,169 @@ export function makeMicSystem(hooks = {}) {
     pollAiReady();
   }
 
+  function ensureAiChain(ac) {
+    if (pcmGain && pcmComp && pcmGain.context === ac) {
+      pcmGain.gain.value = aiSpeakGain(chatVol);
+      return { g: pcmGain, comp: pcmComp };
+    }
+    pcmGain = ac.createGain();
+    pcmComp = ac.createDynamicsCompressor();
+    pcmGain.gain.value = aiSpeakGain(chatVol);
+    pcmComp.threshold.value = -18; pcmComp.knee.value = 12; pcmComp.ratio.value = 3; pcmComp.attack.value = 0.003; pcmComp.release.value = 0.18;
+    pcmGain.connect(pcmComp).connect(ac.destination);
+    return { g: pcmGain, comp: pcmComp };
+  }
+
+  function stopPcmPlayback() {
+    for (const src of pcmSources.splice(0)) {
+      try { src.onended = null; src.stop(); } catch {}
+      try { src.disconnect(); } catch {}
+    }
+    pcmState = makePcmScheduler();
+    pcmEnded = 0; pcmExpected = 0;
+  }
+
+  function stopFallbackPlayback() {
+    try { fallbackSrc?.stop(); } catch {}
+    fallbackSrc = null;
+    try { fallbackHtml?.pause(); } catch {}
+    fallbackHtml = null;
+  }
+
+  function fadeOutBackchannel() {
+    const ac = hooks.getAudioContext?.();
+    const src = bcSrc, g = bcGain;
+    bcSrc = null; bcGain = null; bcSeat = -1;
+    if (!src) return;
+    try {
+      if (g && ac) {
+        const now = ac.currentTime;
+        g.gain.cancelScheduledValues(now);
+        g.gain.setValueAtTime(g.gain.value, now);
+        g.gain.linearRampToValueAtTime(0, now + BC_FADE_SEC);
+        setTimeout(() => { try { src.stop(); src.disconnect(); g.disconnect(); } catch {} }, Math.ceil(BC_FADE_SEC * 1000) + 20);
+      } else {
+        src.stop?.();
+      }
+    } catch {
+      try { src.stop?.(); } catch {}
+    }
+  }
+
+  function finishAiTurn(seat) {
+    aiSpeak[seat] = { until: performance.now() + 200 };
+    const b = bubbles[seat]; if (b) b.until = performance.now() + 1500;
+    aiSpeaking = false; aiLine = ''; aiTurnId = 0; pcmSeat = -1;
+    noteAiVoice(false); paintSpeak();
+  }
+
+  function bargeInNow() {
+    if (!aiSpeaking && !bcSrc && !pcmSources.length && !fallbackSrc && !fallbackHtml) {
+      hooks.sendBargeIn?.();
+      return;
+    }
+    stopPcmPlayback();
+    stopFallbackPlayback();
+    fadeOutBackchannel();
+    const seat = pcmSeat;
+    if (seat >= 0) {
+      aiSpeak[seat] = null;
+      const b = bubbles[seat]; if (b) b.until = performance.now() + 400;
+    }
+    aiSpeaking = false; bargeHeldSince = 0;
+    noteAiVoice(false);
+    paintSpeak();
+    hooks.sendBargeIn?.();
+  }
+
+  function watchBargeEnergy() {
+    if (!aiSpeaking || !micOn) { bargeHeldSince = 0; return; }
+    if (ptt && !holding) { bargeHeldSince = 0; return; }
+    if (localLv > BARGE_LEVEL) {
+      if (!bargeHeldSince) bargeHeldSince = performance.now();
+      if (shouldEnergyBargeIn({ aiSpeaking, micOn, muted: false, ptt, holding, localLv, heldMs: performance.now() - bargeHeldSince })) {
+        bargeInNow();
+      }
+    } else bargeHeldSince = 0;
+  }
+
+  async function playBackchannel(msg) {
+    if (!aiChat) return;
+    const actor = msg.actor || '';
+    const now = performance.now();
+    if (!shouldPlayBackchannel({ from: msg.from, actor, lastAt: bcLastAt, now })) return;
+    bcLastAt = now;
+    bcSeat = msg.seat | 0;
+    const clip = pickBackchannel();
+    const url = backchannelUrl(actor, clip, (typeof window !== 'undefined' && window.__VOICE_VER__) || '');
+    try {
+      hooks.unlockAudio?.();
+      const ac = hooks.getAudioContext?.();
+      if (!ac) return;
+      let buf = bcBuf.get(url);
+      if (!buf) {
+        const res = await fetch(url);
+        if (!res.ok) return;
+        buf = await ac.decodeAudioData(await res.arrayBuffer());
+        bcBuf.set(url, buf);
+      }
+      if (!aiChat || (aiTurnId && pcmSources.length)) return;
+      fadeOutBackchannel();
+      const src = ac.createBufferSource();
+      const g = ac.createGain();
+      const chain = ensureAiChain(ac);
+      src.buffer = buf;
+      g.gain.value = 1;
+      src.connect(g).connect(chain.g);
+      src.start();
+      bcSrc = src; bcGain = g;
+      src.onended = () => { if (bcSrc === src) { bcSrc = null; bcGain = null; } };
+    } catch {}
+  }
+
+  function enqueuePcmChunk(msg) {
+    if (!aiChat) return;
+    if (aiTurnId && msg.turnId && msg.turnId !== aiTurnId) return;
+    hooks.unlockAudio?.();
+    const ac = hooks.getAudioContext?.();
+    if (!ac) return;
+    fadeOutBackchannel();
+    const samples = decodePcmB64(msg.audioB64);
+    if (!samples.length) return;
+    const buf = ac.createBuffer(1, samples.length, PCM_SAMPLE_RATE);
+    buf.getChannelData(0).set(samples);
+    const src = ac.createBufferSource();
+    const chain = ensureAiChain(ac);
+    src.buffer = buf;
+    src.connect(chain.g);
+    const slot = scheduleChunk(pcmState, ac.currentTime, samples.length, PCM_SAMPLE_RATE);
+    src.start(slot.start);
+    pcmExpected++;
+    const seat = msg.seat | 0;
+    pcmSeat = seat;
+    src.onended = () => {
+      pcmEnded++;
+      const i = pcmSources.indexOf(src);
+      if (i >= 0) pcmSources.splice(i, 1);
+      if (pcmState.playing && pcmEnded >= pcmExpected && !pcmSources.length && pcmState.ended) finishAiTurn(seat);
+    };
+    pcmSources.push(src);
+    aiSpeak[seat] = { until: performance.now() + Math.max(800, (pcmState.nextTime - ac.currentTime) * 1000 + 240) };
+    paintSpeak();
+  }
+
   async function playAiSpeak(msg) {
     if (!aiChat) { showBubble(msg.seat, msg.text, 2800); return; }
+    fadeOutBackchannel();
     const seat = msg.seat | 0;
+    aiTurnId = msg.turnId || aiTurnId;
+    aiLine = String(msg.text || '');
+    noteAiSpeech(gate, performance.now(), aiLine);
     showBubble(seat, msg.text, 6000);
     noteAiVoice(true);
     aiSpeak[seat] = { until: performance.now() + 5000 };
     paintSpeak();
-    const done = () => {
-      aiSpeak[seat] = { until: performance.now() + 200 };
-      const b = bubbles[seat]; if (b) b.until = performance.now() + 1500;
-      noteAiVoice(false); paintSpeak();
-    };
+    const done = () => finishAiTurn(seat);
     if (!msg.audioB64) { setTimeout(done, 1800); return; }
     try {
       hooks.unlockAudio?.();
@@ -509,28 +717,83 @@ export function makeMicSystem(hooks = {}) {
       const raw = Uint8Array.from(atob(msg.audioB64), c => c.charCodeAt(0));
       if (ac) {
         const buf = await ac.decodeAudioData(raw.buffer.slice(0));
-        const src = ac.createBufferSource(), g = ac.createGain(), comp = ac.createDynamicsCompressor();
-        src.buffer = buf; g.gain.value = aiSpeakGain(chatVol);
-        comp.threshold.value = -18; comp.knee.value = 12; comp.ratio.value = 3; comp.attack.value = 0.003; comp.release.value = 0.18;
-        src.connect(g).connect(comp).connect(ac.destination); src.start();
+        const src = ac.createBufferSource();
+        const chain = ensureAiChain(ac);
+        src.buffer = buf; src.connect(chain.g); src.start();
+        fallbackSrc = src;
         aiSpeak[seat] = { until: performance.now() + buf.duration * 1000 + 200 };
         src.onended = done;
         return;
       }
       const a = new Audio(URL.createObjectURL(new Blob([raw], { type: 'audio/mpeg' })));
+      fallbackHtml = a;
       a.volume = Math.min(1, aiSpeakGain(chatVol)); a.onended = done; await a.play();
     } catch { setTimeout(done, 1600); }
   }
 
+  function onStreamStart(msg) {
+    if (!aiChat) { showBubble(msg.seat, '…', 8000); return; }
+    fadeOutBackchannel();
+    const seat = msg.seat | 0;
+    aiTurnId = msg.turnId || 0;
+    pcmSeat = seat;
+    pcmState = makePcmScheduler();
+    pcmState.turnId = aiTurnId;
+    pcmEnded = 0; pcmExpected = 0;
+    noteAiVoice(true);
+    aiSpeak[seat] = { until: performance.now() + 8000 };
+    paintSpeak();
+  }
+
+  function onStreamText(msg) {
+    const seat = msg.seat | 0;
+    const text = String(msg.text || '').slice(0, 30);
+    aiLine = text;
+    noteAiSpeech(gate, performance.now(), text);
+    showBubble(seat, text, 8000);
+  }
+
+  function onStreamEnd(msg) {
+    const seat = msg.seat | 0;
+    const text = String(msg.text || aiLine || '').slice(0, 30);
+    aiLine = text;
+    noteAiSpeech(gate, performance.now(), text);
+    showBubble(seat, text, 4000);
+    pcmState.ended = true;
+    if (!pcmSources.length) finishAiTurn(seat);
+    if (!$('sndpanel')?.hidden) setTimeout(refreshMemoryUi, 400);
+  }
+
+  function onStreamCancel(msg) {
+    if (msg.turnId && aiTurnId && msg.turnId !== aiTurnId) return;
+    stopPcmPlayback();
+    stopFallbackPlayback();
+    fadeOutBackchannel();
+    const seat = msg.seat | 0;
+    aiSpeak[seat] = null;
+    const b = bubbles[seat]; if (b) b.until = performance.now() + 400;
+    aiSpeaking = false; aiLine = ''; aiTurnId = 0; pcmSeat = -1;
+    noteAiVoice(false); paintSpeak();
+  }
+
   function onNet(msg) {
     if (!msg) return;
-    if (msg.t === 'ai_thinking') { showBubble(msg.seat, '…', 8000); return; }
+    if (msg.t === 'ai_thinking') {
+      showBubble(msg.seat, '…', 8000);
+      playBackchannel(msg);
+      return;
+    }
     if (msg.t === 'ai_ready') {
       if (!aiChat) return;
       if (msg.readyState === 'ready' || msg.ok) { aiState = 'ready'; paintAiPower(); greetReady(); }
       else if (msg.readyState === 'error') { aiState = 'error'; paintAiPower(); }
       return;
     }
+    if (msg.t === 'ai_stream_start') { onStreamStart(msg); return; }
+    if (msg.t === 'ai_stream_text') { onStreamText(msg); return; }
+    if (msg.t === 'ai_stream_chunk') { enqueuePcmChunk(msg); return; }
+    if (msg.t === 'ai_stream_end') { onStreamEnd(msg); return; }
+    if (msg.t === 'ai_stream_cancel') { onStreamCancel(msg); return; }
     if (msg.t === 'ai_speak') {
       playAiSpeak(msg);
       if (!$('sndpanel')?.hidden) setTimeout(refreshMemoryUi, 400);
@@ -547,6 +810,9 @@ export function makeMicSystem(hooks = {}) {
   }
 
   function leave() {
+    stopPcmPlayback();
+    stopFallbackPlayback();
+    fadeOutBackchannel();
     setMic(false);
     chat.closeAll();
     for (let i = 0; i < 4; i++) { aiSpeak[i] = null; bubbles[i] = null; remoteLv[i] = 0; }

@@ -1,6 +1,6 @@
 // ElevenLabs TTS 請求格式，以及沒有金鑰時要安靜失敗
 import assert from 'node:assert';
-import { ttsRequest, synthesizeTts, VOICE_IDS, transcribeScribe, ttsProvider, customTtsRequest, clearTtsCache } from '../server/tts.js';
+import { ttsRequest, synthesizeTts, VOICE_IDS, transcribeScribe, ttsProvider, customTtsRequest, clearTtsCache, ttsStreamUrl, ttsBosMessage, canStreamTts } from '../server/tts.js';
 
 assert.equal(VOICE_IDS.xiaobao, 'H5cwfyNzXJCflQ525hPa');
 assert.equal(VOICE_IDS.lucy, 'r4thHOi5MAZw256OxDPJ');
@@ -55,5 +55,10 @@ const rawB64 = await synthesizeTts('hardy', '自摸啦', {
 });
 assert.ok(rawB64 && rawSeen === 1);
 assert.equal(await synthesizeTts('hardy', '沒有服務', { env: {}, apiKey: '' }), null);
+
+assert.match(ttsStreamUrl(VOICE_IDS.hardy), /output_format=pcm_24000/);
+assert.equal(ttsBosMessage('k').generation_config.chunk_length_schedule.join(','), '50,90,120,160');
+assert.equal(canStreamTts({ env: { ELEVENLABS_API_KEY: 'k' } }), true);
+assert.equal(canStreamTts({ env: { CUSTOM_TTS_URL: 'https://x', ELEVENLABS_API_KEY: 'k' } }), false);
 
 console.log('tts helper ok');

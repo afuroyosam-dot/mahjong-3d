@@ -2,7 +2,7 @@
 import assert from 'node:assert';
 import {
   makeAudioGate, setGameVoiceBusy, setAiVoiceBusy, gateBusy, shouldAcceptSpeech,
-  isCalloutEcho, AI_GATE_TAIL_MS, noteCallout, micHudLabel
+  isCalloutEcho, AI_GATE_TAIL_MS, noteCallout, micHudLabel, noteAiSpeech, isAiSpeechEcho
 } from '../src/audioGate.js';
 import { calloutGain, aiSpeakGain, CALLOUT_BASE_GAIN, CALLOUT_DUCK_GAIN, AI_CHAT_GAIN, aiHudLabel } from '../src/audioMix.js';
 
@@ -29,7 +29,9 @@ assert.equal(isCalloutEcho(echo, 5000 + 1600, '五筒'), false, '超過 1.5 秒�
 
 const ai = makeAudioGate();
 setAiVoiceBusy(ai, true, 10);
-assert.equal(shouldAcceptSpeech(ai, 20, '小柔'), false, 'AI 聊天播放中不可收音');
+noteAiSpeech(ai, 10, '衝啊今晚手氣旺');
+assert.equal(shouldAcceptSpeech(ai, 20, '衝啊今晚手氣旺'), false, 'AI 自己的台詞回音不可當成插話');
+assert.equal(shouldAcceptSpeech(ai, 20, '小柔等一下我有話講'), true, 'AI 播放中真人插話要能收下');
 setAiVoiceBusy(ai, false, 100);
 assert.equal(gateBusy(ai, 100 + AI_GATE_TAIL_MS - 1), true);
 assert.equal(gateBusy(ai, 100 + AI_GATE_TAIL_MS + 1), false);

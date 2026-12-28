@@ -38,7 +38,7 @@ window.claude = (() => {
       if (m.t === 'pong') return;
       if (m.t === 'no') { rejectHandler?.(m); return; }
       if (m.t === 'kick') { tableCode = ''; tableHandler = null; kickHandler?.(m); post({ t: 'join', r: 'lobby' }); return; }
-      if (m.t === 'ai_speak' || m.t === 'ai_thinking' || m.t === 'ai_ready' || String(m.t || '').startsWith('rtc_')) { rtcHandler?.(m); return; }
+      if (String(m.t || '').startsWith('ai_') || String(m.t || '').startsWith('rtc_')) { rtcHandler?.(m); return; }
     };
     ws.onclose = e => {
       if (e.code === 4000) { up = false; conn.forEach(f => f(false)); return; }
@@ -79,6 +79,7 @@ window.claude = (() => {
     onRtc(f) { rtcHandler = f; },
     rtc(m) { post(m); },
     speech(text) { post({ t: 'player_speech', text }); },
+    bargeIn() { post({ t: 'ai_barge_in' }); },
     aiChat(on) { post({ t: 'ai_chat', on: !!on }); },
     aiWarmup() { post({ t: 'ai_warmup' }); },
     memoryPref(mem, memOn) { post({ t: 'memory_pref', mem, memOn }); },

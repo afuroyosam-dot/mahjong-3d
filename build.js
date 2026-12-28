@@ -31,9 +31,29 @@ const callout = strip(r('callout.js'));
 const kickui = strip(r('kickui.js'));
 const audioGate = strip(r('audioGate.js'));
 const audioMix = strip(r('audioMix.js'));
+const aiStream = strip(r('aiStream.js'));
 const voiceChat = strip(r('voiceChat.js'));
 const mic = strip(r('mic.js'));
-fs.writeFileSync(path.join(D, 'public/index.html'), `${r('head.html')}${r('sim.js')}\n${r('rules.js')}\n${r('layout.js')}\n${r('hand.js')}\n${r('celebrate.js')}\n${r('phasevoice.js')}\n${r('washsync.js')}\n${r('wash-interp.js')}\n</script>\n<script>\n${r('net.js')}\n</script>\n<script>window.__VOICE_VER__=${JSON.stringify(VOICE_VER)};</script>\n<script type="module">\n${wash}\n${pose}\n${predict}\n${autoshuffle}\n${callout}\n${kickui}\n${audioGate}\n${audioMix}\n${voiceChat}\n${mic}\n${r('app.js')}\n</script>\n</body>\n</html>\n`);
+function copyBackchannels() {
+  const srcRoot = '/cursor/stores/bot/backchannels';
+  if (!fs.existsSync(srcRoot)) return 0;
+  let n = 0;
+  for (const actor of ['hardy', 'lucy', 'xiaobao', 'tiffy', 'xiaobai', 'djallen']) {
+    const dir = path.join(srcRoot, actor);
+    if (!fs.existsSync(dir)) continue;
+    const dest = path.join(D, 'public/voices', actor);
+    fs.mkdirSync(dest, { recursive: true });
+    for (let i = 1; i <= 4; i++) {
+      const f = path.join(dir, 'bc_' + i + '.mp3');
+      if (!fs.existsSync(f)) continue;
+      fs.copyFileSync(f, path.join(dest, 'bc_' + i + '.mp3'));
+      n++;
+    }
+  }
+  return n;
+}
+const bcCopied = copyBackchannels();
+fs.writeFileSync(path.join(D, 'public/index.html'), `${r('head.html')}${r('sim.js')}\n${r('rules.js')}\n${r('layout.js')}\n${r('hand.js')}\n${r('celebrate.js')}\n${r('phasevoice.js')}\n${r('washsync.js')}\n${r('wash-interp.js')}\n</script>\n<script>\n${r('net.js')}\n</script>\n<script>window.__VOICE_VER__=${JSON.stringify(VOICE_VER)};</script>\n<script type="module">\n${wash}\n${pose}\n${predict}\n${autoshuffle}\n${callout}\n${kickui}\n${audioGate}\n${audioMix}\n${aiStream}\n${voiceChat}\n${mic}\n${r('app.js')}\n</script>\n</body>\n</html>\n`);
 const voices = path.join(D, 'public/voices');
 if (!fs.existsSync(path.join(voices, 'manifest.json'))) console.warn('public/voices 還沒放語音包');
-console.log('public/index.html 完成' + (VOICE_VER ? '  voices ' + VOICE_VER : ''));
+console.log('public/index.html 完成' + (VOICE_VER ? '  voices ' + VOICE_VER : '') + (bcCopied ? '  backchannels ' + bcCopied : ''));

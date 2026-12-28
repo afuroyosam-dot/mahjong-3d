@@ -28,7 +28,8 @@ export function makeAudioGate() {
     gameVoiceBusy: false,
     aiVoiceBusy: false,
     busyUntil: 0,
-    recentCallouts: []
+    recentCallouts: [],
+    recentAiLines: []
   };
 }
 
@@ -56,10 +57,39 @@ export function setAiVoiceBusy(gate, busy, now) {
   if (!busy) gate.busyUntil = now + AI_GATE_TAIL_MS;
 }
 
+export function noteAiSpeech(gate, now, text) {
+  if (!gate) return;
+  const line = String(text || '').trim();
+  if (!line) return;
+  gate.recentAiLines = gate.recentAiLines || [];
+  gate.recentAiLines.push({ text: line, at: now });
+  if (gate.recentAiLines.length > 8) gate.recentAiLines.splice(0, gate.recentAiLines.length - 8);
+}
+
+export function pruneAiLines(gate, now) {
+  if (!gate) return;
+  gate.recentAiLines = (gate.recentAiLines || []).filter(x => now - x.at <= ECHO_WINDOW_MS + 2500);
+}
+
+export function isAiSpeechEcho(gate, now, text) {
+  if (!gate) return false;
+  pruneAiLines(gate, now);
+  const raw = normSpeech(text);
+  if (!raw) return false;
+  for (const item of gate.recentAiLines || []) {
+    const line = normSpeech(item.text);
+    if (!line) continue;
+    if (raw === line) return true;
+    if (raw.length >= 2 && line.includes(raw)) return true;
+    if (line.length >= 2 && raw.includes(line) && raw.length <= line.length + 2) return true;
+  }
+  return false;
+}
+
 export function gateBusy(gate, now) {
   if (!gate) return false;
   pruneCallouts(gate, now);
-  return !!(gate.aiVoiceBusy || now < gate.busyUntil);
+  return now < gate.busyUntil;
 }
 
 export function pruneCallouts(gate, now) {
@@ -96,8 +126,9 @@ export function isBareCalloutSpeech(text) {
 }
 
 export function shouldAcceptSpeech(gate, now, text) {
-  if (gateBusy(gate, now)) return false;
+  if (gateBusy(gate, now) && !gate?.aiVoiceBusy) return false;
   if (isCalloutEcho(gate, now, text)) return false;
+  if (isAiSpeechEcho(gate, now, text)) return false;
   if (gate?.gameVoiceBusy && isBareCalloutSpeech(text)) return false;
   const t = String(text || '').trim();
   return t.length >= 1;

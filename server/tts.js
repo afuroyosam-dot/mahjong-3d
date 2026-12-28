@@ -1,4 +1,6 @@
 /* TTS：CUSTOM_TTS_URL 優先；否則 ElevenLabs Flash v2.5；都沒有就只出對話泡泡。 */
+import WebSocket from 'ws';
+
 export const VOICE_IDS = {
   xiaobao: 'H5cwfyNzXJCflQ525hPa',
   lucy: 'r4thHOi5MAZw256OxDPJ',
@@ -39,6 +41,145 @@ export function ttsProvider(opts = {}) {
   if (opts.customUrl ?? env.CUSTOM_TTS_URL) return 'custom';
   if (opts.apiKey ?? env.ELEVENLABS_API_KEY) return 'elevenlabs';
   return 'none';
+}
+
+export const TTS_STREAM_FORMAT = 'pcm_24000';
+export const TTS_STREAM_RATE = 24000;
+
+export function ttsStreamUrl(voiceId) {
+  return `wss://api.elevenlabs.io/v1/text-to-speech/${voiceId}/stream-input?model_id=eleven_flash_v2_5&output_format=pcm_24000&language_code=zh&inactivity_timeout=20`;
+}
+
+export function ttsBosMessage(apiKey) {
+  return {
+    text: ' ',
+    voice_settings: { stability: 0.45, similarity_boost: 0.75 },
+    generation_config: { chunk_length_schedule: [50, 90, 120, 160] },
+    xi_api_key: apiKey
+  };
+}
+
+export function canStreamTts(opts = {}) {
+  const env = opts.env || process.env;
+  if (opts.customUrl ?? env.CUSTOM_TTS_URL) return false;
+  return !!(opts.apiKey ?? env.ELEVENLABS_API_KEY);
+}
+
+function bindWs(ws, event, fn) {
+  if (typeof ws.on === 'function') ws.on(event, fn);
+  else ws['on' + event] = fn;
+}
+
+function wsSend(ws, obj) {
+  const raw = JSON.stringify(obj);
+  if (typeof ws.send === 'function') ws.send(raw);
+}
+
+export function openTtsStream(actor, opts = {}) {
+  const voiceId = VOICE_IDS[actor] || actor;
+  const apiKey = opts.apiKey ?? process.env.ELEVENLABS_API_KEY;
+  const WS = opts.WebSocket || WebSocket;
+  const timeout = opts.timeout ?? 8000;
+  const firstAudioMs = opts.firstAudioMs ?? 2800;
+  if (!voiceId || !apiKey) return Promise.reject(new Error('tts'));
+  return new Promise((resolve, reject) => {
+    let opened = false;
+    let settled = false;
+    let gotAudio = false;
+    let closed = false;
+    let aborted = false;
+    let doneSettled = false;
+    let doneResolve;
+    const done = new Promise(r => { doneResolve = r; });
+    const finishDone = info => {
+      if (doneSettled) return;
+      doneSettled = true;
+      doneResolve(info || { aborted, gotAudio });
+    };
+    let ws;
+    try {
+      ws = new WS(ttsStreamUrl(voiceId), { headers: { 'xi-api-key': apiKey } });
+    } catch (err) {
+      reject(err);
+      return;
+    }
+    const armAudioTimer = () => {
+      if (gotAudio || aborted) return;
+      clearTimeout(audioTimer);
+      audioTimer = setTimeout(() => { if (opened && !gotAudio && !aborted) failBeforeAudio(new Error('tts audio timeout')); }, firstAudioMs);
+    };
+    const session = {
+      sendText(chunk) {
+        if (closed || aborted) return;
+        const text = String(chunk || '');
+        if (!text) return;
+        armAudioTimer();
+        try { wsSend(ws, { text: text.endsWith(' ') ? text : text + ' ', try_trigger_generation: true }); } catch {}
+      },
+      end() {
+        if (closed || aborted) return;
+        armAudioTimer();
+        try { wsSend(ws, { text: '' }); } catch {}
+      },
+      abort() {
+        aborted = true;
+        closed = true;
+        try { ws.close(); } catch {}
+        finishDone({ aborted: true, gotAudio });
+      },
+      get gotAudio() { return gotAudio; },
+      done
+    };
+    const failBeforeAudio = err => {
+      if (gotAudio || aborted) return;
+      closed = true;
+      try { ws.close(); } catch {}
+      if (!settled) {
+        settled = true;
+        reject(err || new Error('tts ws'));
+      }
+      finishDone({ aborted: false, gotAudio: false, error: true });
+    };
+    const openTimer = setTimeout(() => { if (!opened) failBeforeAudio(new Error('tts open timeout')); }, timeout);
+    let audioTimer = 0;
+    bindWs(ws, 'open', () => {
+      opened = true;
+      clearTimeout(openTimer);
+      try { wsSend(ws, ttsBosMessage(apiKey)); } catch (err) { failBeforeAudio(err); return; }
+      if (!settled) { settled = true; resolve(session); }
+    });
+    bindWs(ws, 'message', raw => {
+      if (aborted) return;
+      let msg;
+      try { msg = JSON.parse(typeof raw === 'string' ? raw : String(raw?.data || raw || '')); } catch { return; }
+      if (msg?.audio) {
+        gotAudio = true;
+        clearTimeout(audioTimer);
+        opts.onAudio?.(String(msg.audio));
+      }
+      if (msg?.isFinal || msg?.is_final) {
+        closed = true;
+        try { ws.close(); } catch {}
+        finishDone({ aborted: false, gotAudio });
+      }
+    });
+    bindWs(ws, 'error', err => {
+      clearTimeout(openTimer);
+      clearTimeout(audioTimer);
+      if (!gotAudio) failBeforeAudio(err);
+      else opts.onError?.(err);
+    });
+    bindWs(ws, 'close', () => {
+      clearTimeout(openTimer);
+      clearTimeout(audioTimer);
+      closed = true;
+      if (!opened && !settled) {
+        settled = true;
+        reject(new Error('tts ws closed'));
+      }
+      finishDone({ aborted, gotAudio });
+    });
+  });
 }
 
 function cacheGet(key) {
