@@ -1,9 +1,10 @@
-// 防自觸：報牌／AI 語音播放中與 400ms 尾韻不可收音，並過濾剛唸過的牌名
+// 防自觸：AI 自己講話才暫停收音；報牌期間繼續聽，只丟掉純牌名回音
 import assert from 'node:assert';
 import {
   makeAudioGate, setGameVoiceBusy, setAiVoiceBusy, gateBusy, shouldAcceptSpeech,
-  isCalloutEcho, GATE_TAIL_MS, noteCallout, micHudLabel
+  isCalloutEcho, AI_GATE_TAIL_MS, noteCallout, micHudLabel
 } from '../src/audioGate.js';
+import { calloutGain, aiSpeakGain, CALLOUT_BASE_GAIN, CALLOUT_DUCK_GAIN, AI_CHAT_GAIN, aiHudLabel } from '../src/audioMix.js';
 
 const gate = makeAudioGate();
 assert.equal(gateBusy(gate, 0), false);
@@ -11,15 +12,13 @@ assert.equal(shouldAcceptSpeech(gate, 0, '阿雄你好'), true);
 
 setGameVoiceBusy(gate, true, 1000, 'm1');
 assert.equal(gate.gameVoiceBusy, true);
-assert.equal(gateBusy(gate, 1000), true);
-assert.equal(shouldAcceptSpeech(gate, 1100, '你好'), false, '報牌播放中不可收音');
+assert.equal(gateBusy(gate, 1000), false, '報牌播放中不可鎖死麥克風');
+assert.equal(shouldAcceptSpeech(gate, 1100, '你好啊今天手氣如何'), true, '報牌期間仍要收下真人句子');
+assert.equal(shouldAcceptSpeech(gate, 1100, '一萬'), false, '報牌期間的純牌名要當回音丟掉');
 
 setGameVoiceBusy(gate, false, 2000);
 assert.equal(gate.gameVoiceBusy, false);
-assert.equal(gateBusy(gate, 2000 + GATE_TAIL_MS - 1), true, '尾韻 400ms 仍要擋住');
-assert.equal(shouldAcceptSpeech(gate, 2000 + GATE_TAIL_MS - 10, '今天手氣如何'), false);
-assert.equal(gateBusy(gate, 2000 + GATE_TAIL_MS + 1), false);
-assert.equal(shouldAcceptSpeech(gate, 2000 + GATE_TAIL_MS + 1, '今天手氣如何'), true);
+assert.equal(shouldAcceptSpeech(gate, 2001, '今天手氣如何'), true);
 
 const echo = makeAudioGate();
 noteCallout(echo, 5000, 'p5');
@@ -32,12 +31,23 @@ const ai = makeAudioGate();
 setAiVoiceBusy(ai, true, 10);
 assert.equal(shouldAcceptSpeech(ai, 20, '小柔'), false, 'AI 聊天播放中不可收音');
 setAiVoiceBusy(ai, false, 100);
-assert.equal(gateBusy(ai, 100 + GATE_TAIL_MS - 1), true);
-assert.equal(gateBusy(ai, 100 + GATE_TAIL_MS + 1), false);
+assert.equal(gateBusy(ai, 100 + AI_GATE_TAIL_MS - 1), true);
+assert.equal(gateBusy(ai, 100 + AI_GATE_TAIL_MS + 1), false);
 
 assert.equal(micHudLabel(false, false, false, false), '麥克風關');
 assert.equal(micHudLabel(true, false, false, false), '麥克風開');
 assert.equal(micHudLabel(true, true, false, false), '播報中暫停收音');
 assert.equal(micHudLabel(true, false, true, false), '按住說話');
+
+assert.equal(CALLOUT_BASE_GAIN, 0.55);
+assert.equal(CALLOUT_DUCK_GAIN, 0.25);
+assert.equal(AI_CHAT_GAIN, 1.9);
+assert.equal(calloutGain(true, 1, false), 0.55);
+assert.equal(calloutGain(true, 1, true), 0.55 * 0.25);
+assert.equal(calloutGain(false, 1, false), 0);
+assert.equal(aiSpeakGain(1), 1.9);
+assert.equal(aiHudLabel('off'), 'AI 互動關');
+assert.equal(aiHudLabel('starting'), 'AI 啟動中…');
+assert.equal(aiHudLabel('ready'), 'AI 互動中');
 
 console.log('audio gate ok');

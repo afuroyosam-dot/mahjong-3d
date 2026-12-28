@@ -62,6 +62,10 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 .seat.talk .spk{display:inline-block}
 .seat .bub,.ps .bub{display:none;position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);width:max-content;max-width:12em;padding:4px 8px;border-radius:10px;background:#fff6e6;color:#3a0f1a;font-size:13px;font-weight:700;line-height:1.25;white-space:nowrap;box-shadow:0 6px 14px #0007;z-index:6}
 .seat .bub:not([hidden]),.ps .bub:not([hidden]){display:block}
+#aipower{min-width:5.8em;padding:6px 10px;font-size:13px;background:#3a0f1acc;color:var(--dim)}
+#aipower.starting{background:#8a5a12;color:#fff;animation:micpulse 1.1s ease-in-out infinite}
+#aipower.ready{background:#1c8a62;color:#fff}
+#aipower.error{background:#8a2233;color:#fff}
 #mic{min-width:5.6em;padding:6px 10px;font-size:13px}
 #mic.live{background:#1c8a62;color:#fff;animation:micpulse 1.1s ease-in-out infinite}
 #mic.gated{background:#8a5a12;color:#fff}
@@ -95,7 +99,7 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 #aimem li button{min-height:24px;min-width:24px;padding:0 6px;border-radius:6px;background:#3a0f1acc}
 .land #aimem .slot,.land #aimem details{padding:4px}
 .land #aimem input,.land #aimem select{min-height:28px;font-size:12px}
-.land #mic{min-width:4.8em;font-size:12px;padding:5px 8px}
+.land #mic,.land #aipower{min-width:4.8em;font-size:12px;padding:5px 8px}
 .seat .kick,.ps .kick{display:none;min-width:36px;min-height:36px;padding:0 8px;border-radius:8px;background:#c4212d;color:#fff;font:700 16px/1 var(--sans);box-shadow:none}
 .seat .kick{display:none!important;pointer-events:none!important}
 .ps.hostkick{pointer-events:auto}
@@ -258,6 +262,7 @@ body.shake #stage{animation:shake .42s ease-in-out}
     <button class="tile" id="playauto" hidden aria-pressed="false">自動代打</button>
     <select class="flat" id="voice2" aria-label="語音"></select>
     <button class="flat" id="mic" aria-pressed="false">麥克風關</button>
+    <button class="flat" id="aipower" aria-pressed="false">AI 互動關</button>
     <button class="flat" id="snd" aria-pressed="true" aria-expanded="false" aria-controls="sndpanel">聲音開</button>
   </div>
   <div id="sndpanel" hidden>
@@ -265,7 +270,7 @@ body.shake #stage{animation:shake .42s ease-in-out}
     <button type="button" id="micmode" aria-pressed="false">自由開麥</button>
     <label>人聲／牌咖聊天<input id="chatvol" type="range" min="0" max="100" value="100"></label>
     <label>報牌語音<input id="callvol" type="range" min="0" max="100" value="100"></label>
-    <button type="button" id="aichat" aria-pressed="true">AI 牌咖聊天 開</button>
+    <button type="button" id="aichat" aria-pressed="false">AI 互動關</button>
     <div id="aimem">
       <b>AI 記憶</b>
       <div class="memrow"><span>記憶碼</span><code id="memcode">—</code><button type="button" id="memcopy">複製</button></div>

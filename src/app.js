@@ -1436,7 +1436,7 @@ let ac, nz;
 function audio() { if (ac) { ac.resume?.(); warmVoices(); return; } try { ac = new AudioContext(); nz = ac.createBuffer(1, 2400, ac.sampleRate); const d = nz.getChannelData(0); let s = 11; for (let i = 0; i < d.length; i++) { s = s*16807 % 2147483647; d[i] = (s/1073741823-1)*Math.exp(-i/260); } ac.resume?.(); warmVoices(); } catch {} }
 let clackAt = 0;
 let duckGame = false, callVol = 1, chatVol = 1;
-function gameGain() { return (sound ? 1 : 0) * callVol * (duckGame ? 0.45 : 1); }
+function gameGain() { return calloutGain(sound, callVol, duckGame); }
 function clack(n, loud) {
   if (!sound || !ac) return;
   const t = ac.currentTime; if (t - clackAt < (isMobile() ? 0.04 : 0.028)) return; clackAt = t;
@@ -1838,6 +1838,10 @@ bindVoiceUi();
 micSys = makeMicSystem({
   sendRtc: m => window.claude?.table?.rtc?.(m),
   sendSpeech: text => window.claude?.table?.speech?.(text),
+  aiChatPref: on => window.claude?.table?.aiChat?.(on),
+  aiWarmup: () => window.claude?.table?.aiWarmup?.(),
+  tablePersonas: () => table?.G?.personas || [],
+  tableSeats: () => table?.G?.seats || [],
   memoryPref: (mem, memOn) => window.claude?.table?.memoryPref?.(mem, memOn),
   memoryWipe: mem => window.claude?.table?.memoryWipe?.(mem),
   localSeat: () => localSeat(),

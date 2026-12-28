@@ -8,7 +8,7 @@ import { WebSocketServer } from 'ws';
 import { loadEngine } from './src/engine.js';
 import { Table, nick } from './src/table.js';
 import { iceServersFromEnv, relayRtc, micSnapshot, dropSeat, humanSeatOf } from './server/rtc.js';
-import { makeDirector, warmupLlm, aiPublicStatus } from './server/aiChat.js';
+import { makeDirector, warmupLlm, aiPublicStatus, requestAiWarmup, setAiChatDemand } from './server/aiChat.js';
 import { transcribeScribe } from './server/tts.js';
 import {
   sanitizeMemoryId, deleteMemory, loadProfile, saveRoster, deleteMemoryEntry, publicMemoryView
@@ -49,6 +49,16 @@ const server = http.createServer(async (q, s) => {
   }
   if (p === '/api/ai-status') {
     s.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' }).end(JSON.stringify(aiPublicStatus()));
+    return;
+  }
+  if (p === '/api/ai-warmup') {
+    if (q.method !== 'POST') { s.writeHead(405).end(); return; }
+    try {
+      const body = await requestAiWarmup();
+      s.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' }).end(JSON.stringify(body));
+    } catch {
+      s.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' }).end(JSON.stringify({ ok: false, ...aiPublicStatus() }));
+    }
     return;
   }
   const json = (code, obj) => s.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' }).end(JSON.stringify(obj));
@@ -285,7 +295,8 @@ wss.on('connection', ws => {
       send(u, micSnapshot(tb));
       bumpTable(tb);
       castLobby();
-      warmupLlm().catch(() => {});
+      if (u.aiChatOn && !u.aiChatCounted) { setAiChatDemand(true); u.aiChatCounted = true; }
+      if (u.aiChatOn) warmupLlm().catch(() => {});
       return;
     }
     if (m.t === 'leave') {
@@ -296,6 +307,7 @@ wss.on('connection', ws => {
         bumpTable(tb);
         u.table = null; castLobby();
       }
+      if (u.aiChatCounted) { setAiChatDemand(false); u.aiChatCounted = false; }
       lobby.add(u.id); send(u, lobbyState());
       return;
     }
@@ -325,7 +337,7 @@ wss.on('connection', ws => {
       if (!r.ok) { send(u, { t: 'no', why: r.why || '不行' }); return; }
       if (r.broadcast) castTable(tb, r.broadcast);
       else if (r.toId) send(byId.get(r.toId), r.relay);
-      if (m.t === 'rtc_mic_state' && m.on) warmupLlm().catch(() => {});
+      if (m.t === 'rtc_mic_state' && m.on && u.aiChatOn) warmupLlm().catch(() => {});
       return;
     }
     if ((m.t === 'memory_pref' || m.t === 'memory_wipe') && u) {
@@ -341,8 +353,21 @@ wss.on('connection', ws => {
       }
       return;
     }
+    if ((m.t === 'ai_chat' || m.t === 'ai_warmup') && u) {
+      const on = m.t === 'ai_warmup' ? true : !(m.on === false || m.on === 0 || m.on === '0');
+      u.aiChatOn = on;
+      if (on && u.table && !u.aiChatCounted) { setAiChatDemand(true); u.aiChatCounted = true; }
+      if (!on && u.aiChatCounted) { setAiChatDemand(false); u.aiChatCounted = false; }
+      if (on) {
+        requestAiWarmup().then(st => send(u, { t: 'ai_ready', ...st })).catch(() => send(u, { t: 'ai_ready', ok: false, readyState: 'error' }));
+      } else {
+        send(u, { t: 'ai_ready', ok: true, readyState: 'idle', readyAt: 0 });
+      }
+      return;
+    }
     if (m.t === 'player_speech' && u.table) {
       const tb = tables.get(u.table); if (!tb) return;
+      if (!u.aiChatOn) return;
       if (humanSeatOf(tb, u.id) < 0) return;
       const now = Date.now();
       if (u.speechAt && now - u.speechAt < 900) return;
@@ -375,6 +400,8 @@ wss.on('connection', ws => {
     clearTimeout(early);
     if (!u || u.ws !== ws) return;
     u.ws = null; lobby.delete(u.id);
+    if (u.aiChatCounted) { setAiChatDemand(false); u.aiChatCounted = false; }
+    u.aiChatOn = false;
     if (u.table) { const tb = tables.get(u.table); dropVoice(tb, u.id); tb?.leave(u.id, false); bumpTable(tb); }
     u.bye = setTimeout(() => {
       const tb = u.table && tables.get(u.table);
@@ -395,7 +422,11 @@ setInterval(() => {
   for (const [code, tb] of tables) {
     tb.tick(dt);
     const evs = tb.drainChatEvents?.() || [];
-    for (const ev of evs) director.onGameEvent(tb, ev, payload => castTable(tb, payload)).catch(() => {});
+    const aiOn = [...tb.players.values()].some(p => {
+      const u = byId.get(p.id);
+      return u?.aiChatOn;
+    });
+    if (aiOn) for (const ev of evs) director.onGameEvent(tb, ev, payload => castTable(tb, payload)).catch(() => {});
     if (tb.closeIfDeserted()) { director.drop(code); tables.delete(code); castLobby(); continue; }
     const sim = tb.needsSim();
     if (!tb.dirty && !sim) continue;

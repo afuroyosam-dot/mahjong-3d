@@ -34,7 +34,10 @@ export function makeMicSystem(hooks = {}) {
   let micOn = false, ptt = storeGet('mj-ptt', '0') === '1', holding = false;
   let chatVol = +storeGet('mj-chat-vol', '1') || 1;
   let callVol = +storeGet('mj-call-vol', '1') || 1;
-  let aiChat = storeGet('mj-ai-chat', '1') !== '0';
+  let aiChat = storeGet('mj-ai-chat', '0') === '1';
+  let aiState = aiChat ? 'starting' : 'off';
+  let aiPoll = 0;
+  let greetedReady = false;
   let memoryId = ensurePlayerMemoryId();
   let memoryOn = window.__mjMemoryOn !== false;
   let wipeArmed = 0;
@@ -99,14 +102,12 @@ export function makeMicSystem(hooks = {}) {
   function noteGameVoice(busy, clip) {
     const now = performance.now();
     setGameVoiceBusy(gate, busy, now, clip);
-    if (busy) pauseListen();
-    else setTimeout(() => { if (!gateBusy(gate, performance.now())) resumeListen(); paintMicBtn(); }, GATE_TAIL_MS + 20);
     paintMicBtn();
   }
   function noteAiVoice(busy) {
     setAiVoiceBusy(gate, busy, performance.now());
     if (busy) pauseListen();
-    else setTimeout(() => { if (!gateBusy(gate, performance.now())) resumeListen(); paintMicBtn(); }, GATE_TAIL_MS + 20);
+    else setTimeout(() => { if (!gateBusy(gate, performance.now())) resumeListen(); paintMicBtn(); }, AI_GATE_TAIL_MS + 20);
     paintMicBtn();
   }
 
@@ -170,7 +171,7 @@ export function makeMicSystem(hooks = {}) {
     rec = new SR();
     rec.lang = 'zh-TW'; rec.continuous = true; rec.interimResults = false;
     rec.onresult = e => {
-      if (!micOn || gated() || (ptt && !holding)) return;
+      if (!micOn || gateBusy(gate, performance.now()) || (ptt && !holding)) return;
       const last = e.results[e.results.length - 1];
       const text = last?.[0]?.transcript || '';
       if (text) acceptText(text);
@@ -180,13 +181,18 @@ export function makeMicSystem(hooks = {}) {
     try { rec.start(); recOn = true; } catch { startVad(); }
   }
 
+  let silentSince = 0;
   function startVad() {
     if (vadTimer) return;
     vadTimer = setInterval(() => {
-      if (!micOn || gated() || (ptt && !holding) || !stream) return;
-      if (localLv > 0.07) beginChunk();
-      else if (mediaRec && mediaRec.state === 'recording' && localLv < 0.035) endChunk();
-    }, 180);
+      if (!micOn || (ptt && !holding) || !stream) return;
+      if (gate.aiVoiceBusy) return;
+      if (localLv > 0.07) { silentSince = 0; beginChunk(); }
+      else if (mediaRec && mediaRec.state === 'recording' && localLv < 0.035) {
+        if (!silentSince) silentSince = Date.now();
+        else if (Date.now() - silentSince >= 520) { silentSince = 0; endChunk(); }
+      }
+    }, 120);
   }
 
   function beginChunk() {
@@ -198,7 +204,7 @@ export function makeMicSystem(hooks = {}) {
       mediaRec.onstop = async () => {
         const blob = new Blob(chunks, { type: mediaRec?.mimeType || 'audio/webm' });
         mediaRec = null;
-        if (blob.size < 800 || gated()) return;
+        if (blob.size < 800 || gate.aiVoiceBusy) return;
         try {
           const r = await fetch('/api/stt', { method: 'POST', headers: { 'content-type': blob.type || 'audio/webm' }, body: blob });
           const j = await r.json();
@@ -235,7 +241,7 @@ export function makeMicSystem(hooks = {}) {
 
   function paintPanel() {
     const pttBtn = $('micmode'); if (pttBtn) { pttBtn.textContent = ptt ? '按住說話' : '自由開麥'; pttBtn.setAttribute('aria-pressed', ptt ? 'true' : 'false'); }
-    const ai = $('aichat'); if (ai) { ai.textContent = aiChat ? 'AI 牌咖聊天 開' : 'AI 牌咖聊天 關'; ai.setAttribute('aria-pressed', aiChat ? 'true' : 'false'); }
+    paintAiPower();
     if ($('chatvol')) $('chatvol').value = String(Math.round(chatVol * 100));
     if ($('callvol')) $('callvol').value = String(Math.round(callVol * 100));
     if ($('memcode')) $('memcode').textContent = maskMemoryId(memoryId);
@@ -268,7 +274,8 @@ export function makeMicSystem(hooks = {}) {
     });
     $('sndmaster')?.addEventListener('click', () => hooks.toggleSound?.());
     $('micmode')?.addEventListener('click', () => setPtt(!ptt));
-    $('aichat')?.addEventListener('click', () => { aiChat = !aiChat; storeSet('mj-ai-chat', aiChat ? '1' : '0'); paintPanel(); });
+    $('aichat')?.addEventListener('click', () => toggleAiChat());
+    $('aipower')?.addEventListener('click', () => toggleAiChat());
     $('memcopy')?.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(memoryId); hooks.note?.('記憶碼已複製，可在其他裝置貼上。'); }
       catch { hooks.note?.('記憶碼：' + memoryId); }
@@ -311,10 +318,11 @@ export function makeMicSystem(hooks = {}) {
     $('roster')?.addEventListener('input', onRosterEdit);
     $('memview')?.addEventListener('click', onMemoryDelete);
     $('memview')?.addEventListener('toggle', e => { if (e.target?.open) refreshMemoryUi(); }, true);
-    paintPanel(); paintMicBtn();
+    paintPanel(); paintMicBtn(); paintAiPower();
     chat.setVolume(chatVol);
     hooks.setChatVol?.(chatVol);
     hooks.setCallVol?.(callVol);
+    if (aiChat) toggleAiChat(true);
   }
 
   let templates = [];
@@ -431,6 +439,57 @@ export function makeMicSystem(hooks = {}) {
     } catch {}
   }
 
+  function paintAiPower() {
+    const label = aiHudLabel(aiChat ? aiState : 'off');
+    for (const id of ['aipower', 'aichat']) {
+      const btn = $(id); if (!btn) continue;
+      btn.textContent = label;
+      btn.setAttribute('aria-pressed', aiChat ? 'true' : 'false');
+      btn.classList.toggle('starting', aiChat && (aiState === 'starting' || aiState === 'warming'));
+      btn.classList.toggle('ready', aiChat && aiState === 'ready');
+      btn.classList.toggle('error', aiChat && aiState === 'error');
+    }
+  }
+
+  function greetReady() {
+    if (greetedReady) return;
+    greetedReady = true;
+    hooks.note?.('AI 互動聊天已就緒');
+    const personas = hooks.tablePersonas?.() || [];
+    const seats = hooks.tableSeats?.() || [];
+    const seat = personas.findIndex((n, s) => n && /^bot\d$/.test(seats[s] || ''));
+    if (seat >= 0) showBubble(seat, (personas[seat] || '牌咖') + '在聽', 2600);
+  }
+
+  async function pollAiReady() {
+    try {
+      const st = await fetch('/api/ai-status').then(r => r.json());
+      if (!aiChat) return;
+      if (st.readyState === 'ready') { aiState = 'ready'; paintAiPower(); greetReady(); return; }
+      if (st.readyState === 'error') { aiState = 'error'; paintAiPower(); return; }
+      aiState = st.readyState === 'warming' ? 'starting' : 'starting';
+      paintAiPower();
+    } catch {}
+    if (aiChat && aiState !== 'ready' && aiState !== 'error') aiPoll = setTimeout(pollAiReady, 700);
+  }
+
+  async function toggleAiChat(force) {
+    const next = force == null ? !aiChat : !!force;
+    aiChat = next;
+    storeSet('mj-ai-chat', aiChat ? '1' : '0');
+    clearTimeout(aiPoll);
+    if (!aiChat) {
+      aiState = 'off'; greetedReady = false; paintAiPower();
+      hooks.aiChatPref?.(false);
+      return;
+    }
+    aiState = 'starting'; greetedReady = false; paintAiPower();
+    hooks.aiChatPref?.(true);
+    hooks.aiWarmup?.();
+    try { await fetch('/api/ai-warmup', { method: 'POST' }); } catch {}
+    pollAiReady();
+  }
+
   async function playAiSpeak(msg) {
     if (!aiChat) { showBubble(msg.seat, msg.text, 2800); return; }
     const seat = msg.seat | 0;
@@ -450,19 +509,28 @@ export function makeMicSystem(hooks = {}) {
       const raw = Uint8Array.from(atob(msg.audioB64), c => c.charCodeAt(0));
       if (ac) {
         const buf = await ac.decodeAudioData(raw.buffer.slice(0));
-        const src = ac.createBufferSource(), g = ac.createGain();
-        src.buffer = buf; g.gain.value = chatVol; src.connect(g).connect(ac.destination); src.start();
+        const src = ac.createBufferSource(), g = ac.createGain(), comp = ac.createDynamicsCompressor();
+        src.buffer = buf; g.gain.value = aiSpeakGain(chatVol);
+        comp.threshold.value = -18; comp.knee.value = 12; comp.ratio.value = 3; comp.attack.value = 0.003; comp.release.value = 0.18;
+        src.connect(g).connect(comp).connect(ac.destination); src.start();
         aiSpeak[seat] = { until: performance.now() + buf.duration * 1000 + 200 };
         src.onended = done;
         return;
       }
       const a = new Audio(URL.createObjectURL(new Blob([raw], { type: 'audio/mpeg' })));
-      a.volume = chatVol; a.onended = done; await a.play();
+      a.volume = Math.min(1, aiSpeakGain(chatVol)); a.onended = done; await a.play();
     } catch { setTimeout(done, 1600); }
   }
 
   function onNet(msg) {
     if (!msg) return;
+    if (msg.t === 'ai_thinking') { showBubble(msg.seat, '…', 8000); return; }
+    if (msg.t === 'ai_ready') {
+      if (!aiChat) return;
+      if (msg.readyState === 'ready' || msg.ok) { aiState = 'ready'; paintAiPower(); greetReady(); }
+      else if (msg.readyState === 'error') { aiState = 'error'; paintAiPower(); }
+      return;
+    }
     if (msg.t === 'ai_speak') {
       playAiSpeak(msg);
       if (!$('sndpanel')?.hidden) setTimeout(refreshMemoryUi, 400);
@@ -493,6 +561,8 @@ export function makeMicSystem(hooks = {}) {
     get callVol() { return callVol; },
     get chatVol() { return chatVol; },
     get aiChat() { return aiChat; },
+    get aiState() { return aiState; },
+    toggleAiChat,
     get memoryId() { return memoryId; },
     get memoryOn() { return memoryOn; },
     gated, paintMicBtn

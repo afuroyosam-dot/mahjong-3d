@@ -135,7 +135,7 @@ assert.equal(afterDel.personas.hardy.facts.includes('事實B'), true);
 
 const spoken = [];
 let now = 2_000_000;
-const director = makeDirector({ now: () => now, rng: () => 0, tts: { apiKey: '' }, llm: { env: { MEMORY_DATA_DIR: dir } } });
+const director = makeDirector({ now: () => now, rng: () => 0.5, tts: { apiKey: '' }, llm: { env: { MEMORY_DATA_DIR: dir } } });
 table2.players.get(host2.id).memoryId = capId;
 table2.players.get(host2.id).memoryEnabled = true;
 await director.onPlayerSpeech(table2, '哈囉大家好', p => spoken.push(p), { memoryId: capId, memoryEnabled: true, nickname: '阿明', name: '阿明' });

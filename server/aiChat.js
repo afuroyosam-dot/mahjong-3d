@@ -21,8 +21,11 @@ export const ALL_PERSONAS = AI_TEMPLATES.map(t => ({
 }));
 
 export const ACTOR_FALLBACK = ['xiaobai', 'djallen', 'tiffy', 'hardy', 'lucy', 'xiaobao'];
-export const EVENT_COOLDOWN_MS = 14000;
+export const EVENT_COOLDOWN_MS = 7000;
 export const LLM_TIMEOUT_MS = 12000;
+export const LIVE_MAX_TOKENS = 60;
+export const FOLLOWUP_CHANCE = 0.4;
+export const KEEPALIVE_MS = 180000;
 
 const TILE = ['一萬', '二萬', '三萬', '四萬', '五萬', '六萬', '七萬', '八萬', '九萬', '一筒', '二筒', '三筒', '四筒', '五筒', '六筒', '七筒', '八筒', '九筒', '一條', '二條', '三條', '四條', '五條', '六條', '七條', '八條', '九條', '東風', '南風', '西風', '北風', '紅中', '發財', '白板'];
 const FLOWER = ['春', '夏', '秋', '冬', '梅', '蘭', '竹', '菊'];
@@ -44,6 +47,9 @@ const BANKS = {
     hu: ['哇靠放槍也太準了吧', '這張打出去是要送分喔', '放槍的那位今晚要請客'],
     zimo: ['自摸啦衝啊今晚旺', '自己摸自己的最過癮', '這張就是等我的啦'],
     kong: ['槓下去氣勢就來了', '開槓補牌搞不好有花', '槓一個給你們看看'],
+    chi: ['吃得好這張來得巧', '吃完快點出牌啦', '這口吃得漂亮'],
+    shuffle: ['洗牌洗大力一點', '這副等等看誰手氣旺', '重新洗過再來衝'],
+    round_start: ['開打啦今晚手氣旺', '牌抓好了衝啊', '這局誰先胡我看著'],
     pon: ['碰得好這張我等很久', '不要搶我要的牌啦', '碰完記得快點出牌'],
     flower: ['補花補到手軟最好', '花越多台越多衝啊', '這花來得正是時候'],
     flower_streak: ['連摸花牌也太扯', '花神附身了是不是', '再補下去要八仙啦'],
@@ -62,6 +68,9 @@ const BANKS = {
     hu: ['不要搶我的牌啦', '啊你這樣放槍我會怕', '這張打出去也太危險'],
     zimo: ['自摸了運氣來了耶', '自己摸到最開心了', '這張就是我求來的'],
     kong: ['槓了補牌搞不好有花', '開槓感覺運氣要轉了', '哇槓得好有氣勢'],
+    chi: ['吃走了人家也想要', '這口吃得好巧喔', '吃完要快點打嘛'],
+    shuffle: ['重新洗牌再求個運', '等等我先轉個方位', '洗好了希望摸到花'],
+    round_start: ['這局開始啦加油', '希望這把有花', '人家準備好了喔'],
     pon: ['不要搶我的牌啦', '那張人家也想要耶', '被碰走好心痛喔'],
     flower: ['哇摸到花超開心的', '花牌來了今天有望', '補花補運最好了'],
     flower_streak: ['又是花牌運氣爆棚', '連摸花是不是太旺了', '再來一張花我要尖叫'],
@@ -80,6 +89,9 @@ const BANKS = {
     hu: ['放槍。漂亮。', '那張不該打。', '送分送得很準。'],
     zimo: ['自摸。乾淨。', '自己摸到，沒話說。', '這張等很久了。'],
     kong: ['槓。補牌再說。', '開槓，風險也開了。', '槓完先看牌尾。'],
+    chi: ['吃。牌型動了。', '這口不便宜。', '吃完先看下家。'],
+    shuffle: ['重洗。重新記。', '洗完再算。', '牌序重來。'],
+    round_start: ['開局。先看三輪。', '牌抓好了。', '這局重新算。'],
     pon: ['碰。節奏斷了。', '這碰不便宜。', '拿走可以，別後悔。'],
     flower: ['花。台數加上去。', '補花，繼續。', '花不傷手，繼續摸。'],
     flower_streak: ['連花。少見。', '花連著來，牌型要變。', '再補下去要小心花胡。'],
@@ -98,6 +110,9 @@ const BANKS = {
     hu: ['放槍也要看對象啊', '這張打出去阿姨都替你急', '下次小心一點喔'],
     zimo: ['自摸了今晚吃香的', '自己摸到最省事', '這張就是等阿姨的'],
     kong: ['槓下去補牌看看', '開槓氣勢要夠', '槓一個給你們瞧瞧'],
+    chi: ['這口阿姨先吃下', '吃完記得快點打', '吃得好巧喔'],
+    shuffle: ['重新洗過再來', '洗牌阿姨幫你看風水', '這副重新開始'],
+    round_start: ['開打了吃飽沒', '這局慢慢打', '牌抓好了開始'],
     pon: ['這張阿姨先拿走', '碰完記得快點打', '不要跟阿姨搶牌啦'],
     flower: ['花牌來了補個運', '摸到花心情就好', '補花補運最好'],
     flower_streak: ['又是花牌阿姨笑了', '連摸花今晚有望', '花這麼多台數要小心'],
@@ -116,6 +131,9 @@ const BANKS = {
     hu: ['放槍是什麼意思啊', '這張很危險嗎', '啊我是不是講錯話'],
     zimo: ['自摸是自己摸到對吧', '我自己摸到了耶', '這樣也算自摸喔'],
     kong: ['槓是四張一樣對吧', '我開槓了耶', '槓完還要再摸嗎'],
+    chi: ['吃是拿上家的牌對吧', '我也可以吃嗎', '吃走了沒關係'],
+    shuffle: ['又要洗牌了嗎', '我來幫忙洗', '重新開始我比較懂'],
+    round_start: ['開始了嗎我準備好了', '這局我會比較專心', '大家加油喔'],
     pon: ['碰碰碰我學會了', '這張我可以拿走嗎', '被碰走了沒關係'],
     flower: ['花牌是要補花對吧', '我又摸到花了', '花牌好好看'],
     flower_streak: ['又是花我運氣好好', '連摸花是不是很厲害', '再來一張花我要拍手'],
@@ -134,6 +152,9 @@ const BANKS = {
     hu: ['放槍這球太精彩', '這張打出去全場譁然', '導播請重播這一槍'],
     zimo: ['自摸現場直接沸騰', '自己摸到最有舞台', '這張就是今晚主打'],
     kong: ['開槓燈光打起來', '槓下去節奏整個炸', '補牌看看有沒有彩蛋'],
+    chi: ['吃得好現場給掌聲', '這口吃出節奏', '吃完繼續炒熱'],
+    shuffle: ['重新洗牌燈光再亮', '這副重開一場', '洗好了準備炸場'],
+    round_start: ['開打啦全場就位', '今晚這一局開始', '麥克風交給牌桌'],
     pon: ['碰得好全場一起喊', '這碰太有舞台效果', '拿走這張氣氛到位'],
     flower: ['花牌登場掌聲一下', '補花就像安可一樣', '這花來得正是時候'],
     flower_streak: ['連花連花現場失控', '花神降臨今晚太旺', '再來一張我要放煙火'],
@@ -326,18 +347,28 @@ export function eventIntent(type) {
   if (type === 'zimo') return 'zimo';
   if (type === 'kong') return 'kong';
   if (type === 'pon') return 'pon';
+  if (type === 'chi') return 'chi';
   if (type === 'flower') return 'flower';
   if (type === 'flower_streak') return 'flower_streak';
   if (type === 'draw') return 'draw';
   if (type === 'lian') return 'lian';
+  if (type === 'shuffle') return 'shuffle';
+  if (type === 'round_start') return 'round_start';
   return 'idle';
+}
+
+export function eventCooldownMs(level = '適中') {
+  if (level === '安靜') return 11000;
+  if (level === '愛嘴') return 4500;
+  return EVENT_COOLDOWN_MS;
 }
 
 export function banterChance(type, level = '適中') {
   const quiet = level === '安靜';
   const loud = level === '愛嘴';
-  if (type === 'pon') return quiet ? 0.08 : loud ? 0.7 : 0.3;
-  if (type === 'flower') return quiet ? 0.12 : loud ? 0.8 : 0.45;
+  if (type === 'pon' || type === 'chi') return quiet ? 0.18 : loud ? 0.85 : 0.65;
+  if (type === 'flower') return quiet ? 0.2 : loud ? 0.9 : 0.65;
+  if (type === 'shuffle' || type === 'round_start') return quiet ? 0.2 : loud ? 0.75 : 0.5;
   if (['hu', 'zimo', 'kong', 'flower_streak', 'draw', 'lian'].includes(type)) return quiet ? 0.4 : 1;
   return 0;
 }
@@ -413,7 +444,9 @@ export function aiPublicStatus(env = process.env) {
   return {
     llmProvider: selectLlmProvider(env).provider,
     ttsProvider: ttsProvider({ env }),
-    memoryEnabled: true
+    memoryEnabled: true,
+    readyState,
+    readyAt
   };
 }
 
@@ -427,11 +460,12 @@ export function buildLlmMessages(persona, ctx, userText, event, memoryBlock = ''
     '只用台灣繁體中文口語，回 1 到 2 句，大約 10 到 30 字。',
     '可以吐槽、講風水、催出牌，但禁止提到任何人的手牌、牌牆內容或未公開的牌。',
     '只能根據公開資訊：捨牌、明牌、花牌、分數、莊家、圈風、剩牌數。',
+    '先直接回答或吐槽玩家剛剛說的話，用台灣麻將口語，不要用空泛場面話帶過。',
     '若記得這位玩家的暱稱、玩笑或恩怨，就自然帶一句，口氣像真人牌咖。',
     memoryBlock ? ('你記得的事：\n' + memoryBlock) : '這桌先用公開氣氛聊天，不要假裝記得私事。',
     '公開桌況：' + JSON.stringify(ctx)
   ].filter(Boolean).join('\n');
-  const user = (event ? ('剛剛發生：' + event) : ('玩家說：' + userText)) + '\n只輸出那一句台詞，不要引號，不要解釋。';
+  const user = (event ? ('剛剛發生：' + event) : ('玩家說：' + userText)) + '\n先接住這句話再回，只輸出那一句台詞，不要引號，不要解釋。';
   return { system, user, prompt: system + '\n' + user };
 }
 
@@ -469,6 +503,7 @@ export async function callLlm(promptOrMessages, opts = {}) {
   const timeout = opts.timeout ?? llmTimeoutMs(env);
   const selected = selectLlmProvider(env);
   if (selected.provider === 'fallback') return '';
+  markLlmUsed();
   const system = typeof promptOrMessages === 'object' ? String(promptOrMessages.system || '') : '';
   const user = typeof promptOrMessages === 'object' ? String(promptOrMessages.user || promptOrMessages.prompt || '') : String(promptOrMessages || '');
   const prompt = system ? (system + '\n' + user) : user;
@@ -478,7 +513,7 @@ export async function callLlm(promptOrMessages, opts = {}) {
     return res.json();
   };
   if (selected.provider === 'runpod' || selected.provider === 'xai' || selected.provider === 'openai') {
-    const data = await tryJson(selected.url, selected.headers, openAiBody(selected.model, system || '你是台灣麻將牌咖。', user || prompt, opts.maxTokens || 80));
+    const data = await tryJson(selected.url, selected.headers, openAiBody(selected.model, system || '你是台灣麻將牌咖。', user || prompt, opts.maxTokens || LIVE_MAX_TOKENS));
     return String(data?.choices?.[0]?.message?.content || '').trim();
   }
   if (selected.provider === 'gemini') {
@@ -491,7 +526,7 @@ export async function callLlm(promptOrMessages, opts = {}) {
   if (selected.provider === 'anthropic') {
     const data = await tryJson(selected.url, selected.headers, {
       model: selected.model,
-      max_tokens: opts.maxTokens || 80,
+      max_tokens: opts.maxTokens || LIVE_MAX_TOKENS,
       system: system || undefined,
       messages: [{ role: 'user', content: user || prompt }]
     });
@@ -502,22 +537,51 @@ export async function callLlm(promptOrMessages, opts = {}) {
 
 let warmupAt = 0;
 let warmupInflight = null;
-export function resetWarmupState() { warmupAt = 0; warmupInflight = null; }
+let readyState = 'idle';
+let readyAt = 0;
+let lastLlmAt = 0;
+let keepaliveTimer = 0;
+let aiChatUsers = 0;
+export function resetWarmupState() {
+  warmupAt = 0; warmupInflight = null; readyState = 'idle'; readyAt = 0; lastLlmAt = 0;
+  if (keepaliveTimer) { clearInterval(keepaliveTimer); keepaliveTimer = 0; }
+  aiChatUsers = 0;
+}
+
+export function llmReadySnapshot() {
+  return { readyState, readyAt, lastLlmAt };
+}
+
+function markLlmUsed() { lastLlmAt = Date.now(); }
 
 export async function warmupLlm(opts = {}) {
   const env = opts.env || process.env;
   const selected = selectLlmProvider(env);
-  if (selected.provider === 'fallback') return false;
+  if (selected.provider === 'fallback') {
+    readyState = 'ready';
+    readyAt = Date.now();
+    return true;
+  }
   const now = Date.now();
   const gap = opts.gapMs ?? 45000;
   if (warmupInflight) return warmupInflight;
-  if (warmupAt && now - warmupAt < gap) return true;
-  warmupAt = now;
+  if (warmupAt && now - warmupAt < gap && readyState === 'ready') return true;
+  readyState = 'warming';
   warmupInflight = (async () => {
     try {
-      await callLlm({ system: 'warmup', user: '嗯' }, { ...opts, env, timeout: opts.timeout ?? Math.max(llmTimeoutMs(env), 20000), maxTokens: 1 });
-      return true;
+      const line = await callLlm({ system: 'warmup', user: '嗯' }, { ...opts, env, timeout: opts.timeout ?? Math.max(llmTimeoutMs(env), 20000), maxTokens: 1 });
+      const ok = line !== undefined;
+      if (ok) {
+        warmupAt = Date.now();
+        readyState = 'ready';
+        readyAt = warmupAt;
+        markLlmUsed();
+        return true;
+      }
+      readyState = 'error';
+      return false;
     } catch {
+      readyState = 'error';
       return false;
     } finally {
       warmupInflight = null;
@@ -525,6 +589,35 @@ export async function warmupLlm(opts = {}) {
   })();
   return warmupInflight;
 }
+
+export async function requestAiWarmup(opts = {}) {
+  const ok = await warmupLlm(opts);
+  return { ok: !!ok, ...aiPublicStatus(opts.env || process.env) };
+}
+
+export function setAiChatDemand(on, opts = {}) {
+  aiChatUsers = Math.max(0, aiChatUsers + (on ? 1 : -1));
+  if (aiChatUsers > 0) startKeepalive(opts);
+  else stopKeepalive();
+  if (!on && aiChatUsers === 0 && readyState !== 'warming') readyState = readyState === 'ready' ? 'ready' : 'idle';
+}
+
+function startKeepalive(opts = {}) {
+  if (keepaliveTimer) return;
+  keepaliveTimer = setInterval(() => {
+    if (aiChatUsers <= 0) { stopKeepalive(); return; }
+    if (Date.now() - lastLlmAt < KEEPALIVE_MS - 5000) return;
+    warmupLlm({ ...opts, gapMs: 1000 }).catch(() => {});
+  }, opts.keepaliveMs || KEEPALIVE_MS);
+  if (keepaliveTimer.unref) keepaliveTimer.unref();
+}
+
+function stopKeepalive() {
+  if (keepaliveTimer) clearInterval(keepaliveTimer);
+  keepaliveTimer = 0;
+}
+
+export function aiChatDemand() { return aiChatUsers; }
 
 function humanPlayers(table) {
   const seats = table?.G?.seats || [];
@@ -599,14 +692,33 @@ export function makeDirector(opts = {}) {
     sendSpeak?.(payload);
     return payload;
   }
-  async function replyText(table, persona, userText, event, memoryBlock = '') {
+    async function replyText(table, persona, userText, event, memoryBlock = '') {
     const st = room(table.code);
     const ctx = publicContextFromTable(table, st.chat);
     const messages = buildLlmMessages(persona, ctx, userText, event, memoryBlock);
     let line = '';
-    try { line = clipLine(await callLlm(messages, opts.llm || {})); } catch { line = ''; }
+    try { line = clipLine(await callLlm(messages, { ...(opts.llm || {}), maxTokens: LIVE_MAX_TOKENS })); } catch { line = ''; }
     if (!line) line = fallbackReply(persona, event ? eventIntent(event) : detectIntent(userText), st.recent, nowFn());
     return line;
+  }
+  function maybeFollowUp(table, firstSeat, sendSpeak, cue) {
+    if (rng() >= FOLLOWUP_CHANCE) return;
+    const bots = assignPersonas(table).map((p, s) => p ? s : -1).filter(s => s >= 0 && s !== firstSeat);
+    if (!bots.length) return;
+    const seat = bots[Math.abs((nowFn() + firstSeat) | 0) % bots.length];
+    const st = room(table.code);
+    const wait = Math.max(500, (st.speakingUntil || 0) - nowFn() + 180);
+    const timer = setTimeout(async () => {
+      try {
+        const persona = assignPersonas(table)[seat];
+        if (!persona) return;
+        const pack = speakerMemory(table, null);
+        const memoryBlock = pack.mem ? memoryPromptBlock(pack.mem, memoryActor(persona)) : '';
+        const line = await replyText(table, persona, cue || '接一句', '', memoryBlock);
+        await speak(table, seat, line, sendSpeak);
+      } catch {}
+    }, wait);
+    if (timer.unref) timer.unref();
   }
   async function rememberSpeech(table, speaker, persona, userText, reply) {
     const pack = speakerMemory(table, speaker);
@@ -677,11 +789,13 @@ export function makeDirector(opts = {}) {
       const seat = pickReplySeat(table, clean, st.lastReplySeat);
       if (seat < 0) return null;
       const persona = assignPersonas(table)[seat];
+      sendSpeak?.({ t: 'ai_thinking', seat, name: persona?.name || '' });
       const pack = speakerMemory(table, speaker);
       const memoryBlock = pack.mem ? memoryPromptBlock(pack.mem, memoryActor(persona)) : '';
       const line = await replyText(table, persona, clean, '', memoryBlock);
       const spoken = await speak(table, seat, line, sendSpeak);
       rememberSpeech(table, speaker, persona, clean, spoken?.text || line).catch?.(() => {});
+      maybeFollowUp(table, seat, sendSpeak, clean);
       return spoken;
     },
     async onGameEvent(table, ev, sendSpeak) {
@@ -689,25 +803,28 @@ export function makeDirector(opts = {}) {
       rememberRound(table, ev).catch?.(() => {});
       const st = room(table.code);
       const now = nowFn();
-      if (now - st.lastEventAt < EVENT_COOLDOWN_MS) return null;
-      if (now < st.speakingUntil) return null;
-      if (now - st.lastHumanAt < 4000) return null;
       const preview = assignPersonas(table);
       const previewSeat = preview.map((p, s) => p ? s : -1).find(s => s >= 0);
       const level = preview[previewSeat]?.banter || '適中';
+      if (now - st.lastEventAt < eventCooldownMs(level)) return null;
+      if (now < st.speakingUntil) return null;
+      if (now - st.lastHumanAt < 4000) return null;
       if (!shouldBanterEvent(ev.type, rng, level)) return null;
       const bots = assignPersonas(table).map((p, s) => p ? s : -1).filter(s => s >= 0);
       if (!bots.length) return null;
       let seat = bots.find(s => s !== ev.seat);
       if (ev.type === 'hu' || ev.type === 'zimo') seat = bots.includes(ev.seat) ? ev.seat : (bots[0]);
-      if (ev.type === 'pon' && bots.includes(ev.from)) seat = ev.from;
+      if ((ev.type === 'pon' || ev.type === 'chi') && bots.includes(ev.from)) seat = ev.from;
       if (seat == null || seat < 0) seat = bots[0];
       const persona = assignPersonas(table)[seat];
+      sendSpeak?.({ t: 'ai_thinking', seat, name: persona?.name || '' });
       const pack = speakerMemory(table, null);
       const memoryBlock = pack.mem ? memoryPromptBlock(pack.mem, memoryActor(persona)) : '';
       const line = await replyText(table, persona, '', ev.type, memoryBlock);
       st.lastEventAt = now;
-      return speak(table, seat, line, sendSpeak);
+      const spoken = await speak(table, seat, line, sendSpeak);
+      if (['hu', 'zimo', 'kong'].includes(ev.type)) maybeFollowUp(table, seat, sendSpeak, ev.type);
+      return spoken;
     }
   };
 }
@@ -739,11 +856,16 @@ export function diffChatEvents(prev, next, flowerRun) {
     }
     if ((next.lian | 0) >= 2) events.push({ type: 'lian', n: next.lian });
   }
+  if (prev && next.ph !== prev.ph) {
+    if (next.ph === 2) events.push({ type: 'shuffle' });
+    if (next.ph === 13) events.push({ type: 'round_start' });
+  }
   if (prev) {
     for (let s = 0; s < 4; s++) {
       const a = prev.melds?.[s] || '', b = next.melds?.[s] || '';
       if (b.length > a.length) {
         const t = b[b.length - 1];
+        if (t === 'c') events.push({ type: 'chi', seat: s });
         if (t === 'p') events.push({ type: 'pon', seat: s });
         if (t === 'k' || t === 'a' || t === 'j') events.push({ type: 'kong', seat: s });
       } else {
