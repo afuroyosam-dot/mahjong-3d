@@ -21,6 +21,7 @@ export async function loadEngine() {
     'deal', 'flowerStep', 'options', 'act', 'resolve', 'settle', 'wallOrder', 'bot',
     'encE', 'decE', 'limit', 'isFl', 'byKind', 'kOf',
     'layoutRow', 'layoutRowTuples', 'layoutHits', 'railHits', 'wallTilesForSeat', 'localHandVisual',
+    'discardYawFromQ', 'discardFromPose', 'discardFaceUp', 'discardNeedsNudge', 'nearestDiscardSpot', 'settleDiscardPose',
     'LAY_HAND_BOOST', 'LAY_U_LIM', 'LAY_HAND_O', 'LAY_FLAT_O', 'LAY_FLAT_O1', 'LAY_FLAT_O2', 'LAY_FLAT_U', 'LAY_FLAT_U_SHIFT', 'LAY_SIDE_INNER',
     'stableHandScale', 'stableHandVisual', 'handSpan17', 'fitHandScaleToView'
   ].join(',');

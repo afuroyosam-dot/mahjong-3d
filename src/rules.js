@@ -76,7 +76,7 @@ const kOf = kindOf, byKind = (a, b) => kOf(a) - kOf(b) || a - b, isFl = i => kOf
 const limit = E => 16 + (on(E.rule, 'kongres') ? E.kc : 0), canDraw = E => E.w.length > limit(E);
 const tail = E => { const n = E.w.length, i = E.tt % 2 === 0 && n > 1 ? n - 2 : n - 1; E.tt++; return E.w.splice(i, 1)[0]; };
 function deal(order, dl, lian, wind, rule) {
-  const E = { q: 1, s: 'act', t: dl, dl, lian, wind, rule, w: order.slice(), h: [[],[],[],[]], f: [[],[],[],[]], m: [[],[],[],[]], d: [], dr: -1, l: -1, lf: -1, tt: 0, kc: 0, ms: [0,0,0,0], nd: -1, nz: 0, ak: 0, fst: 1, fd: [1,1,1,1], rs: {}, r: null };
+  const E = { q: 1, s: 'act', t: dl, dl, lian, wind, rule, w: order.slice(), h: [[],[],[],[]], f: [[],[],[],[]], m: [[],[],[],[]], d: [], dw: [], dr: -1, l: -1, lf: -1, tt: 0, kc: 0, ms: [0,0,0,0], nd: -1, nz: 0, ak: 0, fst: 1, fd: [1,1,1,1], rs: {}, r: null };
   const seq = [];
   for (let r = 0; r < 4; r++) for (let s = 0; s < 4; s++) { const ids = E.w.splice(0, 4); E.h[(dl+s) % 4].push(...ids); seq.push(ids); }
   const d = E.w.shift(); E.h[dl].push(d); seq.push([d]);
@@ -104,7 +104,7 @@ function take(E, p, back) { // 摸到花先停在 'hua'，由 flowerStep 亮花�
 function options(E, p) {
   const h = E.h[p], c = cnt(h), need = 5 - E.m[p].length;
   if (E.s === 'draw') return E.t === p ? { draw: 1 } : null;
-  if (E.s === 'act') { if (E.t !== p) return null; const o = { d: 1 }; if (E.dr >= 0) { if (!E.nz && wins(c, need)) o.hu = 1;
+  if (E.s === 'act') { if (E.t !== p) return null; const o = { d: 1 }; if (E.dr >= 0) { if (wins(c, need)) o.hu = 1;
     if (canDraw(E)) { const a = c.map((n, k) => n === 4 ? k : -1).filter(k => k >= 0), j = E.m[p].filter(m => m.t === 'p' && c[kOf(m.i[0])]).map(m => kOf(m.i[0])); if (a.length + j.length) o.kong = [...a, ...j]; } } return o; }
   if ((E.s === 'claim' || E.s === 'rob') && p !== E.lf && !E.rs[p]) { const k = kOf(E.l), o = {}; c[k]++; if (!E.ms[p] && wins(c, need)) o.hu = 1; c[k]--;
     if (E.s === 'claim' && canDraw(E)) { if (c[k] > 1) o.pon = 1; if (c[k] > 2 && p !== (E.lf+1) % 4) o.kan = 1; // 下家不可槓上家打出的牌
@@ -117,7 +117,7 @@ function act(E, p, a, v) { // 回傳是否合法
   const o = options(E, p); if (!o || E.r) return false;
   if (a === 'draw' && o.draw) { E.ak = 0; E.nz = 0; take(E, p); E.q++; return true; }
   if (a === 'd' && o.d) { const i = E.h[p].indexOf(v); if (i < 0 || (kOf(v) === E.nd && E.h[p].some(j => kOf(j) !== E.nd))) return false;
-    E.h[p].splice(i, 1); E.h[p].sort(byKind); E.d.push(v); Object.assign(E, { l: v, lf: p, dr: -1, nd: -1, nz: 0, ak: 0, s: 'claim', rs: {} }); E.fd[p] = 0; E.q++; return true; }
+    E.h[p].splice(i, 1); E.h[p].sort(byKind); E.d.push(v); (E.dw ||= []).push(p); Object.assign(E, { l: v, lf: p, dr: -1, nd: -1, nz: 0, ak: 0, s: 'claim', rs: {} }); E.fd[p] = 0; E.q++; return true; }
   if (E.s === 'act' && a === 'hu' && o.hu) { win(E, [p], true); return true; }
   if (E.s === 'act' && a === 'kong' && o.kong?.includes(v)) { const m = E.m[p].find(m => m.t === 'p' && kOf(m.i[0]) === v);
     if (m) { const i = pull(E, p, v, 1)[0]; Object.assign(E, { l: i, lf: p, s: 'rob', rs: {}, dr: -1 }); }
@@ -137,12 +137,12 @@ function resolve(E, force) { // 有人喊牌或時間到時呼叫；處理完回
   if (hu.length) { if (on(E.rule, 'multi')) { if (ph.length) return false; } else { if (ph.some(p => ord.indexOf(p) < ord.indexOf(hu[0]))) return false; hu = [hu[0]]; } win(E, hu, false); return true; }
   if (ph.length) return false;
   if (E.s === 'rob') { const p = E.lf, m = E.m[p].find(m => m.t === 'p' && kOf(m.i[0]) === kOf(E.l)); m.t = 'j'; m.i.push(E.l); E.l = -1; kong(E, p, 0); E.q++; return true; }
-  const k = kOf(E.l), grab = (p, t, ids) => { E.d.splice(E.d.indexOf(E.l), 1); E.m[p].push({ t, i: ids }); E.fst = 0; E.fd[p] = 0; Object.assign(E, { s: 'act', t: p, dr: -1, nz: 0, ak: 0, nd: -1 }); };
+  const k = kOf(E.l), grab = (p, t, ids) => { const di = E.d.indexOf(E.l); if (di >= 0) { E.d.splice(di, 1); if (Array.isArray(E.dw)) E.dw.splice(di, 1); } E.m[p].push({ t, i: ids }); E.fst = 0; E.fd[p] = 0; Object.assign(E, { s: 'act', t: p, dr: -1, nz: 0, ak: 0, nd: -1 }); };
   for (const p of ord) {
     const o = pending(p);
     if (o && (o.hu || o.pon || o.kan)) return false; // 上位還沒決定胡／碰／槓時，不可讓下位先吃走
     if (said(p, 'pon')) { grab(p, 'p', [...pull(E, p, k, 2), E.l]); E.l = -1; E.q++; return true; }
-    if (said(p, 'kan')) { grab(p, 'k', [...pull(E, p, k, 3), E.l]); E.l = -1; kong(E, p, 1); E.q++; return true; }
+    if (said(p, 'kan')) { grab(p, 'k', [...pull(E, p, k, 3), E.l]); E.l = -1; kong(E, p, 0); E.q++; return true; }
   }
   if (pend.some(x => x[1].pon || x[1].kan || x[1].hu)) return false;
   const c = ord.find(p => said(p, 'chi'));

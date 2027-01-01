@@ -167,6 +167,16 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 #autob[aria-pressed=true]{background:var(--jade2);color:var(--ink)}
 #playauto{min-width:108px;padding:8px 12px;font-size:15px}
 #playauto[aria-pressed=true]{background:var(--jade2);color:var(--ink)}
+#quickhud{position:absolute;left:max(8px,env(safe-area-inset-left));bottom:max(86px,calc(env(safe-area-inset-bottom) + 72px));display:flex;flex-direction:column;gap:6px;z-index:6;pointer-events:none}
+#quickhud[hidden]{display:none!important}
+#quickhud button{pointer-events:auto;min-height:32px;padding:5px 10px;font-size:12px;border-radius:999px;box-shadow:0 4px 10px #0007}
+#quickhud #playauto{min-width:0;padding:5px 10px;font-size:12px}
+#quickhud #autowait{min-height:32px}
+.land #quickhud{left:max(8px,env(safe-area-inset-left));bottom:max(78px,calc(env(safe-area-inset-bottom) + 64px))}
+.rot #quickhud{left:max(8px,env(safe-area-inset-top));bottom:max(78px,calc(env(safe-area-inset-right) + 64px))}
+#winhint{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);z-index:7;pointer-events:none;padding:8px 16px;border-radius:14px;background:#c8202ef2;color:#fff;font:900 28px/1.1 var(--serif);box-shadow:0 8px 22px #0008}
+#winhint[hidden]{display:none!important}
+.land #winhint{font-size:24px;top:40%}
 /* 橫式：控制列靠兩側，桌面佔滿中間 */
 .land #dock{inset:0;padding:0;display:block}
 .land #dockrow{position:static;display:block;pointer-events:none}
@@ -427,8 +437,8 @@ body.shake #stage{animation:shake .42s ease-in-out}
     <div class="setsec" id="setplay">
       <b>對局輔助</b>
       <button class="tile" id="sortb" hidden aria-pressed="true">自動理牌</button>
-      <button class="tile" id="playauto" hidden aria-pressed="false">自動代打off</button>
-      <button type="button" id="autowait" hidden aria-pressed="false" title="聽牌時自動打出摸牌"><span class="awlab">自動等胡</span><span class="awsw" aria-hidden="true"><i></i></span><span class="awst">OFF</span></button>
+      <button class="tile" id="playautoSet" hidden aria-pressed="false">自動代打off</button>
+      <button type="button" id="autowaitSet" hidden aria-pressed="false" title="聽牌時自動打出摸牌"><span class="awlab">自動等胡</span><span class="awsw" aria-hidden="true"><i></i></span><span class="awst">OFF</span></button>
       <div id="auto" hidden><button class="tile" id="autob" aria-pressed="false">自動代搓</button></div>
       <button class="flat" id="endroom" hidden>結束房間</button>
     </div>
@@ -461,6 +471,11 @@ body.shake #stage{animation:shake .42s ease-in-out}
   <div id="rules" role="dialog" aria-label="這桌的規則" hidden></div>
   <p id="dtip" role="status" hidden></p>
   <div id="play"><div id="acts"></div><div id="clock" hidden><span></span></div></div>
+  <div id="winhint" role="status" hidden>自摸</div>
+  <div id="quickhud" hidden>
+    <button class="tile" id="playauto" hidden aria-pressed="false">自動代打off</button>
+    <button type="button" id="autowait" hidden aria-pressed="false" title="聽牌時自動打出摸牌"><span class="awlab">自動等胡</span><span class="awsw" aria-hidden="true"><i></i></span><span class="awst">OFF</span></button>
+  </div>
   <div id="hua" role="status" hidden><span></span><b>補花</b><div></div></div>
   <div id="da" role="status" hidden><span class="who"><b></b><em></em></span><span class="tiles"></span></div>
   <div id="sayb" role="status" hidden></div>

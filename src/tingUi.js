@@ -1,5 +1,5 @@
 /* 本機聽牌提示與自動等胡：只畫在自己的畫面上，不送任何網路訊息。 */
-let tingAutoWait = false, tingSession = false, tingMeldN = -1, tingPanelOpen = true, tingHintKey = '', tingArmQ = -1, tingArmAt = 0, tingPassQ = -1, tingDiscardQ = -1;
+let tingAutoWait = false, tingSession = false, tingMeldN = -1, tingPanelOpen = true, tingHintKey = '', tingArmQ = -1, tingArmAt = 0, tingPassQ = -1, tingDiscardQ = -1, tingNoticeKey = '';
 let tingLive = { hint: false, tenpai: false, waits: [], discardMap: {}, selected: null };
 
 function tingLocalReady() {
@@ -83,16 +83,19 @@ function tingEnsureDom() {
     $('tingbtn').dataset.bound = '1';
     $('tingbtn').onclick = () => { audio(); tingPanelOpen = !tingPanelOpen; hudTing(); };
   }
-  if ($('autowait') && !$('autowait').dataset.bound) {
-    $('autowait').dataset.bound = '1';
-    $('autowait').onclick = () => {
+  const bindWait = id => {
+    const sw = $(id); if (!sw || sw.dataset.bound) return;
+    sw.dataset.bound = '1';
+    sw.onclick = () => {
       audio();
       if (!tingSession && !tingLive.tenpai) return;
       tingAutoWait = !tingAutoWait;
       tingArmQ = -1; tingArmAt = 0;
       hudTing();
     };
-  }
+  };
+  bindWait('autowait');
+  bindWait('autowaitSet');
 }
 function hudTing() {
   tingEnsureDom();
@@ -106,7 +109,12 @@ function hudTing() {
   const showUi = play && tingLocalReady();
   ui.hidden = !showUi || (!info.hint && !info.selected);
   dock.hidden = !showUi || tingRoundOver() || !(info.tenpai || (tingSession && info.myTurn));
-  const waitOn = showUi && !tingRoundOver() && (info.tenpai || tingSession);
+  const waitOn = showUi && !tingRoundOver();
+  if (info.tenpai && tingNoticeKey !== String(table?.E?.q || 'p')) {
+    tingNoticeKey = String(table?.E?.q || 'p');
+    if (typeof popAct === 'function') popAct(mySeat(), '聽！');
+  }
+  if (!info.tenpai) tingNoticeKey = '';
   if (btn) {
     btn.hidden = !info.hint;
     btn.setAttribute('aria-pressed', info.hint && tingPanelOpen ? 'true' : 'false');
@@ -131,9 +139,10 @@ function hudTing() {
     if (info.selected) { pill.hidden = false; pill.textContent = formatDiscardTingHint(info.selected.discardKind, info.selected); }
     else pill.hidden = true;
   }
-  const waitEl = $('tingwait'), sw = $('autowait');
+  const waitEl = $('tingwait');
   if (waitEl) waitEl.textContent = info.tenpai ? formatTenpaiSummary(info.waits) : '';
-  if (sw) {
+  for (const id of ['autowait', 'autowaitSet']) {
+    const sw = $(id); if (!sw) continue;
     sw.hidden = !waitOn;
     sw.setAttribute('aria-pressed', tingAutoWait ? 'true' : 'false');
     sw.title = tingAutoWait ? '自動等胡已開啟' : '聽牌時自動打出摸牌';
@@ -250,6 +259,15 @@ function tickTing(now) {
     isFlower: E.s === 'hua'
   });
   if (!decision) return;
+  if (decision.type === 'hu') {
+    highlightTingWin();
+    if (tingDiscardQ === E.q) return;
+    if (tingArmQ !== E.q) { tingArmQ = E.q; tingArmAt = now + 400; return; }
+    if (now < tingArmAt) return;
+    tingDiscardQ = E.q;
+    send1('hu');
+    return;
+  }
   if (decision.type === 'stop') { highlightTingWin(); tingArmQ = -1; return; }
   if (decision.type === 'flower') return;
   if (decision.type === 'pass') {
@@ -280,6 +298,6 @@ function tingDebugState() {
     dockHidden: !!$('tingdock')?.hidden, hintHidden: !!$('tingbtn')?.hidden,
     pill: $('tingpill')?.hidden ? '' : ($('tingpill')?.textContent || ''),
     waitText: $('tingwait')?.textContent || '',
-    switchText: $('autowait')?.textContent || ''
+    switchText: ($('autowait')?.textContent || '') + ($('autowait')?.hidden ? '' : '')
   };
 }

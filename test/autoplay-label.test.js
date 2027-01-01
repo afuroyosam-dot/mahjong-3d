@@ -10,6 +10,9 @@ const html = fs.readFileSync(path.join(root, 'src/head.html'), 'utf8');
 
 assert.match(app, /set\(btn, on \? '自動代打on' : '自動代打off'\)/, '同步與切換時應寫入 on/off 標籤');
 assert.match(html, /id="playauto"[^>]*>自動代打off</, '初始畫面應顯示自動代打off');
+assert.match(html, /id="quickhud"/, '打牌時應有常駐快捷開關列');
+assert.match(html, /id="playautoSet"/, '設定頁也應保留自動代打');
+assert.match(html, /id="autowaitSet"/, '設定頁也應保留自動等胡');
 assert.doesNotMatch(app, /關閉代打/, '不應再使用關閉代打舊文案');
 
 const label = on => on ? '自動代打on' : '自動代打off';

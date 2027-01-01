@@ -196,8 +196,7 @@ async function runViewport(browser, vp, tag) {
   await nap(80);
   await shot(page, `ting-autowait-${tag}`);
 
-  if (await page.$eval('#sndpanel', el => el.hidden)) await page.click('#snd');
-  await page.waitForFunction(() => !document.getElementById('sndpanel')?.hidden && !document.getElementById('autowait')?.hidden, { timeout: 4000 });
+  await page.waitForFunction(() => !document.getElementById('autowait')?.hidden, { timeout: 4000 });
   await page.$eval('#autowait', el => { el.scrollIntoView({ block: 'center' }); el.click(); });
   await nap(120);
   const on = await page.evaluate(() => window.mj.ting());

@@ -122,12 +122,12 @@ function autoWaitDecision(opt) {
   const phase = o.phase, options = o.options || {};
   if (phase === 'hua' || o.isFlower) return { type: 'flower' };
   if (phase === 'act') {
-    if (options.hu) return { type: 'stop', reason: 'zimo' };
+    if (options.hu) return { type: 'hu', reason: 'zimo' };
     if (o.myTurn) return { type: 'discard-drawn' };
     return null;
   }
   if (phase === 'claim' || phase === 'rob') {
-    if (options.hu) return { type: 'stop', reason: 'hu' };
+    if (options.hu) return { type: 'hu', reason: 'hu' };
     if (options.pon || options.chi || options.kan || (options.kong && options.kong.length)) return { type: 'pass' };
     return null;
   }

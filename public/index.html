@@ -167,6 +167,16 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 #autob[aria-pressed=true]{background:var(--jade2);color:var(--ink)}
 #playauto{min-width:108px;padding:8px 12px;font-size:15px}
 #playauto[aria-pressed=true]{background:var(--jade2);color:var(--ink)}
+#quickhud{position:absolute;left:max(8px,env(safe-area-inset-left));bottom:max(86px,calc(env(safe-area-inset-bottom) + 72px));display:flex;flex-direction:column;gap:6px;z-index:6;pointer-events:none}
+#quickhud[hidden]{display:none!important}
+#quickhud button{pointer-events:auto;min-height:32px;padding:5px 10px;font-size:12px;border-radius:999px;box-shadow:0 4px 10px #0007}
+#quickhud #playauto{min-width:0;padding:5px 10px;font-size:12px}
+#quickhud #autowait{min-height:32px}
+.land #quickhud{left:max(8px,env(safe-area-inset-left));bottom:max(78px,calc(env(safe-area-inset-bottom) + 64px))}
+.rot #quickhud{left:max(8px,env(safe-area-inset-top));bottom:max(78px,calc(env(safe-area-inset-right) + 64px))}
+#winhint{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);z-index:7;pointer-events:none;padding:8px 16px;border-radius:14px;background:#c8202ef2;color:#fff;font:900 28px/1.1 var(--serif);box-shadow:0 8px 22px #0008}
+#winhint[hidden]{display:none!important}
+.land #winhint{font-size:24px;top:40%}
 /* 橫式：控制列靠兩側，桌面佔滿中間 */
 .land #dock{inset:0;padding:0;display:block}
 .land #dockrow{position:static;display:block;pointer-events:none}
@@ -427,8 +437,8 @@ body.shake #stage{animation:shake .42s ease-in-out}
     <div class="setsec" id="setplay">
       <b>對局輔助</b>
       <button class="tile" id="sortb" hidden aria-pressed="true">自動理牌</button>
-      <button class="tile" id="playauto" hidden aria-pressed="false">自動代打off</button>
-      <button type="button" id="autowait" hidden aria-pressed="false" title="聽牌時自動打出摸牌"><span class="awlab">自動等胡</span><span class="awsw" aria-hidden="true"><i></i></span><span class="awst">OFF</span></button>
+      <button class="tile" id="playautoSet" hidden aria-pressed="false">自動代打off</button>
+      <button type="button" id="autowaitSet" hidden aria-pressed="false" title="聽牌時自動打出摸牌"><span class="awlab">自動等胡</span><span class="awsw" aria-hidden="true"><i></i></span><span class="awst">OFF</span></button>
       <div id="auto" hidden><button class="tile" id="autob" aria-pressed="false">自動代搓</button></div>
       <button class="flat" id="endroom" hidden>結束房間</button>
     </div>
@@ -461,6 +471,11 @@ body.shake #stage{animation:shake .42s ease-in-out}
   <div id="rules" role="dialog" aria-label="這桌的規則" hidden></div>
   <p id="dtip" role="status" hidden></p>
   <div id="play"><div id="acts"></div><div id="clock" hidden><span></span></div></div>
+  <div id="winhint" role="status" hidden>自摸</div>
+  <div id="quickhud" hidden>
+    <button class="tile" id="playauto" hidden aria-pressed="false">自動代打off</button>
+    <button type="button" id="autowait" hidden aria-pressed="false" title="聽牌時自動打出摸牌"><span class="awlab">自動等胡</span><span class="awsw" aria-hidden="true"><i></i></span><span class="awst">OFF</span></button>
+  </div>
   <div id="hua" role="status" hidden><span></span><b>補花</b><div></div></div>
   <div id="da" role="status" hidden><span class="who"><b></b><em></em></span><span class="tiles"></span></div>
   <div id="sayb" role="status" hidden></div>
@@ -609,11 +624,11 @@ input::placeholder{color:#c99a93}
 
 <script>
 /* 骰子投擲、手中搖動、桌心圍欄。點數仍只由物理靜止後朝上的面決定。 */
-const DICE_ARENA = 11.6;
+const DICE_ARENA = 13.8;
 const DICE_THROW_MIN = 52;
 const DICE_THROW_MAX = 96;
 const DICE_POS_LIM = 9.0;
-const DICE_WALL_YAW = 27 * Math.PI / 180;
+const DICE_WALL_YAW = 12 * Math.PI / 180;
 const DICE_REST = 0.46;
 const DICE_SPIN_DAMP = 0.72;
 const DICE_HOLD_Y = 4.15;
@@ -826,12 +841,12 @@ function makeDiceInterp() {
 /* 物理核心：144 張牌，單位＝公分。牌的去向只由手勢與碰撞決定，這裡沒有任何亂數。 */
 const N = 144, TW = 2.7, TL = 3.6, TH = 2.0, HALF = 35;
 /* 牌墩風車形：每面牆離桌心 WD，往左移 |WS|，右端頂住隔壁的牆、左端伸出去。
-   四面牆再一起逆時針轉 WALL_YAW（90° 的 30%＝27°）。WD／WS 由手牌、牌河、桌緣淨空實測決定。 */
-const WD = 14.5, WS = -11.8;
-const WALL_YAW = 27 * Math.PI / 180;
+   四面牆再一起逆時針轉 WALL_YAW（約 12°）。WD／WS 由手牌、牌河、桌緣淨空實測決定。 */
+const WD = 18.3, WS = -9.8;
+const WALL_YAW = 12 * Math.PI / 180;
 const WALL_PITCH = 2.72;
-const WALL_RIVER = 7.6;
-const WALL_RIVER_STAY = 7.8;
+const WALL_RIVER = 11.6;
+const WALL_RIVER_STAY = 11.8;
 const DICE_PLAY_O = 8.4;
 const qmul = (a, b) => [
   a[3]*b[0] + a[0]*b[3] + a[1]*b[2] - a[2]*b[1],
@@ -1344,7 +1359,7 @@ const kOf = kindOf, byKind = (a, b) => kOf(a) - kOf(b) || a - b, isFl = i => kOf
 const limit = E => 16 + (on(E.rule, 'kongres') ? E.kc : 0), canDraw = E => E.w.length > limit(E);
 const tail = E => { const n = E.w.length, i = E.tt % 2 === 0 && n > 1 ? n - 2 : n - 1; E.tt++; return E.w.splice(i, 1)[0]; };
 function deal(order, dl, lian, wind, rule) {
-  const E = { q: 1, s: 'act', t: dl, dl, lian, wind, rule, w: order.slice(), h: [[],[],[],[]], f: [[],[],[],[]], m: [[],[],[],[]], d: [], dr: -1, l: -1, lf: -1, tt: 0, kc: 0, ms: [0,0,0,0], nd: -1, nz: 0, ak: 0, fst: 1, fd: [1,1,1,1], rs: {}, r: null };
+  const E = { q: 1, s: 'act', t: dl, dl, lian, wind, rule, w: order.slice(), h: [[],[],[],[]], f: [[],[],[],[]], m: [[],[],[],[]], d: [], dw: [], dr: -1, l: -1, lf: -1, tt: 0, kc: 0, ms: [0,0,0,0], nd: -1, nz: 0, ak: 0, fst: 1, fd: [1,1,1,1], rs: {}, r: null };
   const seq = [];
   for (let r = 0; r < 4; r++) for (let s = 0; s < 4; s++) { const ids = E.w.splice(0, 4); E.h[(dl+s) % 4].push(...ids); seq.push(ids); }
   const d = E.w.shift(); E.h[dl].push(d); seq.push([d]);
@@ -1372,7 +1387,7 @@ function take(E, p, back) { // 摸到花先停在 'hua'，由 flowerStep 亮花�
 function options(E, p) {
   const h = E.h[p], c = cnt(h), need = 5 - E.m[p].length;
   if (E.s === 'draw') return E.t === p ? { draw: 1 } : null;
-  if (E.s === 'act') { if (E.t !== p) return null; const o = { d: 1 }; if (E.dr >= 0) { if (!E.nz && wins(c, need)) o.hu = 1;
+  if (E.s === 'act') { if (E.t !== p) return null; const o = { d: 1 }; if (E.dr >= 0) { if (wins(c, need)) o.hu = 1;
     if (canDraw(E)) { const a = c.map((n, k) => n === 4 ? k : -1).filter(k => k >= 0), j = E.m[p].filter(m => m.t === 'p' && c[kOf(m.i[0])]).map(m => kOf(m.i[0])); if (a.length + j.length) o.kong = [...a, ...j]; } } return o; }
   if ((E.s === 'claim' || E.s === 'rob') && p !== E.lf && !E.rs[p]) { const k = kOf(E.l), o = {}; c[k]++; if (!E.ms[p] && wins(c, need)) o.hu = 1; c[k]--;
     if (E.s === 'claim' && canDraw(E)) { if (c[k] > 1) o.pon = 1; if (c[k] > 2 && p !== (E.lf+1) % 4) o.kan = 1; // 下家不可槓上家打出的牌
@@ -1385,7 +1400,7 @@ function act(E, p, a, v) { // 回傳是否合法
   const o = options(E, p); if (!o || E.r) return false;
   if (a === 'draw' && o.draw) { E.ak = 0; E.nz = 0; take(E, p); E.q++; return true; }
   if (a === 'd' && o.d) { const i = E.h[p].indexOf(v); if (i < 0 || (kOf(v) === E.nd && E.h[p].some(j => kOf(j) !== E.nd))) return false;
-    E.h[p].splice(i, 1); E.h[p].sort(byKind); E.d.push(v); Object.assign(E, { l: v, lf: p, dr: -1, nd: -1, nz: 0, ak: 0, s: 'claim', rs: {} }); E.fd[p] = 0; E.q++; return true; }
+    E.h[p].splice(i, 1); E.h[p].sort(byKind); E.d.push(v); (E.dw ||= []).push(p); Object.assign(E, { l: v, lf: p, dr: -1, nd: -1, nz: 0, ak: 0, s: 'claim', rs: {} }); E.fd[p] = 0; E.q++; return true; }
   if (E.s === 'act' && a === 'hu' && o.hu) { win(E, [p], true); return true; }
   if (E.s === 'act' && a === 'kong' && o.kong?.includes(v)) { const m = E.m[p].find(m => m.t === 'p' && kOf(m.i[0]) === v);
     if (m) { const i = pull(E, p, v, 1)[0]; Object.assign(E, { l: i, lf: p, s: 'rob', rs: {}, dr: -1 }); }
@@ -1405,12 +1420,12 @@ function resolve(E, force) { // 有人喊牌或時間到時呼叫；處理完回
   if (hu.length) { if (on(E.rule, 'multi')) { if (ph.length) return false; } else { if (ph.some(p => ord.indexOf(p) < ord.indexOf(hu[0]))) return false; hu = [hu[0]]; } win(E, hu, false); return true; }
   if (ph.length) return false;
   if (E.s === 'rob') { const p = E.lf, m = E.m[p].find(m => m.t === 'p' && kOf(m.i[0]) === kOf(E.l)); m.t = 'j'; m.i.push(E.l); E.l = -1; kong(E, p, 0); E.q++; return true; }
-  const k = kOf(E.l), grab = (p, t, ids) => { E.d.splice(E.d.indexOf(E.l), 1); E.m[p].push({ t, i: ids }); E.fst = 0; E.fd[p] = 0; Object.assign(E, { s: 'act', t: p, dr: -1, nz: 0, ak: 0, nd: -1 }); };
+  const k = kOf(E.l), grab = (p, t, ids) => { const di = E.d.indexOf(E.l); if (di >= 0) { E.d.splice(di, 1); if (Array.isArray(E.dw)) E.dw.splice(di, 1); } E.m[p].push({ t, i: ids }); E.fst = 0; E.fd[p] = 0; Object.assign(E, { s: 'act', t: p, dr: -1, nz: 0, ak: 0, nd: -1 }); };
   for (const p of ord) {
     const o = pending(p);
     if (o && (o.hu || o.pon || o.kan)) return false; // 上位還沒決定胡／碰／槓時，不可讓下位先吃走
     if (said(p, 'pon')) { grab(p, 'p', [...pull(E, p, k, 2), E.l]); E.l = -1; E.q++; return true; }
-    if (said(p, 'kan')) { grab(p, 'k', [...pull(E, p, k, 3), E.l]); E.l = -1; kong(E, p, 1); E.q++; return true; }
+    if (said(p, 'kan')) { grab(p, 'k', [...pull(E, p, k, 3), E.l]); E.l = -1; kong(E, p, 0); E.q++; return true; }
   }
   if (pend.some(x => x[1].pon || x[1].kan || x[1].hu)) return false;
   const c = ord.find(p => said(p, 'chi'));
@@ -1590,12 +1605,12 @@ function autoWaitDecision(opt) {
   const phase = o.phase, options = o.options || {};
   if (phase === 'hua' || o.isFlower) return { type: 'flower' };
   if (phase === 'act') {
-    if (options.hu) return { type: 'stop', reason: 'zimo' };
+    if (options.hu) return { type: 'hu', reason: 'zimo' };
     if (o.myTurn) return { type: 'discard-drawn' };
     return null;
   }
   if (phase === 'claim' || phase === 'rob') {
-    if (options.hu) return { type: 'stop', reason: 'hu' };
+    if (options.hu) return { type: 'hu', reason: 'hu' };
     if (options.pon || options.chi || options.kan || (options.kong && options.kong.length)) return { type: 'pass' };
     return null;
   }
@@ -1624,8 +1639,8 @@ const LAY_FLAT_O = 26.55;
 const LAY_FLAT_O1 = 24.55;
 const LAY_FLAT_O2 = 28.55;
 const LAY_FLAT_U = 16.15;
-const LAY_FLAT_U_SHIFT = 8;
-const LAY_WALL_O = 14.5;
+const LAY_FLAT_U_SHIFT = 5;
+const LAY_WALL_O = 18.3;
 const LAY_WALL_HALF_O = 1.86;
 const LAY_SIDE_INNER = 18.14;
 const LAY_HAND_PITCH = 2.78;
@@ -1747,6 +1762,74 @@ function layoutRow(E, s, opt) {
 
 function layoutRowTuples(E, s, opt) {
   return layoutRow(E, s, opt).map(t => [t.i, t.p, t.q]);
+}
+
+function discardYawFromQ(q) {
+  return Math.atan2(2 * (q[3] * q[1] + q[0] * q[2]), 1 - 2 * (q[0] ** 2 + q[1] ** 2));
+}
+
+function discardFromPose(P, i) {
+  const o = i * 7;
+  return {
+    i,
+    p: [P[o], P[o + 1], P[o + 2]],
+    q: [P[o + 3], P[o + 4], P[o + 5], P[o + 6]],
+    y: P[o + 1],
+    kind: 'river',
+    stack: false
+  };
+}
+
+function discardFaceUp(P, i) {
+  return 1 - 2 * (P[i * 7 + 3] ** 2 + P[i * 7 + 5] ** 2);
+}
+
+function discardHitsOthers(tile, others, walls) {
+  for (const o of others || []) if (layoutHits([tile, o]).length) return true;
+  for (const w of walls || []) if (layoutHits([tile, w]).length) return true;
+  return false;
+}
+
+function discardNeedsNudge(P, i, others, walls, stay) {
+  const t = discardFromPose(P, i);
+  if (t.p[1] > 1.35 || t.p[1] < 0.72) return true;
+  if (discardFaceUp(P, i) <= 0.96) return true;
+  if (Math.abs(t.p[0]) > stay || Math.abs(t.p[2]) > stay) return true;
+  return discardHitsOthers(t, others, walls);
+}
+
+function nearestDiscardSpot(x, z, yaw, others, walls, river) {
+  const clamp = v => Math.max(-river, Math.min(river, v));
+  const x0 = clamp(x), z0 = clamp(z);
+  const free = (X, Z) => {
+    if (Math.abs(X) > river || Math.abs(Z) > river) return false;
+    const tile = { p: [X, LAY_TH / 2, Z], q: layQy(yaw), kind: 'river', stack: false };
+    return !discardHitsOthers(tile, others, walls);
+  };
+  if (free(x0, z0)) return [x0, z0];
+  for (let n = 1; n < 560; n++) {
+    const a = n * 2.399963229728653, l = Math.sqrt(n) * 0.68;
+    const X = x0 + Math.cos(a) * l, Z = z0 + Math.sin(a) * l;
+    if (free(X, Z)) return [X, Z];
+  }
+  let best = null, bestD = Infinity;
+  for (let gx = -river; gx <= river + 1e-9; gx += 1.15) {
+    for (let gz = -river; gz <= river + 1e-9; gz += 1.15) {
+      if (!free(gx, gz)) continue;
+      const d = (gx - x0) ** 2 + (gz - z0) ** 2;
+      if (d < bestD) { bestD = d; best = [gx, gz]; }
+    }
+  }
+  return best || [x0, z0];
+}
+
+function settleDiscardPose(P, i, otherIds, walls, river, stay) {
+  const others = (otherIds || []).filter(j => j !== i).map(j => discardFromPose(P, j));
+  if (!discardNeedsNudge(P, i, others, walls, stay)) return null;
+  const o = i * 7;
+  const yaw = discardYawFromQ([P[o + 3], P[o + 4], P[o + 5], P[o + 6]]);
+  const spot = nearestDiscardSpot(P[o], P[o + 2], yaw, others, walls, river);
+  return { p: [spot[0], LAY_TH / 2, spot[1]], q: layQy(yaw), yaw };
 }
 
 function tileObb(tile, scale) {
@@ -6772,7 +6855,7 @@ function estimateServerNow(serverNow, receivedAt, localNow) {
 {
 const $ = i => document.getElementById(i), WIND = '東南西北', COL = ['#ffd24a', '#64b8ff', '#ff94bd', '#86e0b4'];
 const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2;
-const N = 144, WD = 14.5, WS = -11.8, TH = 2.0, HALF = 35, DOWN = [0, 0, 1, 0];
+const N = 144, WD = 18.3, WS = -9.8, TH = 2.0, HALF = 35, DOWN = [0, 0, 1, 0];
 const slerp = (a, b, t) => { let d = a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3], s = 1; if (d < 0) { d = -d; s = -1; } d = Math.min(1, d); let u = 1-t, v = t; if (d < .9995) { const o = Math.acos(d), k = Math.sin(o) || 1; u = Math.sin((1-t)*o)/k; v = Math.sin(t*o)/k; } const r = [0,1,2,3].map(i => a[i]*u + b[i]*v*s), l = Math.hypot(...r); return r.map(x => x/l); };
 const qy = a => [0, Math.sin(a/2), 0, Math.cos(a/2)];
 const qmul = (a, b) => [a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1], a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0], a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3], a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];
@@ -7046,7 +7129,7 @@ function applyPose(buf) {
 }
 function inflateView(v, rule) {
   if (!v || !v.h) return null;
-  const E = { ...v, rule, w: Array(v.wlen || 0).fill(0), h: v.h, f: v.f, m: v.m, d: v.d, ms: Array.isArray(v.ms) ? v.ms : [0, 0, 0, 0] };
+  const E = { ...v, rule, w: Array(v.wlen || 0).fill(0), h: v.h, f: v.f, m: v.m, d: v.d, dw: Array.isArray(v.dw) ? v.dw : (v.d || []).map(() => 0), ms: Array.isArray(v.ms) ? v.ms : [0, 0, 0, 0] };
   if (v.head >= 0) E.w[0] = v.head;
   E.dr = v.dr; E.l = v.l; E.lf = v.lf;
   return E;
@@ -7150,6 +7233,10 @@ function applyTiles(tiles, ph) {
   if (ph === PH.wash && washView) bindWashPoseKinds(washView, tiles, washKind);
 }
 function wallPoseOf(w) {
+  if (typeof wallPose === 'function' && w && w.side != null && w.j != null) {
+    const pose = wallPose(w.side, w.j, w.up);
+    return [pose.p[0], pose.p[1], pose.p[2], pose.q];
+  }
   return [w.u * w.c + WD * w.n, w.up ? TH * 1.5 : TH / 2, -w.u * w.n + WD * w.c, w.q];
 }
 function snapGatherPose(plan) {
@@ -7655,15 +7742,23 @@ function changed(sound) { spread(table.E); wire(); table.stepT = performance.now
 function throwOut(s, i, a) {
   const t = table, dir = [Math.sin(s*Math.PI/2), Math.cos(s*Math.PI/2)]; let x, z, vx, vz;
   if (a) { x = num(a[0], -16, 16); z = num(a[1], -16, 16); vx = num(a[2], -120, 120)*.55; vz = num(a[3], -120, 120)*.55; }
-  else { const u = target[i*7]*dir[1] - target[i*7+2]*dir[0], v = 24 + (i % 6)*7; [x, , z] = spot(s, num(u*.45, -7.6, 7.6), 7.6); vx = -dir[0]*v; vz = -dir[1]*v; }
-  t.goal[i] = 0; sim.go(i, [x, TH/2 + .15, z], qy(s*Math.PI/2), { d: .16, h: 1.5, then: () => { sim.toss(i, x, z, s*Math.PI/2, vx, vz); t.loose[i] = performance.now(); } });
+  else { const u = target[i*7]*dir[1] - target[i*7+2]*dir[0], v = 24 + (i % 6)*7; [x, , z] = spot(s, num(u*.45, -WALL_RIVER, WALL_RIVER), WALL_RIVER); vx = -dir[0]*v; vz = -dir[1]*v; }
+  const yaw = s*Math.PI/2 + ((i % 7) - 3) * 0.05;
+  t.goal[i] = 0; sim.go(i, [x, TH/2 + .15, z], qy(yaw), { d: .16, h: 1.5, then: () => { sim.toss(i, x, z, yaw, vx, vz); t.loose[i] = performance.now(); } });
+}
+function freezeDiscard(i) { try { const b = sim.B[i]; b.setBodyType(2, true); b.setLinvel({ x: 0, y: 0, z: 0 }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true); } catch {} }
+function nudgeDiscard(i, ids, walls) {
+  const pose = settleDiscardPose(target, i, ids, walls, WALL_RIVER, WALL_RIVER_STAY); if (!pose) { freezeDiscard(i); return false; }
+  sim.go(i, pose.p, pose.q, { d: .3, h: 2.2, then: () => freezeDiscard(i) });
+  const o = i*7; target[o] = pose.p[0]; target[o+1] = pose.p[1]; target[o+2] = pose.p[2]; target[o+3] = pose.q[0]; target[o+4] = pose.q[1]; target[o+5] = pose.q[2]; target[o+6] = pose.q[3];
+  return true;
 }
 function tidy(now) {
-  const t = table; for (const k in t.loose) { const i = +k; if (!t.E?.d.includes(i)) { delete t.loose[k]; continue; } if (now - t.loose[k] < 700 || !sim.still(i)) continue; delete t.loose[k];
-    const o = i*7, [x, y, z] = [target[o], target[o+1], target[o+2]]; if (y < 1.35 && upY(target, i) > .96 && Math.abs(x) < 7.8 && Math.abs(z) < 7.8) continue;
-    const others = t.E.d.filter(j => j !== i), free = (x, z, r) => others.every(j => Math.hypot(target[j*7]-x, target[j*7+2]-z) > r); let b = null;
-    for (const r of [4.4, 3.7, 3]) { for (let k = 0; k < 420 && !b; k++) { const a = k*2.4, l = Math.sqrt(k)*1.1, X = num(x, -7.6, 7.6) + Math.cos(a)*l, Z = num(z, -7.6, 7.6) + Math.sin(a)*l; if (Math.abs(X) < 7.6 && Math.abs(Z) < 7.6 && free(X, Z, r)) b = [X, Z]; } if (b) break; }
-    const q = [target[o+3], target[o+4], target[o+5], target[o+6]], yaw = Math.atan2(2*(q[3]*q[1]+q[0]*q[2]), 1-2*(q[0]**2+q[1]**2)); b ||= [x, z]; sim.go(i, [b[0], TH/2, b[1]], qy(yaw), { d: .3, h: 2.2, then: () => sim.B[i].setBodyType(0, true) }); }
+  const t = table, E = t.E; if (!E) return;
+  const ids = E.d || [], walls = [0,1,2,3].flatMap(s => wallTilesForSeat(s));
+  for (const k in t.loose) { const i = +k; if (!ids.includes(i)) { delete t.loose[k]; continue; } if (now - t.loose[k] < 700 || !sim.still(i)) continue; delete t.loose[k]; nudgeDiscard(i, ids, walls); }
+  if (Object.keys(t.loose).length || sim.busy()) return;
+  for (const i of ids) { if (sim.still(i)) nudgeDiscard(i, ids, walls); }
 }
 function perform(s, a, v, extra) { const t = table, E = t.E, was = E.l; if (!act(E, s, a, v)) return false; if (a === 'd') throwOut(s, v, extra); after(); return true; }
 function after() { const E = table.E; if (E.s === 'claim' || E.s === 'rob') { const all = [0,1,2,3].every(p => !options(E, p)); if (!all || Object.keys(E.rs).length) settleClaim(false); } if (E.r) finishHand(); changed(); }
@@ -7709,7 +7804,7 @@ function nextHand() { // 結算後大家按下一局
 }
 function resumePlay() { // 主機換人時從收到的狀態接手
   const t = table, G = t.G, now = performance.now(); t.E = G.e ? decE(G.e, G.rule) : null; t.goal = {}; t.loose = {}; Object.assign(t, { stepT: now, askT: now, rollT: 0, gotT: now, dealT: now + 900 });
-  sim.table(t.E ? t.E.d : []); if (G.ph === PH.dice) { if (!G.dv) parkDice(G.ds); } else if (G.m) parkDice(t.E ? t.E.dl : G.m.dl, true); if (t.E) { if (G.ph === PH.deal) spread(t.E, () => .01, .4); else spread(t.E); }
+  sim.table(t.E?.d || []); if (G.ph === PH.dice) { if (!G.dv) parkDice(G.ds); } else if (G.m) parkDice(t.E ? t.E.dl : G.m.dl, true); if (t.E) { if (G.ph === PH.deal) spread(t.E, () => .01, .4); else spread(t.E); }
 }
 
 /* ---------- 打牌的手勢 ---------- */
@@ -7839,6 +7934,7 @@ function hudPlay(who) {
   }
   const winKey = E?.r ? E.q + ':' + E.r.w.map(x => x.s + (x.f < 0 ? 'z' : 'h')).join() : '';
   if (winKey && winKey !== winSeen) { winSeen = winKey; for (const x of E.r.w) popAct(x.s, x.f < 0 ? '自摸！' : '胡！'); }
+  if (!E?.r && !(o && o.hu) && String(winSeen).startsWith('huoffer:')) winSeen = '';
   if (claimPrompt) clearCall('claim');
   const dk = E && G.ph === PH.play && E.l >= 0 && E.lf >= 0 ? 'd:' + E.q + ':' + E.l + ':' + E.lf : '';
   if (dk && dk !== discSeen) { discSeen = dk; lastClaimK = kOf(E.l); if (shouldShowDiscardCallout(E, seated ? me : -1, o)) showCall('discard', E.lf, [lastClaimK]); }
@@ -7846,6 +7942,16 @@ function hudPlay(who) {
   else paintCallout(calloutTick(callClock, now));
   $('sayb').hidden = !(sayT && now - sayT < 1400 && (!cine(now) || /[胡自摸]/.test($('sayb').textContent)));
   if (G.m) { const head = `${WIND[(E?.wind ?? G.m.q) % 4]}風圈 ${G.m.dl >= 0 ? WIND[E ? E.dl : G.m.dl] + '家莊' : ''}${(E ? E.lian : G.m.n) ? ' 連' + (E ? E.lian : G.m.n) : ''}`; const extra = `${E && G.ph === PH.play ? `還能摸 ${Math.max(0, (E.wlen ?? E.w.length) - limit(E))} 張` : ''}${table.hash ? `${E && G.ph === PH.play ? '\n' : ''}牌牆指紋 ${table.hash.slice(0, 12)}` : ''}`; set($('infob'), head + (infoOpen && extra ? ' ▴' : ' ▾')); set($('infod'), extra); $('infob').setAttribute('aria-expanded', infoOpen && extra ? 'true' : 'false'); $('infod').hidden = !(infoOpen && extra); }
+  const winHint = $('winhint');
+  if (winHint) {
+    const offer = !!(o && o.hu && E && !E.r);
+    winHint.hidden = !offer;
+    if (offer) winHint.textContent = E.s === 'act' ? '自摸' : '胡';
+  }
+  if (o && o.hu && E && !E.r) {
+    const offerKey = 'huoffer:' + E.q + ':' + E.s;
+    if (offerKey !== winSeen) { winSeen = offerKey; popAct(me, E.s === 'act' ? '自摸！' : '胡！'); }
+  }
   const key = o ? E.q + JSON.stringify(o) : '';
   if (key !== actKey) { actKey = key; t.optT = now; const b = []; const add = (h, ...c) => b.push([h, c]);
     if (o) { if (o.hu) add(E.s === 'act' ? '自摸' : '胡', 'hu'); if (o.kan) add('槓', 'kan'); for (const k of o.kong || []) add('槓' + ico(k), 'kong', k); if (o.pon) add('碰', 'pon'); (o.chi || []).forEach((c, i) => add('吃' + ico(c[0]) + ico(c[1]), 'chi', i)); if (E.s === 'claim' || E.s === 'rob') add('過', 'pass'); }
@@ -7968,7 +8074,7 @@ function placeHudAboveHand(el, x, minBottom) {
   if (!el || el.hidden) return minBottom;
   const h = el.offsetHeight || 36, w = el.offsetWidth || 52;
   let bx = x, by = Math.max(minBottom, 8);
-  const blockers = ['bar', 'seat0', 'seat1', 'seat2', 'seat3', 'tingbtn', 'sortb', 'acts']
+  const blockers = ['bar', 'seat0', 'seat1', 'seat2', 'seat3', 'tingbtn', 'sortb', 'acts', 'quickhud', 'playauto', 'autowait']
     .filter(id => id !== el.id && !(el.id === 'sortb' && id === 'tingbtn')).map(id => $(id)).filter(s => s && !s.hidden && s.offsetWidth);
   for (let n = 0; n < 10; n++) {
     const r = { l: bx, t: H - by - h, r: bx + w, b: H - by };
@@ -7981,12 +8087,30 @@ function placeHudAboveHand(el, x, minBottom) {
 }
 function inSettings(el) { return !!(el && el.closest && el.closest('#sndpanel')); }
 function liftPlayAutoForHud(needTop) {
-  const btn = $('playauto'); if (!btn || btn.hidden || inSettings(btn) || !land || !isMobile()) return;
+  const btn = $('playauto'); if (!btn || btn.hidden || inSettings(btn) || btn.closest('#quickhud') || !land || !isMobile()) return;
   const info = $('info'), bar = $('bar');
   const floor = Math.max(bar && !bar.hidden ? stageRect(bar).b + 6 : 54, info && !info.hidden ? stageRect(info).b + 6 : 54);
   const h = btn.offsetHeight || 44;
   const top = Math.max(floor, Math.min(146, needTop - h - 10));
   btn.style.top = top + 'px';
+}
+function placeQuickHud(minBottom) {
+  const hud = $('quickhud');
+  if (!hud || hud.hidden) return minBottom || 8;
+  const box = handScreenBox();
+  const h = hud.offsetHeight || 70, w = hud.offsetWidth || 108;
+  let left = 8, bottom = Math.max(minBottom || 8, box ? H - box.top + 8 : 86);
+  const seats = [0, 1, 2, 3].map(i => $('seat' + i)).filter(s => s && !s.hidden);
+  for (let n = 0; n < 12; n++) {
+    const r = { l: left, t: H - bottom - h, r: left + w, b: H - bottom };
+    const hitSeat = seats.find(s => hudHits(r, stageRect(s), 2));
+    const hitHand = box && !(r.r <= box.left + 2 || r.l >= box.right - 2 || r.b <= box.top + 2 || r.t >= box.bot - 2);
+    if (!hitSeat && !hitHand && r.t >= 8) break;
+    bottom += 8;
+  }
+  if (bottom + h > H - 8) bottom = Math.max(8, H - h - 8);
+  hud.style.left = left + 'px'; hud.style.bottom = bottom + 'px'; hud.style.top = 'auto'; hud.style.right = 'auto';
+  return bottom + h + 8;
 }
 function placeSortBtn() {
   if (!cam) return;
@@ -8011,8 +8135,11 @@ function placeSortBtn() {
     if (ting) { ting.style.left = ''; ting.style.bottom = ''; ting.style.top = ''; ting.style.right = ''; }
     const play = $('play'); if (play) { play.style.bottom = ''; play.style.top = ''; }
     const auto = $('playauto'); if (auto) auto.style.top = '';
+    placeQuickHud(box ? H - box.top + 8 : 86);
     return;
   }
+  const hudFloor = placeQuickHud(Math.max(8, H - top + 8));
+  next = Math.max(next, hudFloor);
   if (el && !el.hidden && !inSettings(el)) {
     const h = el.offsetHeight || 36;
     let by = next;
@@ -9116,19 +9243,30 @@ function hudKickDrawer(who, amHost) {
 }
 function hudSetPlay() {
   const box = $('setplay'); if (!box) return;
-  const any = ['sortb', 'playauto', 'autowait', 'auto', 'endroom'].some(id => $(id) && !$(id).hidden);
+  const any = ['sortb', 'playautoSet', 'autowaitSet', 'auto', 'endroom'].some(id => $(id) && !$(id).hidden);
   box.hidden = !any;
 }
-function hudAutoPlay() {
-  const btn = $('playauto'); if (!btn) return;
-  const t = table, G = t?.G, seated = !!(G && G.seats.includes(t.me));
-  const show = seated && G && (G.ph === PH.play || G.ph === PH.deal || G.ph === PH.dice);
+function paintAutoPlayBtn(btn, show, on) {
+  if (!btn) return;
   btn.hidden = !show;
-  const on = autopilotOn(G, localSeat());
   btn.setAttribute('aria-pressed', on);
   set(btn, on ? '自動代打on' : '自動代打off');
 }
-if ($('playauto')) $('playauto').onclick = () => { audio(); if (!table || localSeat() < 0) return; const on = !(table.G.au && table.G.au[localSeat()]); say({ k: 'autoplay', on: on ? 1 : 0 }); };
+function hudAutoPlay() {
+  const t = table, G = t?.G, seated = !!(G && G.seats.includes(t.me));
+  const show = seated && G && (G.ph === PH.play || G.ph === PH.deal || G.ph === PH.dice);
+  const on = autopilotOn(G, localSeat());
+  paintAutoPlayBtn($('playauto'), show, on);
+  paintAutoPlayBtn($('playautoSet'), show, on);
+  const hud = $('quickhud'); if (hud) hud.hidden = !show;
+}
+function toggleAutoPlay() {
+  audio(); if (!table || localSeat() < 0) return;
+  const on = !(table.G.au && table.G.au[localSeat()]);
+  say({ k: 'autoplay', on: on ? 1 : 0 });
+}
+if ($('playauto')) $('playauto').onclick = toggleAutoPlay;
+if ($('playautoSet')) $('playautoSet').onclick = toggleAutoPlay;
 let kickTarget = null;
 const askKick = (on, seat) => {
   const box = $('kickask'); if (!box) return;
@@ -9263,7 +9401,7 @@ import(CDN + 'three@0.170.0/build/three.module.min.js').then(m => { THREE = m; s
   .catch(e => { console.error(e); $('net').textContent = '3D 牌桌載入失敗，請重新整理再試一次。'; if (table) { table.note = '3D 牌桌載入失敗，請重新整理再試一次。'; table.noteT = performance.now() + 1e9; hud(); } });
 window.mj = { faces: () => { const E = table.E, F = face.instanceMatrix.array; return E.h.map(h => h.filter(i => F[i*16] || F[i*16+5] || F[i*16+9]).length); }, tileFaceUp: i => body ? body.instanceMatrix.array[i * 16 + 5] : 0, options, bot, ting: () => typeof tingDebugState === 'function' ? tingDebugState() : null, setTingPreview: p => typeof setTingPreview === 'function' ? setTingPreview(p) : null, get mic() { return micSys; }, get table() { return table; }, decisionBarView: (timer, now) => decisionBarView(timer, now), paintDecisionBars, get sim() { return sim; }, get target() { return target; }, shown, get peers() { return peers; }, get poseBin() { return poseBin; }, get poseDelay() { return poseDelay; }, get poseCount() { return poseCount; }, get predOn() { return predOn; }, get pred() { return pred; }, get washOn() { return washOn; }, get washSim() { return washView; }, get washView() { return washView; }, get washFace() { return washView?.face; }, get washInterp() { return washInterp; }, get washRollbackWork() { return washRollbackWork; }, get idAt() { return idAt; }, get washKind() { return washKind; }, get washFlip() { return washFlip; }, get washServerTick() { return washServerTick; }, washRenderKind: i => washRenderKind(i, washView, washFlip, washKind, kindAt), get hands() { return mine.hands; }, get handOrder() { return handOrder.slice(); }, get autoSort() { return autoSort; }, setAutoSort, sortHand: sortHandNow, huTier, huVoiceKey, huTags, hud, ico, paintCry, handLim, get diceCam() { return diceCamNow; }, get diceShown() { return diceShown; }, get diceInterpDelay() { return diceInterp?.delay || 0; }, get cam() { return cam ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, dist: camPos.dist, fov: cam.fov } : null; }, get handView() { return { scale: handBoostNow(), span1: handFitSpan1, W, H, slots: handSlotU.slice(), vis: [...handVisU.entries()] }; }, handScreen() { const me = mySeat(), hid = refreshHandOrder(false), out = []; for (const id of hid) { const i = instOf.get(id); if (i === undefined) continue; const x = visPos[i*3], y = visPos[i*3+1], z = visPos[i*3+2]; const [sx, sy] = this.at([x, y, z]); out.push({ id, x, y, z, sx, sy, scale: handVisS.get(id) || handBoostNow() }); } return out; }, handBox() { return typeof handScreenBox === 'function' ? handScreenBox() : null; }, placeSortBtn() { if (typeof placeSortBtn === 'function') placeSortBtn(); }, at: p => { const v = new THREE.Vector3(...p).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; }, client: p => { const [x, y] = mj.at(p); return rot ? [H-y, x] : [x, y]; } };
 /* 本機聽牌提示與自動等胡：只畫在自己的畫面上，不送任何網路訊息。 */
-let tingAutoWait = false, tingSession = false, tingMeldN = -1, tingPanelOpen = true, tingHintKey = '', tingArmQ = -1, tingArmAt = 0, tingPassQ = -1, tingDiscardQ = -1;
+let tingAutoWait = false, tingSession = false, tingMeldN = -1, tingPanelOpen = true, tingHintKey = '', tingArmQ = -1, tingArmAt = 0, tingPassQ = -1, tingDiscardQ = -1, tingNoticeKey = '';
 let tingLive = { hint: false, tenpai: false, waits: [], discardMap: {}, selected: null };
 
 function tingLocalReady() {
@@ -9347,16 +9485,19 @@ function tingEnsureDom() {
     $('tingbtn').dataset.bound = '1';
     $('tingbtn').onclick = () => { audio(); tingPanelOpen = !tingPanelOpen; hudTing(); };
   }
-  if ($('autowait') && !$('autowait').dataset.bound) {
-    $('autowait').dataset.bound = '1';
-    $('autowait').onclick = () => {
+  const bindWait = id => {
+    const sw = $(id); if (!sw || sw.dataset.bound) return;
+    sw.dataset.bound = '1';
+    sw.onclick = () => {
       audio();
       if (!tingSession && !tingLive.tenpai) return;
       tingAutoWait = !tingAutoWait;
       tingArmQ = -1; tingArmAt = 0;
       hudTing();
     };
-  }
+  };
+  bindWait('autowait');
+  bindWait('autowaitSet');
 }
 function hudTing() {
   tingEnsureDom();
@@ -9370,7 +9511,12 @@ function hudTing() {
   const showUi = play && tingLocalReady();
   ui.hidden = !showUi || (!info.hint && !info.selected);
   dock.hidden = !showUi || tingRoundOver() || !(info.tenpai || (tingSession && info.myTurn));
-  const waitOn = showUi && !tingRoundOver() && (info.tenpai || tingSession);
+  const waitOn = showUi && !tingRoundOver();
+  if (info.tenpai && tingNoticeKey !== String(table?.E?.q || 'p')) {
+    tingNoticeKey = String(table?.E?.q || 'p');
+    if (typeof popAct === 'function') popAct(mySeat(), '聽！');
+  }
+  if (!info.tenpai) tingNoticeKey = '';
   if (btn) {
     btn.hidden = !info.hint;
     btn.setAttribute('aria-pressed', info.hint && tingPanelOpen ? 'true' : 'false');
@@ -9395,9 +9541,10 @@ function hudTing() {
     if (info.selected) { pill.hidden = false; pill.textContent = formatDiscardTingHint(info.selected.discardKind, info.selected); }
     else pill.hidden = true;
   }
-  const waitEl = $('tingwait'), sw = $('autowait');
+  const waitEl = $('tingwait');
   if (waitEl) waitEl.textContent = info.tenpai ? formatTenpaiSummary(info.waits) : '';
-  if (sw) {
+  for (const id of ['autowait', 'autowaitSet']) {
+    const sw = $(id); if (!sw) continue;
     sw.hidden = !waitOn;
     sw.setAttribute('aria-pressed', tingAutoWait ? 'true' : 'false');
     sw.title = tingAutoWait ? '自動等胡已開啟' : '聽牌時自動打出摸牌';
@@ -9514,6 +9661,15 @@ function tickTing(now) {
     isFlower: E.s === 'hua'
   });
   if (!decision) return;
+  if (decision.type === 'hu') {
+    highlightTingWin();
+    if (tingDiscardQ === E.q) return;
+    if (tingArmQ !== E.q) { tingArmQ = E.q; tingArmAt = now + 400; return; }
+    if (now < tingArmAt) return;
+    tingDiscardQ = E.q;
+    send1('hu');
+    return;
+  }
   if (decision.type === 'stop') { highlightTingWin(); tingArmQ = -1; return; }
   if (decision.type === 'flower') return;
   if (decision.type === 'pass') {
@@ -9544,7 +9700,7 @@ function tingDebugState() {
     dockHidden: !!$('tingdock')?.hidden, hintHidden: !!$('tingbtn')?.hidden,
     pill: $('tingpill')?.hidden ? '' : ($('tingpill')?.textContent || ''),
     waitText: $('tingwait')?.textContent || '',
-    switchText: $('autowait')?.textContent || ''
+    switchText: ($('autowait')?.textContent || '') + ($('autowait')?.hidden ? '' : '')
   };
 }
 

@@ -1,4 +1,4 @@
-// 四面牌牆：左凸風車、逆時針 27°、共用牆位，且不碰手牌／牌河／桌緣；發牌摸牌順序不變
+// 四面牌牆：左凸風車、逆時針 12°、共用牆位，且不碰手牌／牌河／桌緣；發牌摸牌順序不變
 import assert from 'node:assert';
 import { loadEngine } from '../src/engine.js';
 import { wallSlots } from '../src/fog.js';
@@ -6,7 +6,7 @@ import { wallSlots } from '../src/fog.js';
 const X = await loadEngine();
 
 assert.equal(X.WS < 0, true, '風車應改為左凸');
-assert.ok(Math.abs(X.WALL_YAW - 27 * Math.PI / 180) < 1e-12, '牌牆應逆時針轉 27°');
+assert.ok(Math.abs(X.WALL_YAW - 12 * Math.PI / 180) < 1e-12, '牌牆應逆時針轉 12°');
 
 const walls = [0, 1, 2, 3].flatMap(s => X.wallTilesForSeat(s));
 assert.equal(walls.length, 144);
@@ -128,4 +128,4 @@ function fakeE({ nHand, nMeld, meldN, nFlower, drawn, seat = 0 }) {
   assert.equal(order[64], dealt[64], '莊家第 17 張仍從牌頭續拿');
 }
 
-console.log('wall pose ok', { WD: X.WD, WS: X.WS, yawDeg: 27, river: X.WALL_RIVER });
+console.log('wall pose ok', { WD: X.WD, WS: X.WS, yawDeg: 12, river: X.WALL_RIVER });

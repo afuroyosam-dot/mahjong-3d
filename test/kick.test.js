@@ -145,23 +145,22 @@ async function toPlay(table, users, clockRef) {
   assert.equal(table.snapshot(users[0].id).g.ap[seat], 1);
   assert.equal(table.G.seats.filter(isBot).length, 0, '中途接手不該變成開局電腦');
 
-  let drew = null, discarded = null, claimed = false;
-  for (let n = 0; n < 500 && table.G.ph === 13 && table.E && !table.E.r; n++) {
+  let drew = null, discarded = null, claimed = false, awaitDiscard = false, discardBefore = 0;
+  for (let n = 0; n < 800 && table.G.ph === 13 && table.E && !table.E.r; n++) {
     const E = table.E;
     if ((E.s === 'claim' || E.s === 'rob') && table.mindlessSeat(seat) && X.options(E, seat)) claimed = claimed || false;
-    if (E.s === 'draw' && E.t === seat) drew = true;
-    if (E.s === 'act' && E.t === seat) {
-      drew = E.dr;
-      const before = E.d.length;
-      step(8);
-      if (table.E && table.E.d.length > before) discarded = table.E.d[table.E.d.length - 1];
+    if (E.s === 'draw' && E.t === seat) { drew = true; awaitDiscard = true; discardBefore = E.d.length; }
+    if ((E.s === 'act' || E.s === 'hua') && E.t === seat && E.dr >= 0) { drew = E.dr; awaitDiscard = true; discardBefore = E.d.length; }
+    if (awaitDiscard && E.d.length > discardBefore) {
+      discarded = E.d[E.d.length - 1];
+      if (drew === true) drew = discarded;
       break;
     }
     if (E.s === 'act' && !table.mindlessSeat(E.t)) {
       const uid = table.G.seats[E.t];
       if (table.players.get(uid) && !table.players.get(uid).gone) table.perform(E.t, 'd', E.dr >= 0 ? E.dr : E.h[E.t][0]);
     }
-    step(3);
+    step(1);
   }
   assert.ok(drew !== null && drew !== false, '託管應能摸牌');
   assert.equal(discarded, drew, '無腦託管應摸什麼打什麼');

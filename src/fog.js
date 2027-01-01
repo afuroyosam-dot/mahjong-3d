@@ -173,6 +173,7 @@ export function filterGame(X, G, E, seat, fog) {
     f: E.f.map(a => a.map(syn)),
     m: E.m.map((ms, s) => ms.map(m => ({ t: m.t, i: m.i.map(i => (m.t === 'a' && s !== seat && !E.r) ? -1 : syn(i)) }))),
     d: E.d.map(syn),
+    dw: Array.isArray(E.dw) ? E.dw.slice() : E.d.map(() => 0),
     wlen: E.w.length,
     head: E.w.length ? fog.eph[E.w[0]] : -1,
     dr: seat >= 0 && E.dr >= 0 && E.h[seat].includes(E.dr) ? syn(E.dr) : (E.dr >= 0 ? 0 : -1),
