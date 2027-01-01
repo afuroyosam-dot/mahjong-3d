@@ -1,12 +1,12 @@
 /* 物理核心：144 張牌，單位＝公分。牌的去向只由手勢與碰撞決定，這裡沒有任何亂數。 */
 const N = 144, TW = 2.7, TL = 3.6, TH = 2.0, HALF = 35;
 /* 牌墩風車形：每面牆離桌心 WD，往左移 |WS|，右端頂住隔壁的牆、左端伸出去。
-   四面牆再一起逆時針轉 WALL_YAW（90° 的 30%＝27°）。WD／WS 由手牌、牌河、桌緣淨空實測決定。 */
-const WD = 14.5, WS = -11.8;
-const WALL_YAW = 27 * Math.PI / 180;
+   四面牆再一起逆時針轉 WALL_YAW（約 12°）。WD／WS 由手牌、牌河、桌緣淨空實測決定。 */
+const WD = 18.3, WS = -9.8;
+const WALL_YAW = 12 * Math.PI / 180;
 const WALL_PITCH = 2.72;
-const WALL_RIVER = 7.6;
-const WALL_RIVER_STAY = 7.8;
+const WALL_RIVER = 11.6;
+const WALL_RIVER_STAY = 11.8;
 const DICE_PLAY_O = 8.4;
 const qmul = (a, b) => [
   a[3]*b[0] + a[0]*b[3] + a[1]*b[2] - a[2]*b[1],

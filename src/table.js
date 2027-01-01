@@ -801,16 +801,44 @@ export class Table {
     const dir = [Math.sin(s * Math.PI / 2), Math.cos(s * Math.PI / 2)]; let x, z, vx, vz;
     if (a) { x = num(a[0], -16, 16); z = num(a[1], -16, 16); vx = num(a[2], -120, 120) * .55; vz = num(a[3], -120, 120) * .55; }
     else { const u = this.P[i * 7] * dir[1] - this.P[i * 7 + 2] * dir[0], v = 24 + (i % 6) * 7; [x, , z] = this.X.spot(s, num(u * .45, -this.X.WALL_RIVER, this.X.WALL_RIVER), this.X.WALL_RIVER); vx = -dir[0] * v; vz = -dir[1] * v; }
-    this.goal[i] = 0; this.sim.go(i, [x, this.X.TH / 2 + .15, z], this.X.qy(s * Math.PI / 2), { d: .16, h: 1.5, then: () => { this.sim.toss(i, x, z, s * Math.PI / 2, vx, vz); this.loose[i] = this.t(); } });
+    const yaw = s * Math.PI / 2 + ((i % 7) - 3) * 0.05;
+    this.goal[i] = 0; this.sim.go(i, [x, this.X.TH / 2 + .15, z], this.X.qy(yaw), { d: .16, h: 1.5, then: () => { this.sim.toss(i, x, z, yaw, vx, vz); this.loose[i] = this.t(); } });
+  }
+  discardWalls() {
+    if (!this._discardWalls) this._discardWalls = [0, 1, 2, 3].flatMap(s => this.X.wallTilesForSeat(s));
+    return this._discardWalls;
+  }
+  freezeDiscard(i) {
+    try {
+      const b = this.sim.B[i];
+      b.setBodyType(2, true);
+      b.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      b.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    } catch {}
+  }
+  nudgeDiscard(i, ids, walls) {
+    const X = this.X, pose = X.settleDiscardPose(this.P, i, ids, walls, X.WALL_RIVER, X.WALL_RIVER_STAY);
+    if (!pose) { this.freezeDiscard(i); return false; }
+    this.sim.go(i, pose.p, pose.q, { d: .3, h: 2.2, then: () => this.freezeDiscard(i) });
+    const o = i * 7;
+    this.P[o] = pose.p[0]; this.P[o + 1] = pose.p[1]; this.P[o + 2] = pose.p[2];
+    this.P[o + 3] = pose.q[0]; this.P[o + 4] = pose.q[1]; this.P[o + 5] = pose.q[2]; this.P[o + 6] = pose.q[3];
+    return true;
   }
   tidy(now) {
-    for (const k in this.loose) {
-      const i = +k; if (!this.E?.d.includes(i)) { delete this.loose[k]; continue; } if (now - this.loose[k] < 700 || !this.sim.still(i)) continue; delete this.loose[k];
-      const o = i * 7, [x, y, z] = [this.P[o], this.P[o + 1], this.P[o + 2]]; if (y < 1.35 && this.X.upY(this.P, i) > .96 && Math.abs(x) < this.X.WALL_RIVER_STAY && Math.abs(z) < this.X.WALL_RIVER_STAY) continue;
-      const others = this.E.d.filter(j => j !== i), free = (x, z, r) => others.every(j => Math.hypot(this.P[j * 7] - x, this.P[j * 7 + 2] - z) > r); let b = null;
-      for (const r of [4.4, 3.7, 3]) { for (let n = 0; n < 420 && !b; n++) { const a = n * 2.4, l = Math.sqrt(n) * 1.1, X = num(x, -this.X.WALL_RIVER, this.X.WALL_RIVER) + Math.cos(a) * l, Z = num(z, -this.X.WALL_RIVER, this.X.WALL_RIVER) + Math.sin(a) * l; if (Math.abs(X) < this.X.WALL_RIVER && Math.abs(Z) < this.X.WALL_RIVER && free(X, Z, r)) b = [X, Z]; } if (b) break; }
-      const q = [this.P[o + 3], this.P[o + 4], this.P[o + 5], this.P[o + 6]], yaw = Math.atan2(2 * (q[3] * q[1] + q[0] * q[2]), 1 - 2 * (q[0] ** 2 + q[1] ** 2)); b ||= [x, z];
-      this.sim.go(i, [b[0], this.X.TH / 2, b[1]], this.X.qy(yaw), { d: .3, h: 2.2, then: () => this.sim.B[i].setBodyType(0, true) });
+    const E = this.E; if (!E) return;
+    const ids = E.d || [], walls = this.discardWalls();
+    for (const k of Object.keys(this.loose || {})) {
+      const i = +k;
+      if (!ids.includes(i)) { delete this.loose[k]; continue; }
+      if (now - this.loose[k] < 700 || !this.sim.still(i)) continue;
+      delete this.loose[k];
+      this.nudgeDiscard(i, ids, walls);
+    }
+    if (Object.keys(this.loose).length || this.sim.busy()) return;
+    for (const i of ids) {
+      if (!this.sim.still(i)) continue;
+      this.nudgeDiscard(i, ids, walls);
     }
   }
   perform(s, a, v, extra) { const E = this.E; if (!this.X.act(E, s, a, v)) return false; if (a === 'd') this.throwOut(s, v, extra); this.after(); this.markPersist(true); return true; }
@@ -1456,6 +1484,7 @@ export class Table {
     if (!data || typeof data !== 'object') return false;
     this.G = data.G || this.G;
     this.E = data.E || null;
+    if (this.E && !Array.isArray(this.E.dw)) this.E.dw = (this.E.d || []).map(() => 0);
     if (Array.isArray(data.P) && data.P.length === this.P.length) this.P.set(data.P);
     this.host = data.host || null;
     this.ord = data.ord || 0;

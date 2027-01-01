@@ -70,7 +70,7 @@ try {
   const page = await browser.newPage();
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   page.on('pageerror', err => console.error(err));
-  await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.goto(`http://127.0.0.1:${PORT}/?play=1`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(() => document.getElementById('net')?.textContent !== '連線中…', { timeout: 20000 });
   await page.click('#name', { clickCount: 3 });
   await page.type('#name', '觸控洗牌');

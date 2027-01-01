@@ -52,7 +52,7 @@ const hand16 = idsFor(tenpai0);
 const pub = Array(34).fill(0); pub[23] = 2; pub[26] = 1;
 
 async function enterPlay(page, name) {
-  await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.goto(`http://127.0.0.1:${PORT}/?play=1`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(() => document.getElementById('net')?.textContent !== '連線中…', { timeout: 25000 });
   await page.click('#name', { clickCount: 3 });
   await page.type('#name', name);
@@ -196,8 +196,7 @@ async function runViewport(browser, vp, tag) {
   await nap(80);
   await shot(page, `ting-autowait-${tag}`);
 
-  if (await page.$eval('#sndpanel', el => el.hidden)) await page.click('#snd');
-  await page.waitForFunction(() => !document.getElementById('sndpanel')?.hidden && !document.getElementById('autowait')?.hidden, { timeout: 4000 });
+  await page.waitForFunction(() => !document.getElementById('autowait')?.hidden, { timeout: 4000 });
   await page.$eval('#autowait', el => { el.scrollIntoView({ block: 'center' }); el.click(); });
   await nap(120);
   const on = await page.evaluate(() => window.mj.ting());

@@ -1,4 +1,4 @@
-// 自動等胡：非胡自動打出摸牌、自摸／榮和不自動過、關閉後全手動、離聽即關
+// 自動等胡：非胡自動打出摸牌、自摸／榮和自動宣告、關閉後全手動、離聽即關
 import assert from 'node:assert';
 import { createRequire } from 'node:module';
 
@@ -16,8 +16,8 @@ assert.deepEqual(
 );
 assert.deepEqual(
   M.autoWaitDecision({ on: true, phase: 'act', myTurn: true, options: { d: 1, hu: 1 } }),
-  { type: 'stop', reason: 'zimo' },
-  '自摸不可自動打牌'
+  { type: 'hu', reason: 'zimo' },
+  '自摸應自動宣告胡牌'
 );
 assert.deepEqual(
   M.autoWaitDecision({ on: true, phase: 'hua', myTurn: true, options: {}, isFlower: true }),
@@ -26,8 +26,8 @@ assert.deepEqual(
 );
 assert.deepEqual(
   M.autoWaitDecision({ on: true, phase: 'claim', options: { hu: 1, pon: 1 } }),
-  { type: 'stop', reason: 'hu' },
-  '可榮和時不可自動過'
+  { type: 'hu', reason: 'hu' },
+  '可榮和時應自動宣告胡牌'
 );
 assert.deepEqual(
   M.autoWaitDecision({ on: true, phase: 'claim', options: { pon: 1 } }),

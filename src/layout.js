@@ -6,8 +6,8 @@ const LAY_FLAT_O = 26.55;
 const LAY_FLAT_O1 = 24.55;
 const LAY_FLAT_O2 = 28.55;
 const LAY_FLAT_U = 16.15;
-const LAY_FLAT_U_SHIFT = 8;
-const LAY_WALL_O = 14.5;
+const LAY_FLAT_U_SHIFT = 5;
+const LAY_WALL_O = 18.3;
 const LAY_WALL_HALF_O = 1.86;
 const LAY_SIDE_INNER = 18.14;
 const LAY_HAND_PITCH = 2.78;
@@ -129,6 +129,74 @@ function layoutRow(E, s, opt) {
 
 function layoutRowTuples(E, s, opt) {
   return layoutRow(E, s, opt).map(t => [t.i, t.p, t.q]);
+}
+
+function discardYawFromQ(q) {
+  return Math.atan2(2 * (q[3] * q[1] + q[0] * q[2]), 1 - 2 * (q[0] ** 2 + q[1] ** 2));
+}
+
+function discardFromPose(P, i) {
+  const o = i * 7;
+  return {
+    i,
+    p: [P[o], P[o + 1], P[o + 2]],
+    q: [P[o + 3], P[o + 4], P[o + 5], P[o + 6]],
+    y: P[o + 1],
+    kind: 'river',
+    stack: false
+  };
+}
+
+function discardFaceUp(P, i) {
+  return 1 - 2 * (P[i * 7 + 3] ** 2 + P[i * 7 + 5] ** 2);
+}
+
+function discardHitsOthers(tile, others, walls) {
+  for (const o of others || []) if (layoutHits([tile, o]).length) return true;
+  for (const w of walls || []) if (layoutHits([tile, w]).length) return true;
+  return false;
+}
+
+function discardNeedsNudge(P, i, others, walls, stay) {
+  const t = discardFromPose(P, i);
+  if (t.p[1] > 1.35 || t.p[1] < 0.72) return true;
+  if (discardFaceUp(P, i) <= 0.96) return true;
+  if (Math.abs(t.p[0]) > stay || Math.abs(t.p[2]) > stay) return true;
+  return discardHitsOthers(t, others, walls);
+}
+
+function nearestDiscardSpot(x, z, yaw, others, walls, river) {
+  const clamp = v => Math.max(-river, Math.min(river, v));
+  const x0 = clamp(x), z0 = clamp(z);
+  const free = (X, Z) => {
+    if (Math.abs(X) > river || Math.abs(Z) > river) return false;
+    const tile = { p: [X, LAY_TH / 2, Z], q: layQy(yaw), kind: 'river', stack: false };
+    return !discardHitsOthers(tile, others, walls);
+  };
+  if (free(x0, z0)) return [x0, z0];
+  for (let n = 1; n < 560; n++) {
+    const a = n * 2.399963229728653, l = Math.sqrt(n) * 0.68;
+    const X = x0 + Math.cos(a) * l, Z = z0 + Math.sin(a) * l;
+    if (free(X, Z)) return [X, Z];
+  }
+  let best = null, bestD = Infinity;
+  for (let gx = -river; gx <= river + 1e-9; gx += 1.15) {
+    for (let gz = -river; gz <= river + 1e-9; gz += 1.15) {
+      if (!free(gx, gz)) continue;
+      const d = (gx - x0) ** 2 + (gz - z0) ** 2;
+      if (d < bestD) { bestD = d; best = [gx, gz]; }
+    }
+  }
+  return best || [x0, z0];
+}
+
+function settleDiscardPose(P, i, otherIds, walls, river, stay) {
+  const others = (otherIds || []).filter(j => j !== i).map(j => discardFromPose(P, j));
+  if (!discardNeedsNudge(P, i, others, walls, stay)) return null;
+  const o = i * 7;
+  const yaw = discardYawFromQ([P[o + 3], P[o + 4], P[o + 5], P[o + 6]]);
+  const spot = nearestDiscardSpot(P[o], P[o + 2], yaw, others, walls, river);
+  return { p: [spot[0], LAY_TH / 2, spot[1]], q: layQy(yaw), yaw };
 }
 
 function tileObb(tile, scale) {

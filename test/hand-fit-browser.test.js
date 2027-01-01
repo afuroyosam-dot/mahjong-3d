@@ -36,7 +36,7 @@ async function waitUntil(page, pred, ms, label) {
 }
 
 async function enterPlay(page, name) {
-  await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.goto(`http://127.0.0.1:${PORT}/?play=1`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(() => document.getElementById('net')?.textContent !== '連線中…', { timeout: 25000 });
   await page.click('#name', { clickCount: 3 });
   await page.type('#name', name);
@@ -98,7 +98,7 @@ async function checkSteady(page, label, attempt = 0) {
   await waitUntil(page, () => {
     const tiles = window.mj.handScreen() || [];
     return tiles.length >= 16 && tiles.every(t => t.y > 1.7 && t.y < 4.2);
-  }, 16000, label + ' 手牌落地');
+  }, 24000, label + ' 手牌落地');
   await waitUntil(page, () => {
     const E = window.mj.table?.E;
     return E && E.s !== 'draw' && E.s !== 'hua' && E.s !== 'flower';

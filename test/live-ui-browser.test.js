@@ -58,7 +58,7 @@ try {
   const page = await browser.newPage();
   await page.setViewport({ width: 844, height: 390, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   page.on('pageerror', err => console.error(err));
-  await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.goto(`http://127.0.0.1:${PORT}/?play=1`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(() => document.getElementById('net')?.textContent !== '連線中…', { timeout: 15000 });
   await page.click('#name', { clickCount: 3 });
   await page.type('#name', '橫式房主');
@@ -103,13 +103,15 @@ try {
 
   await waitUntil(page, () => !document.getElementById('playauto')?.hidden, 25000, '應出現自動代打');
   assert.equal(await visibleKick(page), 0, '打牌時桌面名牌不可出現踢人 ×');
-  await page.click('#snd');
-  await page.waitForFunction(() => !document.getElementById('sndpanel')?.hidden, { timeout: 4000 });
+  assert.equal(await page.$eval('#quickhud', el => el.hidden), false, '快捷開關列應常駐');
   assert.equal(await page.$eval('#playauto', el => el.textContent.trim()), '自動代打off', '關閉時應顯示自動代打off');
   await page.$eval('#playauto', el => el.click());
   await waitUntil(page, () => document.getElementById('playauto')?.textContent.trim() === '自動代打on', 4000, '開啟後應顯示自動代打on');
   await page.$eval('#playauto', el => el.click());
   await waitUntil(page, () => document.getElementById('playauto')?.textContent.trim() === '自動代打off', 4000, '關閉後應顯示自動代打off');
+  await page.click('#snd');
+  await page.waitForFunction(() => !document.getElementById('sndpanel')?.hidden && !document.getElementById('playautoSet')?.hidden, { timeout: 4000 });
+  assert.equal(await page.$eval('#playautoSet', el => el.textContent.trim()), '自動代打off', '設定頁也應保留自動代打');
 
   const overlap = await page.evaluate(() => {
     const btn = document.getElementById('snd');

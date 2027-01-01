@@ -97,7 +97,7 @@ async function tapReadyIfShown(page) {
 }
 
 async function enterTable(page) {
-  await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.goto(`http://127.0.0.1:${PORT}/?play=1`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(() => document.getElementById('net')?.textContent !== '連線中…', { timeout: 25000 });
   await page.click('#name', { clickCount: 3 });
   await page.type('#name', '倒數檢查');

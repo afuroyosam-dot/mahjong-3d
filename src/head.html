@@ -2,22 +2,40 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<title>手洗麻將</title>
+<title>3D搓麻將</title>
 <meta name="claude:search" content="四人連線、橫式畫面的 3D 麻將桌。玩家在大廳開桌或輸入桌號入座，人到齊後搓四張風牌抽位，用手掌搓、捏、拍桌面上 144 張有物理碰撞的牌，把牌洗亂後收成四面牌墩。接著擲骰開門、抓牌、吃碰槓胡，照台灣十六張算台。酒紅桌布、玉色牌背。Mahjong table, physics tile shuffling, multiplayer lobby, Taiwanese 16-tile mahjong.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#8a2233">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="麻將">
+<meta name="apple-mobile-web-app-title" content="3D搓麻將">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&family=Noto+Sans+TC:wght@500;700&display=swap">
+<script>
+(() => {
+  try {
+    const standalone = matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
+    const play = new URLSearchParams(location.search).get('play') === '1';
+    let skip = false;
+    try { skip = sessionStorage.getItem('mj-tut-skip') === '1'; } catch {}
+    const nav = performance.getEntriesByType?.('navigation')?.[0]?.type;
+    let resume = false;
+    if (nav === 'reload') {
+      try { const s = JSON.parse(localStorage.getItem('mj-session') || 'null'); resume = !!(s && /^\d{4}$/.test(String(s.roomCode || '')) && s.playerToken); } catch {}
+      if (/^#table-\d{4}$/.test(location.hash)) resume = true;
+    }
+    if (!standalone && !play && !skip && !resume) document.documentElement.classList.add('tut-boot');
+  } catch {}
+})();
+</script>
 <style>
 :root{color-scheme:dark;--bg:#240b13;--felt:#8a2233;--ink:#fff6e6;--dim:#e3bfb4;--tile:#fbf3df;--tink:#3a0f1a;--jade:#1c8a62;--jade2:#0f5f43;--line:#ffffff2b;
---sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;--serif:"Noto Serif TC","Songti TC","PMingLiU",serif}
+--sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;--serif:"Noto Serif TC","Songti TC","PMingLiU",serif;
+--sat:env(safe-area-inset-top,0px);--sar:env(safe-area-inset-right,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;height:100dvh;margin:0;overflow:hidden;background:var(--bg);overscroll-behavior:none;touch-action:manipulation}
 body{color:var(--ink);font:500 16px/1.5 var(--sans);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -36,6 +54,9 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 .tile:disabled{opacity:.6;cursor:default}
 .flat{background:#3a0f1acc;border-radius:10px;padding:8px 14px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+html.tut-boot,html.tut-boot body{background:#10241f}
+html.tut-boot #stage,html.tut-boot #lobby,html.tut-boot #top{visibility:hidden}
+html.tut-boot #tut{display:flex!important}
 </style>
 </head>
 <body>
@@ -45,7 +66,7 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 <style>
 #room{position:absolute;inset:0;pointer-events:none}
 #room>*{pointer-events:auto}
-#room>#dock,#room>#play,#room>#tingui,#room>#tingdock,#room>#meter,#room>#prac,#room>#sayb,#room>#cry,#room>#da,#room>#hua,#room>#dtip,#room>#washcd{pointer-events:none}
+#room>#dock,#room>#play,#room>#clock,#room>#discardhint,#room>#tingui,#room>#tingdock,#room>#meter,#room>#prac,#room>#sayb,#room>#cry,#room>#da,#room>#hua,#room>#dtip,#room>#washcd{pointer-events:none}
 #dock>*,#play #acts,#tingbtn,#tingpanel,#autowait,#prac button{pointer-events:auto}
 #bar{position:absolute;top:max(10px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));display:flex;gap:8px;align-items:center;flex-wrap:nowrap;z-index:4}
 #bar .flat{min-width:44px;padding:8px 12px}
@@ -167,6 +188,16 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 #autob[aria-pressed=true]{background:var(--jade2);color:var(--ink)}
 #playauto{min-width:108px;padding:8px 12px;font-size:15px}
 #playauto[aria-pressed=true]{background:var(--jade2);color:var(--ink)}
+#quickhud{position:absolute;left:max(8px,env(safe-area-inset-left));bottom:max(86px,calc(env(safe-area-inset-bottom) + 72px));display:flex;flex-direction:column;gap:6px;z-index:6;pointer-events:none}
+#quickhud[hidden]{display:none!important}
+#quickhud button{pointer-events:auto;min-height:32px;padding:5px 10px;font-size:12px;border-radius:999px;box-shadow:0 4px 10px #0007}
+#quickhud #playauto{min-width:0;padding:5px 10px;font-size:12px}
+#quickhud #autowait{min-height:32px}
+.land #quickhud{left:max(8px,env(safe-area-inset-left));bottom:max(78px,calc(env(safe-area-inset-bottom) + 64px))}
+.rot #quickhud{left:max(8px,env(safe-area-inset-top));bottom:max(78px,calc(env(safe-area-inset-right) + 64px))}
+#winhint{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);z-index:7;pointer-events:none;padding:8px 16px;border-radius:14px;background:#c8202ef2;color:#fff;font:900 28px/1.1 var(--serif);box-shadow:0 8px 22px #0008}
+#winhint[hidden]{display:none!important}
+.land #winhint{font-size:24px;top:40%}
 /* 橫式：控制列靠兩側，桌面佔滿中間 */
 .land #dock{inset:0;padding:0;display:block}
 .land #dockrow{position:static;display:block;pointer-events:none}
@@ -205,7 +236,12 @@ i{font-style:normal}#acts i,#res i{display:inline-block;width:27px;height:36px;b
 #big{display:grid;justify-items:center;gap:5px;margin-right:6px;pointer-events:none}
 #acts #big i{width:72px;height:96px;border-radius:9px;box-shadow:0 5px 0 var(--jade),0 8px 0 var(--jade2),0 0 0 3px #ffd86b,0 14px 22px #0009}
 #big span{margin-top:9px;font-size:14px;font-weight:700;background:#240b13d9;border-radius:6px;padding:1px 9px;white-space:nowrap}
-#clock{width:220px;height:6px;border-radius:3px;background:#240b13c0;overflow:hidden}#clock span{display:block;height:100%;background:#ffd86b}
+#clock{position:absolute;left:0;top:0;width:220px;height:6px;border-radius:3px;background:#240b13c0;overflow:hidden;z-index:6;pointer-events:none}#clock span{display:block;height:100%;background:#ffd86b}
+#clock[hidden]{display:none!important}
+#discardhint{position:absolute;left:0;top:0;margin:0;padding:5px 14px;border-radius:999px;background:#240b13f0;color:#fff6e6;font:800 18px/1.2 var(--serif);z-index:7;pointer-events:none;white-space:nowrap;box-shadow:0 6px 14px #0007}
+#discardhint[hidden]{display:none!important}
+.land #discardhint{font-size:16px;padding:4px 12px}
+.cine #clock,.cine #discardhint{opacity:0}
 .land.top #play,.land.peek #play{left:auto;right:10px;bottom:16px;width:150px}.land.top #clock,.land.peek #clock{width:120px}
 .peek #seats,.peek #info,.peek #bar,.peek #panel,.peek #res,.peek #dock,.peek #meter,.peek #back,.peek #sortb,.peek #washcd,.peek #sndpanel{opacity:0;pointer-events:none}#seats,#info,#bar,#panel,#res,#dock,#meter{transition:opacity .2s}#panel,#res{touch-action:none}
 #sortb{min-width:52px;min-height:36px;padding:5px 12px;font:700 15px/1.2 var(--sans)}
@@ -260,8 +296,8 @@ i{font-style:normal}#acts i,#res i{display:inline-block;width:27px;height:36px;b
 #da.claim .tiles,#da.flower .tiles{order:-1}
 .land #da{top:40%}
 @media (max-height:500px){#da{--call-h:clamp(32px,9.2vh,40px);--call-av:clamp(20px,5.4vh,26px);top:42%}}
-#sayb{position:absolute;left:0;top:0;z-index:5;pointer-events:none;font:900 30px/1 var(--serif);color:#fff8ea;background:#c4212d;border-radius:999px;padding:8px 16px 10px;box-shadow:0 5px 0 #6d1018,0 10px 18px #0008;animation:pop .18s ease-out;white-space:nowrap}
-.land #sayb{font-size:24px;padding:6px 12px 8px}
+#sayb{position:absolute;left:0;top:0;z-index:8;pointer-events:none;font:900 30px/1 var(--serif);color:#fff8ea;background:#c4212d;border-radius:999px;padding:8px 16px 10px;box-shadow:0 5px 0 #6d1018,0 10px 18px #0008;animation:pop .18s ease-out;white-space:nowrap;max-width:min(46vw,240px)}
+.land #sayb{font-size:24px;padding:6px 12px 8px;max-width:min(28vw,180px)}
 #hua span{font-size:15px;font-weight:700;white-space:nowrap}#hua b{grid-row:2;font:900 27px/1.1 var(--serif);color:#ffd86b}#hua div{grid-column:2;grid-row:1/3;display:flex;gap:5px}
 #hua i{display:block;width:42px;height:56px;border-radius:6px;background:var(--atlas) 0 0/800% 600%;box-shadow:0 3px 0 var(--jade),0 5px 0 var(--jade2)}
 @keyframes pop{from{opacity:0;scale:.8}}
@@ -427,8 +463,8 @@ body.shake #stage{animation:shake .42s ease-in-out}
     <div class="setsec" id="setplay">
       <b>對局輔助</b>
       <button class="tile" id="sortb" hidden aria-pressed="true">自動理牌</button>
-      <button class="tile" id="playauto" hidden aria-pressed="false">自動代打off</button>
-      <button type="button" id="autowait" hidden aria-pressed="false" title="聽牌時自動打出摸牌"><span class="awlab">自動等胡</span><span class="awsw" aria-hidden="true"><i></i></span><span class="awst">OFF</span></button>
+      <button class="tile" id="playautoSet" hidden aria-pressed="false">自動代打off</button>
+      <button type="button" id="autowaitSet" hidden aria-pressed="false" title="聽牌時自動打出摸牌"><span class="awlab">自動等胡</span><span class="awsw" aria-hidden="true"><i></i></span><span class="awst">OFF</span></button>
       <div id="auto" hidden><button class="tile" id="autob" aria-pressed="false">自動代搓</button></div>
       <button class="flat" id="endroom" hidden>結束房間</button>
     </div>
@@ -460,7 +496,14 @@ body.shake #stage{animation:shake .42s ease-in-out}
   <div id="kickask" role="alertdialog" aria-labelledby="kickh" aria-describedby="kickt" hidden><div><h2 id="kickh">要踢出這位玩家嗎？</h2><p id="kickt"></p><div><button class="tile" id="kickgo">踢出</button><button class="tile" id="kickstay">取消</button></div></div></div>
   <div id="rules" role="dialog" aria-label="這桌的規則" hidden></div>
   <p id="dtip" role="status" hidden></p>
-  <div id="play"><div id="acts"></div><div id="clock" hidden><span></span></div></div>
+  <div id="play"><div id="acts"></div></div>
+  <div id="clock" hidden><span></span></div>
+  <p id="discardhint" role="status" hidden>請打牌</p>
+  <div id="winhint" role="status" hidden>自摸</div>
+  <div id="quickhud" hidden>
+    <button class="tile" id="playauto" hidden aria-pressed="false">自動代打off</button>
+    <button type="button" id="autowait" hidden aria-pressed="false" title="聽牌時自動打出摸牌"><span class="awlab">自動等胡</span><span class="awsw" aria-hidden="true"><i></i></span><span class="awst">OFF</span></button>
+  </div>
   <div id="hua" role="status" hidden><span></span><b>補花</b><div></div></div>
   <div id="da" role="status" hidden><span class="who"><b></b><em></em></span><span class="tiles"></span></div>
   <div id="sayb" role="status" hidden></div>
@@ -576,12 +619,12 @@ input::placeholder{color:#c99a93}
   <aside id="pwa" hidden>
     <p id="pwalead">把麻將加到主畫面，下次一點就能開桌。</p>
     <div class="pwarow">
-      <button type="button" class="tile" id="pwainstall" hidden>安裝到主畫面</button>
+      <button type="button" class="tile" id="pwainstall" hidden>安裝 3D搓麻將</button>
       <button type="button" class="flat" id="pwacopy" hidden>複製連結</button>
       <button type="button" class="flat" id="pwahide">先不要</button>
     </div>
     <div id="pwaios" hidden>
-      <p>用 Safari 打開後：點分享，再選「加入主畫面」。</p>
+      <p>用 Safari 打開後：先點右下角 ···，再點「分享」，往下選「加入主畫面」。</p>
       <svg viewBox="0 0 320 64" aria-hidden="true">
         <rect width="320" height="64" rx="12" fill="#240b13"/>
         <rect x="14" y="14" width="36" height="36" rx="8" fill="#3a0f1a"/>
@@ -604,6 +647,314 @@ input::placeholder{color:#c99a93}
   </aside>
 </main>
 <button type="button" id="pwaupdate" hidden>有新版本，點此更新</button>
+
+<style>
+#tut{position:fixed;inset:0;z-index:40;display:none;flex-direction:column;overflow:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;background:
+  radial-gradient(1200px 600px at 50% -10%,#1f6a58 0%,transparent 55%),
+  linear-gradient(180deg,#16352e 0%,#10241f 42%,#1a120c 100%);
+  color:#fff6e6;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+#tut[hidden]{display:none!important}
+#tut:not([hidden]){display:flex}
+#tut .tutwrap{width:min(720px,100%);margin:0 auto;display:grid;gap:14px;padding-bottom:8px}
+#tut .tuthero{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;background:#fbf3df;color:#3a2418;border-radius:22px;padding:14px 16px;box-shadow:0 10px 0 #6b3f2a,0 16px 28px #0006}
+#tut .tuthero svg{width:64px;height:64px}
+#tut h1{font:900 clamp(26px,7vw,36px)/1.1 "Noto Serif TC","Songti TC",serif;margin:0;color:#1a3d34}
+#tut .tuthero p{margin:4px 0 0;color:#6b3f2a;font-size:14px}
+#tutinvite{margin:0;padding:10px 12px;border-radius:14px;background:#1c8a6244;color:#e7ffe9;font-size:14px}
+#tuttabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none}
+#tuttabs::-webkit-scrollbar{display:none}
+#tuttabs button{flex:1 0 auto;min-height:42px;padding:8px 12px;border-radius:999px;background:#2a1b14;color:#f3e2c0;font-weight:700;box-shadow:inset 0 0 0 1px #ffffff22}
+#tuttabs button.on{background:#fbf3df;color:#1a3d34;box-shadow:0 4px 0 #6b3f2a}
+#tut .tutpane{display:grid;gap:10px}
+#tut .tutpane[hidden]{display:none!important}
+#tut h2{font:900 22px/1.2 "Noto Serif TC","Songti TC",serif;margin:0;color:#fbf3df}
+#tut .tuthint{margin:0;color:#d7c4a4;font-size:14px}
+#tut .tutsteps{display:grid;gap:10px}
+#tut .tutstep{display:grid;grid-template-columns:92px 1fr;gap:10px;align-items:center;background:#1b2f29;border-radius:18px;padding:10px;box-shadow:inset 0 0 0 1px #ffffff18}
+#tut .tutstep svg{width:92px;height:92px;border-radius:14px;background:#10241f}
+#tut .tutstep b{display:block;font:900 16px/1.2 "Noto Serif TC",serif;color:#fbf3df}
+#tut .tutstep span{display:block;margin-top:4px;color:#d7c4a4;font-size:13px;line-height:1.4}
+#tut .tutactions{display:flex;flex-wrap:wrap;gap:8px}
+#tut .tile{box-shadow:0 6px 0 #0f5f43,0 9px 0 #0b3d32,0 14px 18px #0006}
+#tut .flat{background:#2a1b14;color:#fbf3df}
+#tutqr{display:grid;place-items:center;padding:12px;border-radius:18px;background:#fbf3df;box-shadow:0 8px 0 #6b3f2a}
+#tutqr svg{width:min(188px,70vw);height:auto}
+#tutplay{justify-self:center;color:#f3e2c0;text-decoration:underline;text-underline-offset:3px;font-weight:700;min-height:44px;display:inline-flex;align-items:center}
+#tut .tutfoot{display:grid;justify-items:center;gap:6px;padding-top:4px}
+#tutopen{width:100%;min-height:56px;font-size:20px}
+#tutinappfall[hidden],#tutshareptr[hidden]{display:none!important}
+#tut.with-ptr{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+#tutshareptr{position:fixed;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:45;display:grid;justify-items:center;gap:4px;pointer-events:none;color:#fbf3df;text-align:center;width:min(280px,calc(100% - 24px))}
+#tut.ptr-dots #tutshareptr{left:auto;right:max(8px,env(safe-area-inset-right));transform:none;width:auto;justify-items:end;text-align:right}
+#tutshareptr .arr{font-size:34px;line-height:1;animation:tutbob 1s ease-in-out infinite;filter:drop-shadow(0 4px 8px #0008)}
+#tutshareptr p{margin:0;padding:6px 10px;border-radius:12px;background:#1a120ce6;font-size:13px;font-weight:700}
+@keyframes tutbob{50%{transform:translateY(8px)}}
+#tut .iosflow[hidden]{display:none!important}
+#tut .iosstrip{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#tut .ioscard{background:#1b2f29;border-radius:16px;padding:8px;box-shadow:inset 0 0 0 1px #ffffff18;display:grid;gap:6px}
+#tut .ioscard svg{width:100%;height:auto;border-radius:12px;background:#10241f;display:block}
+#tut .ioscard b{font:900 14px/1.2 "Noto Serif TC",serif;color:#fbf3df}
+#tut .ioscard span{color:#d7c4a4;font-size:12px;line-height:1.35}
+#tut .tapring{transform-origin:center;transform-box:fill-box;animation:tutpulse 1.1s ease-in-out infinite}
+#tut .slidedn{animation:tutslide 1.1s ease-in-out infinite}
+@keyframes tutpulse{50%{opacity:.25;transform:scale(1.35)}}
+@keyframes tutslide{50%{transform:translateY(7px)}}
+#tut .tutconfirm svg{width:100%;height:auto;border-radius:18px;box-shadow:0 8px 0 #6b3f2a}
+#tut .tutfall{background:#1b2f29;border-radius:16px;padding:10px 12px;box-shadow:inset 0 0 0 1px #ffffff18}
+#tut .tutfall summary{cursor:pointer;font-weight:700;color:#f3e2c0;min-height:44px;display:flex;align-items:center}
+#tut .tutfall .tutsteps,#tut .tutfall .tuthint{margin-top:10px}
+#tutinstall,#tutopen,#tutdeskinstall{width:100%;min-height:56px;font-size:20px}
+@media (max-height:430px){
+  #tut.with-ptr{padding-bottom:max(8px,env(safe-area-inset-bottom))}
+  #tut .tutconfirm svg{max-height:92px}
+  #tutshareptr{display:none!important}
+  #tut .tutfall{padding:6px 10px}
+  #tut .tutfall summary{min-height:36px}
+  #tut .tutfoot{padding-top:0}
+}
+@media (orientation:landscape) and (min-width:640px){
+  #tut .tutwrap{width:min(920px,100%)}
+  #tut .tutsteps{grid-template-columns:1fr 1fr}
+  #tut .tutstep{grid-template-columns:80px 1fr}
+  #tut .tutstep svg{width:80px;height:80px}
+  #tut .iosstrip{grid-template-columns:repeat(4,1fr)}
+}
+@media (max-height:430px){
+  #tut{padding-top:max(6px,env(safe-area-inset-top));padding-bottom:max(8px,env(safe-area-inset-bottom))}
+  #tut .tutwrap{gap:6px}
+  #tut .tuthero{padding:6px 10px}
+  #tut .tuthero svg{width:40px;height:40px}
+  #tut .tuthero p{display:none}
+  #tut h1{font-size:20px}
+  #tut h2{font-size:16px}
+  #tut .tuthint{display:none}
+  #tuttabs button{min-height:36px;padding:6px 10px}
+  #tut .tutsteps{gap:6px}
+  #tut .tutstep{grid-template-columns:52px 1fr;padding:6px}
+  #tut .tutstep svg{width:52px;height:52px}
+  #tut .tutstep span{display:none}
+}
+</style>
+<main id="tut" hidden>
+  <div class="tutwrap">
+    <header class="tuthero">
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <rect x="8" y="6" width="48" height="52" rx="10" fill="#1c8a62"/>
+        <rect x="12" y="10" width="40" height="40" rx="8" fill="#fff8ea"/>
+        <text x="32" y="38" text-anchor="middle" font-size="22" font-family="Noto Serif TC,serif" font-weight="900" fill="#b51f2a">中</text>
+      </svg>
+      <div>
+        <h1>先加到主畫面</h1>
+        <p>裝好後圖示名稱是「3D搓麻將」，下次一點就能開桌。</p>
+      </div>
+    </header>
+    <p id="tutinvite" hidden></p>
+    <div id="tuttabs" role="tablist" aria-label="選擇你的裝置">
+      <button type="button" role="tab" data-tab="ios">iPhone</button>
+      <button type="button" role="tab" data-tab="android">Android</button>
+      <button type="button" role="tab" data-tab="inapp">LINE / IG / FB</button>
+      <button type="button" role="tab" data-tab="desktop">電腦</button>
+    </div>
+
+    <section class="tutpane" data-pane="ios" hidden>
+      <h2 id="tutiosh">先點右下角 ···，再分享加入主畫面</h2>
+      <p class="tuthint" id="tutioshint">請用 Safari。名稱已填「3D搓麻將」，「打開為網頁 App」請保持開啟，再按加入。</p>
+      <div class="iosflow" data-iosflow="dots">
+        <div class="iosstrip" aria-label="iOS 26 加入主畫面四步驟">
+          <article class="ioscard">
+            <svg viewBox="0 0 160 118" aria-hidden="true">
+              <rect x="28" y="4" width="104" height="110" rx="16" fill="#f4efe4"/>
+              <rect x="36" y="14" width="88" height="72" rx="6" fill="#1c8a62"/>
+              <rect x="40" y="90" width="80" height="16" rx="8" fill="#fff8ea" stroke="#6b3f2a"/>
+              <circle cx="108" cy="98" r="7" fill="#1a3d34"/>
+              <circle cx="104.5" cy="98" r="1.1" fill="#fff8ea"/><circle cx="108" cy="98" r="1.1" fill="#fff8ea"/><circle cx="111.5" cy="98" r="1.1" fill="#fff8ea"/>
+              <circle class="tapring" cx="108" cy="98" r="11" fill="none" stroke="#ffd86b" stroke-width="2.4"/>
+            </svg>
+            <b>1. 點右下角 ···</b>
+            <span>底部網址列最右邊的圓形按鈕。</span>
+          </article>
+          <article class="ioscard">
+            <svg viewBox="0 0 160 118" aria-hidden="true">
+              <rect x="28" y="4" width="104" height="110" rx="16" fill="#f4efe4"/>
+              <rect x="42" y="18" width="76" height="78" rx="10" fill="#fff8ea" stroke="#6b3f2a"/>
+              <rect x="50" y="28" width="60" height="12" rx="4" fill="#d7c4a4"/>
+              <rect x="50" y="46" width="60" height="16" rx="4" fill="#1c8a62"/>
+              <path d="M78 50v8M74 54h8" stroke="#fff8ea" stroke-width="1.6" stroke-linecap="round"/>
+              <path d="M78 49l3 3h-2v4h-2v-4h-2z" fill="#fff8ea"/>
+              <text x="92" y="58" font-size="8" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">分享</text>
+              <rect x="50" y="68" width="60" height="12" rx="4" fill="#d7c4a4"/>
+              <circle class="tapring" cx="80" cy="54" r="14" fill="none" stroke="#ffd86b" stroke-width="2.4"/>
+            </svg>
+            <b>2. 點「分享」</b>
+            <span>選單第二項，方框加上箭頭。</span>
+          </article>
+          <article class="ioscard">
+            <svg viewBox="0 0 160 118" aria-hidden="true">
+              <rect x="28" y="4" width="104" height="110" rx="16" fill="#f4efe4"/>
+              <rect x="40" y="16" width="80" height="86" rx="10" fill="#fff8ea" stroke="#6b3f2a"/>
+              <rect x="48" y="24" width="64" height="10" rx="3" fill="#d7c4a4"/>
+              <rect x="48" y="38" width="64" height="10" rx="3" fill="#d7c4a4"/>
+              <rect x="48" y="52" width="64" height="10" rx="3" fill="#d7c4a4"/>
+              <rect x="48" y="68" width="64" height="16" rx="4" fill="#1c8a62"/>
+              <rect x="52" y="72" width="8" height="8" rx="1.5" fill="none" stroke="#fff8ea"/>
+              <path d="M56 74v4M54 76h4" stroke="#fff8ea" stroke-width="1.2"/>
+              <text x="64" y="80" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">加入主畫面</text>
+              <g class="slidedn"><text x="80" y="100" text-anchor="middle" font-size="8" fill="#6b3f2a" font-family="Noto Sans TC,sans-serif">往下滑 ↓</text></g>
+              <circle class="tapring" cx="80" cy="76" r="13" fill="none" stroke="#ffd86b" stroke-width="2.4"/>
+            </svg>
+            <b>3. 往下找加入主畫面</b>
+            <span>分享清單要往下滑，再點「加入主畫面」。</span>
+          </article>
+          <article class="ioscard">
+            <svg viewBox="0 0 160 118" aria-hidden="true">
+              <rect x="28" y="4" width="104" height="110" rx="16" fill="#f4efe4"/>
+              <rect x="38" y="14" width="84" height="90" rx="10" fill="#fff8ea" stroke="#6b3f2a"/>
+              <text x="46" y="30" font-size="8" fill="#6b3f2a" font-family="Noto Sans TC,sans-serif">名稱</text>
+              <rect x="46" y="34" width="52" height="14" rx="4" fill="#fbf3df" stroke="#6b3f2a"/>
+              <text x="50" y="44" font-size="7" fill="#1a3d34" font-family="Noto Sans TC,sans-serif">3D搓麻將</text>
+              <text x="100" y="28" font-size="9" font-weight="700" fill="#0a64d8" font-family="Noto Sans TC,sans-serif">加入</text>
+              <circle class="tapring" cx="110" cy="25" r="12" fill="none" stroke="#ffd86b" stroke-width="2.4"/>
+              <text x="46" y="66" font-size="7" fill="#1a3d34" font-family="Noto Sans TC,sans-serif">打開為網頁 App</text>
+              <rect x="96" y="56" width="22" height="12" rx="6" fill="#1c8a62"/>
+              <circle cx="112" cy="62" r="5" fill="#fff8ea"/>
+            </svg>
+            <b>4. 保持開啟，按加入</b>
+            <span>名稱維持「3D搓麻將」，右上角藍色「加入」。</span>
+          </article>
+        </div>
+      </div>
+      <div class="iosflow" data-iosflow="share" hidden>
+        <div class="iosstrip" aria-label="舊版 Safari 加入主畫面四步驟">
+          <article class="ioscard">
+            <svg viewBox="0 0 160 118" aria-hidden="true">
+              <rect x="28" y="4" width="104" height="110" rx="16" fill="#f4efe4"/>
+              <rect x="36" y="14" width="88" height="70" rx="6" fill="#1c8a62"/>
+              <rect x="36" y="88" width="88" height="18" rx="4" fill="#efe6d4"/>
+              <rect x="74" y="91" width="12" height="12" rx="2" fill="none" stroke="#1a3d34" stroke-width="1.6"/>
+              <path d="M80 99v-8M77 94l3-3 3 3" fill="none" stroke="#1a3d34" stroke-width="1.6" stroke-linecap="round"/>
+              <circle class="tapring" cx="80" cy="97" r="12" fill="none" stroke="#ffd86b" stroke-width="2.4"/>
+            </svg>
+            <b>1. 點下方分享</b>
+            <span>Safari 底部工具列正中間的分享按鈕。</span>
+          </article>
+          <article class="ioscard">
+            <svg viewBox="0 0 160 118" aria-hidden="true">
+              <rect x="28" y="4" width="104" height="110" rx="16" fill="#f4efe4"/>
+              <rect x="40" y="16" width="80" height="86" rx="10" fill="#fff8ea" stroke="#6b3f2a"/>
+              <rect x="48" y="28" width="64" height="12" rx="4" fill="#d7c4a4"/>
+              <rect x="48" y="46" width="64" height="12" rx="4" fill="#d7c4a4"/>
+              <rect x="48" y="64" width="64" height="12" rx="4" fill="#d7c4a4"/>
+              <g class="slidedn"><text x="80" y="96" text-anchor="middle" font-size="8" fill="#6b3f2a" font-family="Noto Sans TC,sans-serif">往下滑 ↓</text></g>
+            </svg>
+            <b>2. 打開分享清單</b>
+            <span>分享選單出現後，往下找動作列表。</span>
+          </article>
+          <article class="ioscard">
+            <svg viewBox="0 0 160 118" aria-hidden="true">
+              <rect x="28" y="4" width="104" height="110" rx="16" fill="#f4efe4"/>
+              <rect x="40" y="16" width="80" height="86" rx="10" fill="#fff8ea" stroke="#6b3f2a"/>
+              <rect x="48" y="26" width="64" height="10" rx="3" fill="#d7c4a4"/>
+              <rect x="48" y="40" width="64" height="10" rx="3" fill="#d7c4a4"/>
+              <rect x="48" y="56" width="64" height="16" rx="4" fill="#1c8a62"/>
+              <text x="80" y="67" text-anchor="middle" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">加入主畫面</text>
+              <circle class="tapring" cx="80" cy="64" r="14" fill="none" stroke="#ffd86b" stroke-width="2.4"/>
+              <g class="slidedn"><text x="80" y="92" text-anchor="middle" font-size="8" fill="#6b3f2a" font-family="Noto Sans TC,sans-serif">往下滑 ↓</text></g>
+            </svg>
+            <b>3. 點「加入主畫面」</b>
+            <span>在動作列表裡找到方框加號那一項。</span>
+          </article>
+          <article class="ioscard">
+            <svg viewBox="0 0 160 118" aria-hidden="true">
+              <rect x="28" y="4" width="104" height="110" rx="16" fill="#f4efe4"/>
+              <rect x="38" y="14" width="84" height="90" rx="10" fill="#fff8ea" stroke="#6b3f2a"/>
+              <text x="46" y="30" font-size="8" fill="#6b3f2a" font-family="Noto Sans TC,sans-serif">名稱</text>
+              <rect x="46" y="34" width="52" height="14" rx="4" fill="#fbf3df" stroke="#6b3f2a"/>
+              <text x="50" y="44" font-size="7" fill="#1a3d34" font-family="Noto Sans TC,sans-serif">3D搓麻將</text>
+              <text x="100" y="28" font-size="9" font-weight="700" fill="#0a64d8" font-family="Noto Sans TC,sans-serif">新增</text>
+              <circle class="tapring" cx="110" cy="25" r="12" fill="none" stroke="#ffd86b" stroke-width="2.4"/>
+              <text x="46" y="66" font-size="7" fill="#1a3d34" font-family="Noto Sans TC,sans-serif">打開為網頁 App</text>
+              <rect x="96" y="56" width="22" height="12" rx="6" fill="#1c8a62"/>
+              <circle cx="112" cy="62" r="5" fill="#fff8ea"/>
+            </svg>
+            <b>4. 保持開啟，按新增</b>
+            <span>名稱維持「3D搓麻將」，右上角按「新增」。</span>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="tutpane" data-pane="android" hidden>
+      <h2>一鍵安裝 3D搓麻將</h2>
+      <p class="tuthint">在 Chrome 打開後，按下面按鈕就會跳出系統安裝視窗。名稱會是「3D搓麻將」。</p>
+      <div class="tutactions">
+        <button type="button" class="tile" id="tutinstall">安裝 3D搓麻將</button>
+      </div>
+      <p class="tuthint" id="tutinstallwait">若按鈕沒有反應，請改用下面的手動步驟。</p>
+      <details class="tutfall" id="tutandroidfall">
+        <summary>改用手動安裝</summary>
+        <div class="tutsteps">
+          <article class="tutstep">
+            <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="28" y="8" width="36" height="76" rx="8" fill="#fbf3df"/><rect x="32" y="16" width="28" height="52" rx="3" fill="#1c8a62"/><circle cx="54" cy="22" r="2.2" fill="#fff8ea"/><circle cx="54" cy="28" r="2.2" fill="#fff8ea"/><circle cx="54" cy="34" r="2.2" fill="#fff8ea"/></svg>
+            <div><b>1. 點右上角 ⋮</b><span>Chrome 右上角的三個點。</span></div>
+          </article>
+          <article class="tutstep">
+            <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="16" y="18" width="60" height="56" rx="10" fill="#fbf3df"/><rect x="24" y="28" width="44" height="10" rx="3" fill="#d7c4a4"/><rect x="24" y="44" width="44" height="16" rx="4" fill="#1c8a62"/><text x="46" y="55" text-anchor="middle" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">安裝應用程式</text></svg>
+            <div><b>2. 安裝應用程式</b><span>選「安裝應用程式」或「加到主畫面」，名稱會是「3D搓麻將」。</span></div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <section class="tutpane" data-pane="inapp" hidden>
+      <h2>先跳出內建瀏覽器</h2>
+      <p class="tuthint">LINE、Instagram、Facebook、Messenger、Threads 裡面不能加到主畫面。按一下就會試著打開 Safari 或 Chrome。</p>
+      <div class="tutactions">
+        <button type="button" class="tile" id="tutopen">用瀏覽器開啟</button>
+      </div>
+      <div id="tutinappfall" hidden>
+        <p class="tuthint">如果沒有跳出去，請複製連結，再到 Safari 或 Chrome 貼上。</p>
+        <div class="tutactions">
+          <button type="button" class="tile" id="tutcopy">複製連結</button>
+        </div>
+        <details class="tutfall" open>
+          <summary>改用手動開啟</summary>
+          <div class="tutsteps">
+            <article class="tutstep">
+              <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="28" y="8" width="36" height="76" rx="8" fill="#fbf3df"/><rect x="32" y="16" width="28" height="52" rx="3" fill="#6b3f2a"/><circle cx="54" cy="22" r="2" fill="#fff8ea"/><circle cx="54" cy="28" r="2" fill="#fff8ea"/><circle cx="54" cy="34" r="2" fill="#fff8ea"/><text x="46" y="58" text-anchor="middle" font-size="8" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">⋯</text></svg>
+              <div><b>1. 打開右上角選單</b><span>LINE / IG / FB / Messenger / Threads 都在右上角。</span></div>
+            </article>
+            <article class="tutstep">
+              <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="16" y="18" width="60" height="56" rx="10" fill="#fbf3df"/><rect x="24" y="30" width="44" height="14" rx="4" fill="#1c8a62"/><text x="46" y="40" text-anchor="middle" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">用瀏覽器開啟</text><rect x="24" y="50" width="44" height="12" rx="4" fill="#d7c4a4"/></svg>
+              <div><b>2. 用瀏覽器開啟</b><span>選「用 Safari 開啟」「用 Chrome 開啟」或「在瀏覽器中開啟」。</span></div>
+            </article>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section class="tutpane" data-pane="desktop" hidden>
+      <h2>用手機掃一掃，安裝 3D搓麻將</h2>
+      <p class="tuthint">用手機相機掃 QR Code。打開後會帶著同一頁，名稱會是「3D搓麻將」。</p>
+      <div id="tutqr" aria-live="polite"></div>
+      <div class="tutactions">
+        <button type="button" class="tile" id="tutdeskinstall" hidden>安裝 3D搓麻將</button>
+        <button type="button" class="flat" id="tutcopy2">複製連結</button>
+      </div>
+      <details class="tutfall">
+        <summary>沒辦法掃 QR Code</summary>
+        <p class="tuthint">複製連結傳到手機，用 Safari 或 Chrome 打開，再依手機教學加到主畫面。</p>
+      </details>
+    </section>
+
+    <div class="tutfoot">
+      <a id="tutplay" href="?play=1">先直接玩</a>
+    </div>
+  </div>
+  <div id="tutshareptr" hidden>
+    <p id="tutsharetxt">請點右下角 ···</p>
+    <div class="arr" aria-hidden="true">↓</div>
+  </div>
+</main>
 
 <div id="top"><claude-people></claude-people><claude-share></claude-share></div>
 

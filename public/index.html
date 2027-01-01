@@ -2,22 +2,40 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<title>手洗麻將</title>
+<title>3D搓麻將</title>
 <meta name="claude:search" content="四人連線、橫式畫面的 3D 麻將桌。玩家在大廳開桌或輸入桌號入座，人到齊後搓四張風牌抽位，用手掌搓、捏、拍桌面上 144 張有物理碰撞的牌，把牌洗亂後收成四面牌墩。接著擲骰開門、抓牌、吃碰槓胡，照台灣十六張算台。酒紅桌布、玉色牌背。Mahjong table, physics tile shuffling, multiplayer lobby, Taiwanese 16-tile mahjong.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#8a2233">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="麻將">
+<meta name="apple-mobile-web-app-title" content="3D搓麻將">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&family=Noto+Sans+TC:wght@500;700&display=swap">
+<script>
+(() => {
+  try {
+    const standalone = matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
+    const play = new URLSearchParams(location.search).get('play') === '1';
+    let skip = false;
+    try { skip = sessionStorage.getItem('mj-tut-skip') === '1'; } catch {}
+    const nav = performance.getEntriesByType?.('navigation')?.[0]?.type;
+    let resume = false;
+    if (nav === 'reload') {
+      try { const s = JSON.parse(localStorage.getItem('mj-session') || 'null'); resume = !!(s && /^\d{4}$/.test(String(s.roomCode || '')) && s.playerToken); } catch {}
+      if (/^#table-\d{4}$/.test(location.hash)) resume = true;
+    }
+    if (!standalone && !play && !skip && !resume) document.documentElement.classList.add('tut-boot');
+  } catch {}
+})();
+</script>
 <style>
 :root{color-scheme:dark;--bg:#240b13;--felt:#8a2233;--ink:#fff6e6;--dim:#e3bfb4;--tile:#fbf3df;--tink:#3a0f1a;--jade:#1c8a62;--jade2:#0f5f43;--line:#ffffff2b;
---sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;--serif:"Noto Serif TC","Songti TC","PMingLiU",serif}
+--sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;--serif:"Noto Serif TC","Songti TC","PMingLiU",serif;
+--sat:env(safe-area-inset-top,0px);--sar:env(safe-area-inset-right,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;height:100dvh;margin:0;overflow:hidden;background:var(--bg);overscroll-behavior:none;touch-action:manipulation}
 body{color:var(--ink);font:500 16px/1.5 var(--sans);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -36,6 +54,9 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 .tile:disabled{opacity:.6;cursor:default}
 .flat{background:#3a0f1acc;border-radius:10px;padding:8px 14px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+html.tut-boot,html.tut-boot body{background:#10241f}
+html.tut-boot #stage,html.tut-boot #lobby,html.tut-boot #top{visibility:hidden}
+html.tut-boot #tut{display:flex!important}
 </style>
 </head>
 <body>
@@ -45,7 +66,7 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 <style>
 #room{position:absolute;inset:0;pointer-events:none}
 #room>*{pointer-events:auto}
-#room>#dock,#room>#play,#room>#tingui,#room>#tingdock,#room>#meter,#room>#prac,#room>#sayb,#room>#cry,#room>#da,#room>#hua,#room>#dtip,#room>#washcd{pointer-events:none}
+#room>#dock,#room>#play,#room>#clock,#room>#discardhint,#room>#tingui,#room>#tingdock,#room>#meter,#room>#prac,#room>#sayb,#room>#cry,#room>#da,#room>#hua,#room>#dtip,#room>#washcd{pointer-events:none}
 #dock>*,#play #acts,#tingbtn,#tingpanel,#autowait,#prac button{pointer-events:auto}
 #bar{position:absolute;top:max(10px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));display:flex;gap:8px;align-items:center;flex-wrap:nowrap;z-index:4}
 #bar .flat{min-width:44px;padding:8px 12px}
@@ -167,6 +188,16 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 #autob[aria-pressed=true]{background:var(--jade2);color:var(--ink)}
 #playauto{min-width:108px;padding:8px 12px;font-size:15px}
 #playauto[aria-pressed=true]{background:var(--jade2);color:var(--ink)}
+#quickhud{position:absolute;left:max(8px,env(safe-area-inset-left));bottom:max(86px,calc(env(safe-area-inset-bottom) + 72px));display:flex;flex-direction:column;gap:6px;z-index:6;pointer-events:none}
+#quickhud[hidden]{display:none!important}
+#quickhud button{pointer-events:auto;min-height:32px;padding:5px 10px;font-size:12px;border-radius:999px;box-shadow:0 4px 10px #0007}
+#quickhud #playauto{min-width:0;padding:5px 10px;font-size:12px}
+#quickhud #autowait{min-height:32px}
+.land #quickhud{left:max(8px,env(safe-area-inset-left));bottom:max(78px,calc(env(safe-area-inset-bottom) + 64px))}
+.rot #quickhud{left:max(8px,env(safe-area-inset-top));bottom:max(78px,calc(env(safe-area-inset-right) + 64px))}
+#winhint{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);z-index:7;pointer-events:none;padding:8px 16px;border-radius:14px;background:#c8202ef2;color:#fff;font:900 28px/1.1 var(--serif);box-shadow:0 8px 22px #0008}
+#winhint[hidden]{display:none!important}
+.land #winhint{font-size:24px;top:40%}
 /* 橫式：控制列靠兩側，桌面佔滿中間 */
 .land #dock{inset:0;padding:0;display:block}
 .land #dockrow{position:static;display:block;pointer-events:none}
@@ -205,7 +236,12 @@ i{font-style:normal}#acts i,#res i{display:inline-block;width:27px;height:36px;b
 #big{display:grid;justify-items:center;gap:5px;margin-right:6px;pointer-events:none}
 #acts #big i{width:72px;height:96px;border-radius:9px;box-shadow:0 5px 0 var(--jade),0 8px 0 var(--jade2),0 0 0 3px #ffd86b,0 14px 22px #0009}
 #big span{margin-top:9px;font-size:14px;font-weight:700;background:#240b13d9;border-radius:6px;padding:1px 9px;white-space:nowrap}
-#clock{width:220px;height:6px;border-radius:3px;background:#240b13c0;overflow:hidden}#clock span{display:block;height:100%;background:#ffd86b}
+#clock{position:absolute;left:0;top:0;width:220px;height:6px;border-radius:3px;background:#240b13c0;overflow:hidden;z-index:6;pointer-events:none}#clock span{display:block;height:100%;background:#ffd86b}
+#clock[hidden]{display:none!important}
+#discardhint{position:absolute;left:0;top:0;margin:0;padding:5px 14px;border-radius:999px;background:#240b13f0;color:#fff6e6;font:800 18px/1.2 var(--serif);z-index:7;pointer-events:none;white-space:nowrap;box-shadow:0 6px 14px #0007}
+#discardhint[hidden]{display:none!important}
+.land #discardhint{font-size:16px;padding:4px 12px}
+.cine #clock,.cine #discardhint{opacity:0}
 .land.top #play,.land.peek #play{left:auto;right:10px;bottom:16px;width:150px}.land.top #clock,.land.peek #clock{width:120px}
 .peek #seats,.peek #info,.peek #bar,.peek #panel,.peek #res,.peek #dock,.peek #meter,.peek #back,.peek #sortb,.peek #washcd,.peek #sndpanel{opacity:0;pointer-events:none}#seats,#info,#bar,#panel,#res,#dock,#meter{transition:opacity .2s}#panel,#res{touch-action:none}
 #sortb{min-width:52px;min-height:36px;padding:5px 12px;font:700 15px/1.2 var(--sans)}
@@ -260,8 +296,8 @@ i{font-style:normal}#acts i,#res i{display:inline-block;width:27px;height:36px;b
 #da.claim .tiles,#da.flower .tiles{order:-1}
 .land #da{top:40%}
 @media (max-height:500px){#da{--call-h:clamp(32px,9.2vh,40px);--call-av:clamp(20px,5.4vh,26px);top:42%}}
-#sayb{position:absolute;left:0;top:0;z-index:5;pointer-events:none;font:900 30px/1 var(--serif);color:#fff8ea;background:#c4212d;border-radius:999px;padding:8px 16px 10px;box-shadow:0 5px 0 #6d1018,0 10px 18px #0008;animation:pop .18s ease-out;white-space:nowrap}
-.land #sayb{font-size:24px;padding:6px 12px 8px}
+#sayb{position:absolute;left:0;top:0;z-index:8;pointer-events:none;font:900 30px/1 var(--serif);color:#fff8ea;background:#c4212d;border-radius:999px;padding:8px 16px 10px;box-shadow:0 5px 0 #6d1018,0 10px 18px #0008;animation:pop .18s ease-out;white-space:nowrap;max-width:min(46vw,240px)}
+.land #sayb{font-size:24px;padding:6px 12px 8px;max-width:min(28vw,180px)}
 #hua span{font-size:15px;font-weight:700;white-space:nowrap}#hua b{grid-row:2;font:900 27px/1.1 var(--serif);color:#ffd86b}#hua div{grid-column:2;grid-row:1/3;display:flex;gap:5px}
 #hua i{display:block;width:42px;height:56px;border-radius:6px;background:var(--atlas) 0 0/800% 600%;box-shadow:0 3px 0 var(--jade),0 5px 0 var(--jade2)}
 @keyframes pop{from{opacity:0;scale:.8}}
@@ -427,8 +463,8 @@ body.shake #stage{animation:shake .42s ease-in-out}
     <div class="setsec" id="setplay">
       <b>對局輔助</b>
       <button class="tile" id="sortb" hidden aria-pressed="true">自動理牌</button>
-      <button class="tile" id="playauto" hidden aria-pressed="false">自動代打off</button>
-      <button type="button" id="autowait" hidden aria-pressed="false" title="聽牌時自動打出摸牌"><span class="awlab">自動等胡</span><span class="awsw" aria-hidden="true"><i></i></span><span class="awst">OFF</span></button>
+      <button class="tile" id="playautoSet" hidden aria-pressed="false">自動代打off</button>
+      <button type="button" id="autowaitSet" hidden aria-pressed="false" title="聽牌時自動打出摸牌"><span class="awlab">自動等胡</span><span class="awsw" aria-hidden="true"><i></i></span><span class="awst">OFF</span></button>
       <div id="auto" hidden><button class="tile" id="autob" aria-pressed="false">自動代搓</button></div>
       <button class="flat" id="endroom" hidden>結束房間</button>
     </div>
@@ -460,7 +496,14 @@ body.shake #stage{animation:shake .42s ease-in-out}
   <div id="kickask" role="alertdialog" aria-labelledby="kickh" aria-describedby="kickt" hidden><div><h2 id="kickh">要踢出這位玩家嗎？</h2><p id="kickt"></p><div><button class="tile" id="kickgo">踢出</button><button class="tile" id="kickstay">取消</button></div></div></div>
   <div id="rules" role="dialog" aria-label="這桌的規則" hidden></div>
   <p id="dtip" role="status" hidden></p>
-  <div id="play"><div id="acts"></div><div id="clock" hidden><span></span></div></div>
+  <div id="play"><div id="acts"></div></div>
+  <div id="clock" hidden><span></span></div>
+  <p id="discardhint" role="status" hidden>請打牌</p>
+  <div id="winhint" role="status" hidden>自摸</div>
+  <div id="quickhud" hidden>
+    <button class="tile" id="playauto" hidden aria-pressed="false">自動代打off</button>
+    <button type="button" id="autowait" hidden aria-pressed="false" title="聽牌時自動打出摸牌"><span class="awlab">自動等胡</span><span class="awsw" aria-hidden="true"><i></i></span><span class="awst">OFF</span></button>
+  </div>
   <div id="hua" role="status" hidden><span></span><b>補花</b><div></div></div>
   <div id="da" role="status" hidden><span class="who"><b></b><em></em></span><span class="tiles"></span></div>
   <div id="sayb" role="status" hidden></div>
@@ -576,12 +619,12 @@ input::placeholder{color:#c99a93}
   <aside id="pwa" hidden>
     <p id="pwalead">把麻將加到主畫面，下次一點就能開桌。</p>
     <div class="pwarow">
-      <button type="button" class="tile" id="pwainstall" hidden>安裝到主畫面</button>
+      <button type="button" class="tile" id="pwainstall" hidden>安裝 3D搓麻將</button>
       <button type="button" class="flat" id="pwacopy" hidden>複製連結</button>
       <button type="button" class="flat" id="pwahide">先不要</button>
     </div>
     <div id="pwaios" hidden>
-      <p>用 Safari 打開後：點分享，再選「加入主畫面」。</p>
+      <p>用 Safari 打開後：先點右下角 ···，再點「分享」，往下選「加入主畫面」。</p>
       <svg viewBox="0 0 320 64" aria-hidden="true">
         <rect width="320" height="64" rx="12" fill="#240b13"/>
         <rect x="14" y="14" width="36" height="36" rx="8" fill="#3a0f1a"/>
@@ -605,15 +648,323 @@ input::placeholder{color:#c99a93}
 </main>
 <button type="button" id="pwaupdate" hidden>有新版本，點此更新</button>
 
+<style>
+#tut{position:fixed;inset:0;z-index:40;display:none;flex-direction:column;overflow:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;background:
+  radial-gradient(1200px 600px at 50% -10%,#1f6a58 0%,transparent 55%),
+  linear-gradient(180deg,#16352e 0%,#10241f 42%,#1a120c 100%);
+  color:#fff6e6;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+#tut[hidden]{display:none!important}
+#tut:not([hidden]){display:flex}
+#tut .tutwrap{width:min(720px,100%);margin:0 auto;display:grid;gap:14px;padding-bottom:8px}
+#tut .tuthero{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;background:#fbf3df;color:#3a2418;border-radius:22px;padding:14px 16px;box-shadow:0 10px 0 #6b3f2a,0 16px 28px #0006}
+#tut .tuthero svg{width:64px;height:64px}
+#tut h1{font:900 clamp(26px,7vw,36px)/1.1 "Noto Serif TC","Songti TC",serif;margin:0;color:#1a3d34}
+#tut .tuthero p{margin:4px 0 0;color:#6b3f2a;font-size:14px}
+#tutinvite{margin:0;padding:10px 12px;border-radius:14px;background:#1c8a6244;color:#e7ffe9;font-size:14px}
+#tuttabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none}
+#tuttabs::-webkit-scrollbar{display:none}
+#tuttabs button{flex:1 0 auto;min-height:42px;padding:8px 12px;border-radius:999px;background:#2a1b14;color:#f3e2c0;font-weight:700;box-shadow:inset 0 0 0 1px #ffffff22}
+#tuttabs button.on{background:#fbf3df;color:#1a3d34;box-shadow:0 4px 0 #6b3f2a}
+#tut .tutpane{display:grid;gap:10px}
+#tut .tutpane[hidden]{display:none!important}
+#tut h2{font:900 22px/1.2 "Noto Serif TC","Songti TC",serif;margin:0;color:#fbf3df}
+#tut .tuthint{margin:0;color:#d7c4a4;font-size:14px}
+#tut .tutsteps{display:grid;gap:10px}
+#tut .tutstep{display:grid;grid-template-columns:92px 1fr;gap:10px;align-items:center;background:#1b2f29;border-radius:18px;padding:10px;box-shadow:inset 0 0 0 1px #ffffff18}
+#tut .tutstep svg{width:92px;height:92px;border-radius:14px;background:#10241f}
+#tut .tutstep b{display:block;font:900 16px/1.2 "Noto Serif TC",serif;color:#fbf3df}
+#tut .tutstep span{display:block;margin-top:4px;color:#d7c4a4;font-size:13px;line-height:1.4}
+#tut .tutactions{display:flex;flex-wrap:wrap;gap:8px}
+#tut .tile{box-shadow:0 6px 0 #0f5f43,0 9px 0 #0b3d32,0 14px 18px #0006}
+#tut .flat{background:#2a1b14;color:#fbf3df}
+#tutqr{display:grid;place-items:center;padding:12px;border-radius:18px;background:#fbf3df;box-shadow:0 8px 0 #6b3f2a}
+#tutqr svg{width:min(188px,70vw);height:auto}
+#tutplay{justify-self:center;color:#f3e2c0;text-decoration:underline;text-underline-offset:3px;font-weight:700;min-height:44px;display:inline-flex;align-items:center}
+#tut .tutfoot{display:grid;justify-items:center;gap:6px;padding-top:4px}
+#tutopen{width:100%;min-height:56px;font-size:20px}
+#tutinappfall[hidden],#tutshareptr[hidden]{display:none!important}
+#tut.with-ptr{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+#tutshareptr{position:fixed;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:45;display:grid;justify-items:center;gap:4px;pointer-events:none;color:#fbf3df;text-align:center;width:min(280px,calc(100% - 24px))}
+#tut.ptr-dots #tutshareptr{left:auto;right:max(8px,env(safe-area-inset-right));transform:none;width:auto;justify-items:end;text-align:right}
+#tutshareptr .arr{font-size:34px;line-height:1;animation:tutbob 1s ease-in-out infinite;filter:drop-shadow(0 4px 8px #0008)}
+#tutshareptr p{margin:0;padding:6px 10px;border-radius:12px;background:#1a120ce6;font-size:13px;font-weight:700}
+@keyframes tutbob{50%{transform:translateY(8px)}}
+#tut .iosflow[hidden]{display:none!important}
+#tut .iosstrip{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#tut .ioscard{background:#1b2f29;border-radius:16px;padding:8px;box-shadow:inset 0 0 0 1px #ffffff18;display:grid;gap:6px}
+#tut .ioscard svg{width:100%;height:auto;border-radius:12px;background:#10241f;display:block}
+#tut .ioscard b{font:900 14px/1.2 "Noto Serif TC",serif;color:#fbf3df}
+#tut .ioscard span{color:#d7c4a4;font-size:12px;line-height:1.35}
+#tut .tapring{transform-origin:center;transform-box:fill-box;animation:tutpulse 1.1s ease-in-out infinite}
+#tut .slidedn{animation:tutslide 1.1s ease-in-out infinite}
+@keyframes tutpulse{50%{opacity:.25;transform:scale(1.35)}}
+@keyframes tutslide{50%{transform:translateY(7px)}}
+#tut .tutconfirm svg{width:100%;height:auto;border-radius:18px;box-shadow:0 8px 0 #6b3f2a}
+#tut .tutfall{background:#1b2f29;border-radius:16px;padding:10px 12px;box-shadow:inset 0 0 0 1px #ffffff18}
+#tut .tutfall summary{cursor:pointer;font-weight:700;color:#f3e2c0;min-height:44px;display:flex;align-items:center}
+#tut .tutfall .tutsteps,#tut .tutfall .tuthint{margin-top:10px}
+#tutinstall,#tutopen,#tutdeskinstall{width:100%;min-height:56px;font-size:20px}
+@media (max-height:430px){
+  #tut.with-ptr{padding-bottom:max(8px,env(safe-area-inset-bottom))}
+  #tut .tutconfirm svg{max-height:92px}
+  #tutshareptr{display:none!important}
+  #tut .tutfall{padding:6px 10px}
+  #tut .tutfall summary{min-height:36px}
+  #tut .tutfoot{padding-top:0}
+}
+@media (orientation:landscape) and (min-width:640px){
+  #tut .tutwrap{width:min(920px,100%)}
+  #tut .tutsteps{grid-template-columns:1fr 1fr}
+  #tut .tutstep{grid-template-columns:80px 1fr}
+  #tut .tutstep svg{width:80px;height:80px}
+  #tut .iosstrip{grid-template-columns:repeat(4,1fr)}
+}
+@media (max-height:430px){
+  #tut{padding-top:max(6px,env(safe-area-inset-top));padding-bottom:max(8px,env(safe-area-inset-bottom))}
+  #tut .tutwrap{gap:6px}
+  #tut .tuthero{padding:6px 10px}
+  #tut .tuthero svg{width:40px;height:40px}
+  #tut .tuthero p{display:none}
+  #tut h1{font-size:20px}
+  #tut h2{font-size:16px}
+  #tut .tuthint{display:none}
+  #tuttabs button{min-height:36px;padding:6px 10px}
+  #tut .tutsteps{gap:6px}
+  #tut .tutstep{grid-template-columns:52px 1fr;padding:6px}
+  #tut .tutstep svg{width:52px;height:52px}
+  #tut .tutstep span{display:none}
+}
+</style>
+<main id="tut" hidden>
+  <div class="tutwrap">
+    <header class="tuthero">
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <rect x="8" y="6" width="48" height="52" rx="10" fill="#1c8a62"/>
+        <rect x="12" y="10" width="40" height="40" rx="8" fill="#fff8ea"/>
+        <text x="32" y="38" text-anchor="middle" font-size="22" font-family="Noto Serif TC,serif" font-weight="900" fill="#b51f2a">中</text>
+      </svg>
+      <div>
+        <h1>先加到主畫面</h1>
+        <p>裝好後圖示名稱是「3D搓麻將」，下次一點就能開桌。</p>
+      </div>
+    </header>
+    <p id="tutinvite" hidden></p>
+    <div id="tuttabs" role="tablist" aria-label="選擇你的裝置">
+      <button type="button" role="tab" data-tab="ios">iPhone</button>
+      <button type="button" role="tab" data-tab="android">Android</button>
+      <button type="button" role="tab" data-tab="inapp">LINE / IG / FB</button>
+      <button type="button" role="tab" data-tab="desktop">電腦</button>
+    </div>
+
+    <section class="tutpane" data-pane="ios" hidden>
+      <h2 id="tutiosh">先點右下角 ···，再分享加入主畫面</h2>
+      <p class="tuthint" id="tutioshint">請用 Safari。名稱已填「3D搓麻將」，「打開為網頁 App」請保持開啟，再按加入。</p>
+      <div class="iosflow" data-iosflow="dots">
+        <div class="iosstrip" aria-label="iOS 26 加入主畫面四步驟">
+          <article class="ioscard">
+            <svg viewBox="0 0 160 118" aria-hidden="true">
+              <rect x="28" y="4" width="104" height="110" rx="16" fill="#f4efe4"/>
+              <rect x="36" y="14" width="88" height="72" rx="6" fill="#1c8a62"/>
+              <rect x="40" y="90" width="80" height="16" rx="8" fill="#fff8ea" stroke="#6b3f2a"/>
+              <circle cx="108" cy="98" r="7" fill="#1a3d34"/>
+              <circle cx="104.5" cy="98" r="1.1" fill="#fff8ea"/><circle cx="108" cy="98" r="1.1" fill="#fff8ea"/><circle cx="111.5" cy="98" r="1.1" fill="#fff8ea"/>
+              <circle class="tapring" cx="108" cy="98" r="11" fill="none" stroke="#ffd86b" stroke-width="2.4"/>
+            </svg>
+            <b>1. 點右下角 ···</b>
+            <span>底部網址列最右邊的圓形按鈕。</span>
+          </article>
+          <article class="ioscard">
+            <svg viewBox="0 0 160 118" aria-hidden="true">
+              <rect x="28" y="4" width="104" height="110" rx="16" fill="#f4efe4"/>
+              <rect x="42" y="18" width="76" height="78" rx="10" fill="#fff8ea" stroke="#6b3f2a"/>
+              <rect x="50" y="28" width="60" height="12" rx="4" fill="#d7c4a4"/>
+              <rect x="50" y="46" width="60" height="16" rx="4" fill="#1c8a62"/>
+              <path d="M78 50v8M74 54h8" stroke="#fff8ea" stroke-width="1.6" stroke-linecap="round"/>
+              <path d="M78 49l3 3h-2v4h-2v-4h-2z" fill="#fff8ea"/>
+              <text x="92" y="58" font-size="8" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">分享</text>
+              <rect x="50" y="68" width="60" height="12" rx="4" fill="#d7c4a4"/>
+              <circle class="tapring" cx="80" cy="54" r="14" fill="none" stroke="#ffd86b" stroke-width="2.4"/>
+            </svg>
+            <b>2. 點「分享」</b>
+            <span>選單第二項，方框加上箭頭。</span>
+          </article>
+          <article class="ioscard">
+            <svg viewBox="0 0 160 118" aria-hidden="true">
+              <rect x="28" y="4" width="104" height="110" rx="16" fill="#f4efe4"/>
+              <rect x="40" y="16" width="80" height="86" rx="10" fill="#fff8ea" stroke="#6b3f2a"/>
+              <rect x="48" y="24" width="64" height="10" rx="3" fill="#d7c4a4"/>
+              <rect x="48" y="38" width="64" height="10" rx="3" fill="#d7c4a4"/>
+              <rect x="48" y="52" width="64" height="10" rx="3" fill="#d7c4a4"/>
+              <rect x="48" y="68" width="64" height="16" rx="4" fill="#1c8a62"/>
+              <rect x="52" y="72" width="8" height="8" rx="1.5" fill="none" stroke="#fff8ea"/>
+              <path d="M56 74v4M54 76h4" stroke="#fff8ea" stroke-width="1.2"/>
+              <text x="64" y="80" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">加入主畫面</text>
+              <g class="slidedn"><text x="80" y="100" text-anchor="middle" font-size="8" fill="#6b3f2a" font-family="Noto Sans TC,sans-serif">往下滑 ↓</text></g>
+              <circle class="tapring" cx="80" cy="76" r="13" fill="none" stroke="#ffd86b" stroke-width="2.4"/>
+            </svg>
+            <b>3. 往下找加入主畫面</b>
+            <span>分享清單要往下滑，再點「加入主畫面」。</span>
+          </article>
+          <article class="ioscard">
+            <svg viewBox="0 0 160 118" aria-hidden="true">
+              <rect x="28" y="4" width="104" height="110" rx="16" fill="#f4efe4"/>
+              <rect x="38" y="14" width="84" height="90" rx="10" fill="#fff8ea" stroke="#6b3f2a"/>
+              <text x="46" y="30" font-size="8" fill="#6b3f2a" font-family="Noto Sans TC,sans-serif">名稱</text>
+              <rect x="46" y="34" width="52" height="14" rx="4" fill="#fbf3df" stroke="#6b3f2a"/>
+              <text x="50" y="44" font-size="7" fill="#1a3d34" font-family="Noto Sans TC,sans-serif">3D搓麻將</text>
+              <text x="100" y="28" font-size="9" font-weight="700" fill="#0a64d8" font-family="Noto Sans TC,sans-serif">加入</text>
+              <circle class="tapring" cx="110" cy="25" r="12" fill="none" stroke="#ffd86b" stroke-width="2.4"/>
+              <text x="46" y="66" font-size="7" fill="#1a3d34" font-family="Noto Sans TC,sans-serif">打開為網頁 App</text>
+              <rect x="96" y="56" width="22" height="12" rx="6" fill="#1c8a62"/>
+              <circle cx="112" cy="62" r="5" fill="#fff8ea"/>
+            </svg>
+            <b>4. 保持開啟，按加入</b>
+            <span>名稱維持「3D搓麻將」，右上角藍色「加入」。</span>
+          </article>
+        </div>
+      </div>
+      <div class="iosflow" data-iosflow="share" hidden>
+        <div class="iosstrip" aria-label="舊版 Safari 加入主畫面四步驟">
+          <article class="ioscard">
+            <svg viewBox="0 0 160 118" aria-hidden="true">
+              <rect x="28" y="4" width="104" height="110" rx="16" fill="#f4efe4"/>
+              <rect x="36" y="14" width="88" height="70" rx="6" fill="#1c8a62"/>
+              <rect x="36" y="88" width="88" height="18" rx="4" fill="#efe6d4"/>
+              <rect x="74" y="91" width="12" height="12" rx="2" fill="none" stroke="#1a3d34" stroke-width="1.6"/>
+              <path d="M80 99v-8M77 94l3-3 3 3" fill="none" stroke="#1a3d34" stroke-width="1.6" stroke-linecap="round"/>
+              <circle class="tapring" cx="80" cy="97" r="12" fill="none" stroke="#ffd86b" stroke-width="2.4"/>
+            </svg>
+            <b>1. 點下方分享</b>
+            <span>Safari 底部工具列正中間的分享按鈕。</span>
+          </article>
+          <article class="ioscard">
+            <svg viewBox="0 0 160 118" aria-hidden="true">
+              <rect x="28" y="4" width="104" height="110" rx="16" fill="#f4efe4"/>
+              <rect x="40" y="16" width="80" height="86" rx="10" fill="#fff8ea" stroke="#6b3f2a"/>
+              <rect x="48" y="28" width="64" height="12" rx="4" fill="#d7c4a4"/>
+              <rect x="48" y="46" width="64" height="12" rx="4" fill="#d7c4a4"/>
+              <rect x="48" y="64" width="64" height="12" rx="4" fill="#d7c4a4"/>
+              <g class="slidedn"><text x="80" y="96" text-anchor="middle" font-size="8" fill="#6b3f2a" font-family="Noto Sans TC,sans-serif">往下滑 ↓</text></g>
+            </svg>
+            <b>2. 打開分享清單</b>
+            <span>分享選單出現後，往下找動作列表。</span>
+          </article>
+          <article class="ioscard">
+            <svg viewBox="0 0 160 118" aria-hidden="true">
+              <rect x="28" y="4" width="104" height="110" rx="16" fill="#f4efe4"/>
+              <rect x="40" y="16" width="80" height="86" rx="10" fill="#fff8ea" stroke="#6b3f2a"/>
+              <rect x="48" y="26" width="64" height="10" rx="3" fill="#d7c4a4"/>
+              <rect x="48" y="40" width="64" height="10" rx="3" fill="#d7c4a4"/>
+              <rect x="48" y="56" width="64" height="16" rx="4" fill="#1c8a62"/>
+              <text x="80" y="67" text-anchor="middle" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">加入主畫面</text>
+              <circle class="tapring" cx="80" cy="64" r="14" fill="none" stroke="#ffd86b" stroke-width="2.4"/>
+              <g class="slidedn"><text x="80" y="92" text-anchor="middle" font-size="8" fill="#6b3f2a" font-family="Noto Sans TC,sans-serif">往下滑 ↓</text></g>
+            </svg>
+            <b>3. 點「加入主畫面」</b>
+            <span>在動作列表裡找到方框加號那一項。</span>
+          </article>
+          <article class="ioscard">
+            <svg viewBox="0 0 160 118" aria-hidden="true">
+              <rect x="28" y="4" width="104" height="110" rx="16" fill="#f4efe4"/>
+              <rect x="38" y="14" width="84" height="90" rx="10" fill="#fff8ea" stroke="#6b3f2a"/>
+              <text x="46" y="30" font-size="8" fill="#6b3f2a" font-family="Noto Sans TC,sans-serif">名稱</text>
+              <rect x="46" y="34" width="52" height="14" rx="4" fill="#fbf3df" stroke="#6b3f2a"/>
+              <text x="50" y="44" font-size="7" fill="#1a3d34" font-family="Noto Sans TC,sans-serif">3D搓麻將</text>
+              <text x="100" y="28" font-size="9" font-weight="700" fill="#0a64d8" font-family="Noto Sans TC,sans-serif">新增</text>
+              <circle class="tapring" cx="110" cy="25" r="12" fill="none" stroke="#ffd86b" stroke-width="2.4"/>
+              <text x="46" y="66" font-size="7" fill="#1a3d34" font-family="Noto Sans TC,sans-serif">打開為網頁 App</text>
+              <rect x="96" y="56" width="22" height="12" rx="6" fill="#1c8a62"/>
+              <circle cx="112" cy="62" r="5" fill="#fff8ea"/>
+            </svg>
+            <b>4. 保持開啟，按新增</b>
+            <span>名稱維持「3D搓麻將」，右上角按「新增」。</span>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="tutpane" data-pane="android" hidden>
+      <h2>一鍵安裝 3D搓麻將</h2>
+      <p class="tuthint">在 Chrome 打開後，按下面按鈕就會跳出系統安裝視窗。名稱會是「3D搓麻將」。</p>
+      <div class="tutactions">
+        <button type="button" class="tile" id="tutinstall">安裝 3D搓麻將</button>
+      </div>
+      <p class="tuthint" id="tutinstallwait">若按鈕沒有反應，請改用下面的手動步驟。</p>
+      <details class="tutfall" id="tutandroidfall">
+        <summary>改用手動安裝</summary>
+        <div class="tutsteps">
+          <article class="tutstep">
+            <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="28" y="8" width="36" height="76" rx="8" fill="#fbf3df"/><rect x="32" y="16" width="28" height="52" rx="3" fill="#1c8a62"/><circle cx="54" cy="22" r="2.2" fill="#fff8ea"/><circle cx="54" cy="28" r="2.2" fill="#fff8ea"/><circle cx="54" cy="34" r="2.2" fill="#fff8ea"/></svg>
+            <div><b>1. 點右上角 ⋮</b><span>Chrome 右上角的三個點。</span></div>
+          </article>
+          <article class="tutstep">
+            <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="16" y="18" width="60" height="56" rx="10" fill="#fbf3df"/><rect x="24" y="28" width="44" height="10" rx="3" fill="#d7c4a4"/><rect x="24" y="44" width="44" height="16" rx="4" fill="#1c8a62"/><text x="46" y="55" text-anchor="middle" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">安裝應用程式</text></svg>
+            <div><b>2. 安裝應用程式</b><span>選「安裝應用程式」或「加到主畫面」，名稱會是「3D搓麻將」。</span></div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <section class="tutpane" data-pane="inapp" hidden>
+      <h2>先跳出內建瀏覽器</h2>
+      <p class="tuthint">LINE、Instagram、Facebook、Messenger、Threads 裡面不能加到主畫面。按一下就會試著打開 Safari 或 Chrome。</p>
+      <div class="tutactions">
+        <button type="button" class="tile" id="tutopen">用瀏覽器開啟</button>
+      </div>
+      <div id="tutinappfall" hidden>
+        <p class="tuthint">如果沒有跳出去，請複製連結，再到 Safari 或 Chrome 貼上。</p>
+        <div class="tutactions">
+          <button type="button" class="tile" id="tutcopy">複製連結</button>
+        </div>
+        <details class="tutfall" open>
+          <summary>改用手動開啟</summary>
+          <div class="tutsteps">
+            <article class="tutstep">
+              <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="28" y="8" width="36" height="76" rx="8" fill="#fbf3df"/><rect x="32" y="16" width="28" height="52" rx="3" fill="#6b3f2a"/><circle cx="54" cy="22" r="2" fill="#fff8ea"/><circle cx="54" cy="28" r="2" fill="#fff8ea"/><circle cx="54" cy="34" r="2" fill="#fff8ea"/><text x="46" y="58" text-anchor="middle" font-size="8" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">⋯</text></svg>
+              <div><b>1. 打開右上角選單</b><span>LINE / IG / FB / Messenger / Threads 都在右上角。</span></div>
+            </article>
+            <article class="tutstep">
+              <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="16" y="18" width="60" height="56" rx="10" fill="#fbf3df"/><rect x="24" y="30" width="44" height="14" rx="4" fill="#1c8a62"/><text x="46" y="40" text-anchor="middle" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">用瀏覽器開啟</text><rect x="24" y="50" width="44" height="12" rx="4" fill="#d7c4a4"/></svg>
+              <div><b>2. 用瀏覽器開啟</b><span>選「用 Safari 開啟」「用 Chrome 開啟」或「在瀏覽器中開啟」。</span></div>
+            </article>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section class="tutpane" data-pane="desktop" hidden>
+      <h2>用手機掃一掃，安裝 3D搓麻將</h2>
+      <p class="tuthint">用手機相機掃 QR Code。打開後會帶著同一頁，名稱會是「3D搓麻將」。</p>
+      <div id="tutqr" aria-live="polite"></div>
+      <div class="tutactions">
+        <button type="button" class="tile" id="tutdeskinstall" hidden>安裝 3D搓麻將</button>
+        <button type="button" class="flat" id="tutcopy2">複製連結</button>
+      </div>
+      <details class="tutfall">
+        <summary>沒辦法掃 QR Code</summary>
+        <p class="tuthint">複製連結傳到手機，用 Safari 或 Chrome 打開，再依手機教學加到主畫面。</p>
+      </details>
+    </section>
+
+    <div class="tutfoot">
+      <a id="tutplay" href="?play=1">先直接玩</a>
+    </div>
+  </div>
+  <div id="tutshareptr" hidden>
+    <p id="tutsharetxt">請點右下角 ···</p>
+    <div class="arr" aria-hidden="true">↓</div>
+  </div>
+</main>
+
 <div id="top"><claude-people></claude-people><claude-share></claude-share></div>
 
 <script>
 /* 骰子投擲、手中搖動、桌心圍欄。點數仍只由物理靜止後朝上的面決定。 */
-const DICE_ARENA = 11.6;
+const DICE_ARENA = 13.8;
 const DICE_THROW_MIN = 52;
 const DICE_THROW_MAX = 96;
 const DICE_POS_LIM = 9.0;
-const DICE_WALL_YAW = 27 * Math.PI / 180;
+const DICE_WALL_YAW = 12 * Math.PI / 180;
 const DICE_REST = 0.46;
 const DICE_SPIN_DAMP = 0.72;
 const DICE_HOLD_Y = 4.15;
@@ -826,12 +1177,12 @@ function makeDiceInterp() {
 /* 物理核心：144 張牌，單位＝公分。牌的去向只由手勢與碰撞決定，這裡沒有任何亂數。 */
 const N = 144, TW = 2.7, TL = 3.6, TH = 2.0, HALF = 35;
 /* 牌墩風車形：每面牆離桌心 WD，往左移 |WS|，右端頂住隔壁的牆、左端伸出去。
-   四面牆再一起逆時針轉 WALL_YAW（90° 的 30%＝27°）。WD／WS 由手牌、牌河、桌緣淨空實測決定。 */
-const WD = 14.5, WS = -11.8;
-const WALL_YAW = 27 * Math.PI / 180;
+   四面牆再一起逆時針轉 WALL_YAW（約 12°）。WD／WS 由手牌、牌河、桌緣淨空實測決定。 */
+const WD = 18.3, WS = -9.8;
+const WALL_YAW = 12 * Math.PI / 180;
 const WALL_PITCH = 2.72;
-const WALL_RIVER = 7.6;
-const WALL_RIVER_STAY = 7.8;
+const WALL_RIVER = 11.6;
+const WALL_RIVER_STAY = 11.8;
 const DICE_PLAY_O = 8.4;
 const qmul = (a, b) => [
   a[3]*b[0] + a[0]*b[3] + a[1]*b[2] - a[2]*b[1],
@@ -1344,7 +1695,7 @@ const kOf = kindOf, byKind = (a, b) => kOf(a) - kOf(b) || a - b, isFl = i => kOf
 const limit = E => 16 + (on(E.rule, 'kongres') ? E.kc : 0), canDraw = E => E.w.length > limit(E);
 const tail = E => { const n = E.w.length, i = E.tt % 2 === 0 && n > 1 ? n - 2 : n - 1; E.tt++; return E.w.splice(i, 1)[0]; };
 function deal(order, dl, lian, wind, rule) {
-  const E = { q: 1, s: 'act', t: dl, dl, lian, wind, rule, w: order.slice(), h: [[],[],[],[]], f: [[],[],[],[]], m: [[],[],[],[]], d: [], dr: -1, l: -1, lf: -1, tt: 0, kc: 0, ms: [0,0,0,0], nd: -1, nz: 0, ak: 0, fst: 1, fd: [1,1,1,1], rs: {}, r: null };
+  const E = { q: 1, s: 'act', t: dl, dl, lian, wind, rule, w: order.slice(), h: [[],[],[],[]], f: [[],[],[],[]], m: [[],[],[],[]], d: [], dw: [], dr: -1, l: -1, lf: -1, tt: 0, kc: 0, ms: [0,0,0,0], nd: -1, nz: 0, ak: 0, fst: 1, fd: [1,1,1,1], rs: {}, r: null };
   const seq = [];
   for (let r = 0; r < 4; r++) for (let s = 0; s < 4; s++) { const ids = E.w.splice(0, 4); E.h[(dl+s) % 4].push(...ids); seq.push(ids); }
   const d = E.w.shift(); E.h[dl].push(d); seq.push([d]);
@@ -1372,7 +1723,7 @@ function take(E, p, back) { // 摸到花先停在 'hua'，由 flowerStep 亮花�
 function options(E, p) {
   const h = E.h[p], c = cnt(h), need = 5 - E.m[p].length;
   if (E.s === 'draw') return E.t === p ? { draw: 1 } : null;
-  if (E.s === 'act') { if (E.t !== p) return null; const o = { d: 1 }; if (E.dr >= 0) { if (!E.nz && wins(c, need)) o.hu = 1;
+  if (E.s === 'act') { if (E.t !== p) return null; const o = { d: 1 }; if (E.dr >= 0) { if (wins(c, need)) o.hu = 1;
     if (canDraw(E)) { const a = c.map((n, k) => n === 4 ? k : -1).filter(k => k >= 0), j = E.m[p].filter(m => m.t === 'p' && c[kOf(m.i[0])]).map(m => kOf(m.i[0])); if (a.length + j.length) o.kong = [...a, ...j]; } } return o; }
   if ((E.s === 'claim' || E.s === 'rob') && p !== E.lf && !E.rs[p]) { const k = kOf(E.l), o = {}; c[k]++; if (!E.ms[p] && wins(c, need)) o.hu = 1; c[k]--;
     if (E.s === 'claim' && canDraw(E)) { if (c[k] > 1) o.pon = 1; if (c[k] > 2 && p !== (E.lf+1) % 4) o.kan = 1; // 下家不可槓上家打出的牌
@@ -1385,7 +1736,7 @@ function act(E, p, a, v) { // 回傳是否合法
   const o = options(E, p); if (!o || E.r) return false;
   if (a === 'draw' && o.draw) { E.ak = 0; E.nz = 0; take(E, p); E.q++; return true; }
   if (a === 'd' && o.d) { const i = E.h[p].indexOf(v); if (i < 0 || (kOf(v) === E.nd && E.h[p].some(j => kOf(j) !== E.nd))) return false;
-    E.h[p].splice(i, 1); E.h[p].sort(byKind); E.d.push(v); Object.assign(E, { l: v, lf: p, dr: -1, nd: -1, nz: 0, ak: 0, s: 'claim', rs: {} }); E.fd[p] = 0; E.q++; return true; }
+    E.h[p].splice(i, 1); E.h[p].sort(byKind); E.d.push(v); (E.dw ||= []).push(p); Object.assign(E, { l: v, lf: p, dr: -1, nd: -1, nz: 0, ak: 0, s: 'claim', rs: {} }); E.fd[p] = 0; E.q++; return true; }
   if (E.s === 'act' && a === 'hu' && o.hu) { win(E, [p], true); return true; }
   if (E.s === 'act' && a === 'kong' && o.kong?.includes(v)) { const m = E.m[p].find(m => m.t === 'p' && kOf(m.i[0]) === v);
     if (m) { const i = pull(E, p, v, 1)[0]; Object.assign(E, { l: i, lf: p, s: 'rob', rs: {}, dr: -1 }); }
@@ -1405,12 +1756,12 @@ function resolve(E, force) { // 有人喊牌或時間到時呼叫；處理完回
   if (hu.length) { if (on(E.rule, 'multi')) { if (ph.length) return false; } else { if (ph.some(p => ord.indexOf(p) < ord.indexOf(hu[0]))) return false; hu = [hu[0]]; } win(E, hu, false); return true; }
   if (ph.length) return false;
   if (E.s === 'rob') { const p = E.lf, m = E.m[p].find(m => m.t === 'p' && kOf(m.i[0]) === kOf(E.l)); m.t = 'j'; m.i.push(E.l); E.l = -1; kong(E, p, 0); E.q++; return true; }
-  const k = kOf(E.l), grab = (p, t, ids) => { E.d.splice(E.d.indexOf(E.l), 1); E.m[p].push({ t, i: ids }); E.fst = 0; E.fd[p] = 0; Object.assign(E, { s: 'act', t: p, dr: -1, nz: 0, ak: 0, nd: -1 }); };
+  const k = kOf(E.l), grab = (p, t, ids) => { const di = E.d.indexOf(E.l); if (di >= 0) { E.d.splice(di, 1); if (Array.isArray(E.dw)) E.dw.splice(di, 1); } E.m[p].push({ t, i: ids }); E.fst = 0; E.fd[p] = 0; Object.assign(E, { s: 'act', t: p, dr: -1, nz: 0, ak: 0, nd: -1 }); };
   for (const p of ord) {
     const o = pending(p);
     if (o && (o.hu || o.pon || o.kan)) return false; // 上位還沒決定胡／碰／槓時，不可讓下位先吃走
     if (said(p, 'pon')) { grab(p, 'p', [...pull(E, p, k, 2), E.l]); E.l = -1; E.q++; return true; }
-    if (said(p, 'kan')) { grab(p, 'k', [...pull(E, p, k, 3), E.l]); E.l = -1; kong(E, p, 1); E.q++; return true; }
+    if (said(p, 'kan')) { grab(p, 'k', [...pull(E, p, k, 3), E.l]); E.l = -1; kong(E, p, 0); E.q++; return true; }
   }
   if (pend.some(x => x[1].pon || x[1].kan || x[1].hu)) return false;
   const c = ord.find(p => said(p, 'chi'));
@@ -1590,12 +1941,12 @@ function autoWaitDecision(opt) {
   const phase = o.phase, options = o.options || {};
   if (phase === 'hua' || o.isFlower) return { type: 'flower' };
   if (phase === 'act') {
-    if (options.hu) return { type: 'stop', reason: 'zimo' };
+    if (options.hu) return { type: 'hu', reason: 'zimo' };
     if (o.myTurn) return { type: 'discard-drawn' };
     return null;
   }
   if (phase === 'claim' || phase === 'rob') {
-    if (options.hu) return { type: 'stop', reason: 'hu' };
+    if (options.hu) return { type: 'hu', reason: 'hu' };
     if (options.pon || options.chi || options.kan || (options.kong && options.kong.length)) return { type: 'pass' };
     return null;
   }
@@ -1624,8 +1975,8 @@ const LAY_FLAT_O = 26.55;
 const LAY_FLAT_O1 = 24.55;
 const LAY_FLAT_O2 = 28.55;
 const LAY_FLAT_U = 16.15;
-const LAY_FLAT_U_SHIFT = 8;
-const LAY_WALL_O = 14.5;
+const LAY_FLAT_U_SHIFT = 5;
+const LAY_WALL_O = 18.3;
 const LAY_WALL_HALF_O = 1.86;
 const LAY_SIDE_INNER = 18.14;
 const LAY_HAND_PITCH = 2.78;
@@ -1747,6 +2098,74 @@ function layoutRow(E, s, opt) {
 
 function layoutRowTuples(E, s, opt) {
   return layoutRow(E, s, opt).map(t => [t.i, t.p, t.q]);
+}
+
+function discardYawFromQ(q) {
+  return Math.atan2(2 * (q[3] * q[1] + q[0] * q[2]), 1 - 2 * (q[0] ** 2 + q[1] ** 2));
+}
+
+function discardFromPose(P, i) {
+  const o = i * 7;
+  return {
+    i,
+    p: [P[o], P[o + 1], P[o + 2]],
+    q: [P[o + 3], P[o + 4], P[o + 5], P[o + 6]],
+    y: P[o + 1],
+    kind: 'river',
+    stack: false
+  };
+}
+
+function discardFaceUp(P, i) {
+  return 1 - 2 * (P[i * 7 + 3] ** 2 + P[i * 7 + 5] ** 2);
+}
+
+function discardHitsOthers(tile, others, walls) {
+  for (const o of others || []) if (layoutHits([tile, o]).length) return true;
+  for (const w of walls || []) if (layoutHits([tile, w]).length) return true;
+  return false;
+}
+
+function discardNeedsNudge(P, i, others, walls, stay) {
+  const t = discardFromPose(P, i);
+  if (t.p[1] > 1.35 || t.p[1] < 0.72) return true;
+  if (discardFaceUp(P, i) <= 0.96) return true;
+  if (Math.abs(t.p[0]) > stay || Math.abs(t.p[2]) > stay) return true;
+  return discardHitsOthers(t, others, walls);
+}
+
+function nearestDiscardSpot(x, z, yaw, others, walls, river) {
+  const clamp = v => Math.max(-river, Math.min(river, v));
+  const x0 = clamp(x), z0 = clamp(z);
+  const free = (X, Z) => {
+    if (Math.abs(X) > river || Math.abs(Z) > river) return false;
+    const tile = { p: [X, LAY_TH / 2, Z], q: layQy(yaw), kind: 'river', stack: false };
+    return !discardHitsOthers(tile, others, walls);
+  };
+  if (free(x0, z0)) return [x0, z0];
+  for (let n = 1; n < 560; n++) {
+    const a = n * 2.399963229728653, l = Math.sqrt(n) * 0.68;
+    const X = x0 + Math.cos(a) * l, Z = z0 + Math.sin(a) * l;
+    if (free(X, Z)) return [X, Z];
+  }
+  let best = null, bestD = Infinity;
+  for (let gx = -river; gx <= river + 1e-9; gx += 1.15) {
+    for (let gz = -river; gz <= river + 1e-9; gz += 1.15) {
+      if (!free(gx, gz)) continue;
+      const d = (gx - x0) ** 2 + (gz - z0) ** 2;
+      if (d < bestD) { bestD = d; best = [gx, gz]; }
+    }
+  }
+  return best || [x0, z0];
+}
+
+function settleDiscardPose(P, i, otherIds, walls, river, stay) {
+  const others = (otherIds || []).filter(j => j !== i).map(j => discardFromPose(P, j));
+  if (!discardNeedsNudge(P, i, others, walls, stay)) return null;
+  const o = i * 7;
+  const yaw = discardYawFromQ([P[o + 3], P[o + 4], P[o + 5], P[o + 6]]);
+  const spot = nearestDiscardSpot(P[o], P[o + 2], yaw, others, walls, river);
+  return { p: [spot[0], LAY_TH / 2, spot[1]], q: layQy(yaw), yaw };
 }
 
 function tileObb(tile, scale) {
@@ -2837,7 +3256,7 @@ window.claude = (() => {
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
   const ua = navigator.userAgent || '';
   const standalone = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
-  const inApp = () => /Instagram|Line\/|FBAV|FBAN|FB_IAB|FB4A|Twitter|MicroMessenger|BytedanceWebview|musical_ly/i.test(ua);
+  const inApp = () => /Instagram|Line\/|FBAV|FBAN|FB_IAB|FB4A|Messenger|Barcelona|Threads|Twitter|MicroMessenger|BytedanceWebview|musical_ly/i.test(ua);
   const iOS = () => /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
   const iOSSafari = () => iOS() && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|OPT\//i.test(ua);
   const inLobby = () => { const lobby = $('lobby'); return lobby && !lobby.hidden; };
@@ -2854,14 +3273,14 @@ window.claude = (() => {
     $('pwacopy').hidden = kind !== 'inapp';
   }
   function refreshInstall() {
-    if (standalone() || store('mj-pwa-hide') === '1' || !inLobby()) { hideInstall(); return; }
+    if (standalone() || store('mj-pwa-hide') === '1' || !inLobby() || document.documentElement.classList.contains('tut-boot')) { hideInstall(); return; }
     if (inApp()) { showInstall('inapp'); return; }
     if (deferred) { showInstall('android'); return; }
     if (iOSSafari() || iOS()) { showInstall('ios'); return; }
     hideInstall();
   }
 
-  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; refreshInstall(); });
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; window.__mjInstallPrompt = e; refreshInstall(); });
   window.addEventListener('appinstalled', () => { deferred = null; store('mj-pwa-hide', '1'); hideInstall(); });
 
   function bindUi() {
@@ -2873,7 +3292,7 @@ window.claude = (() => {
       deferred = null; hideInstall();
     });
     $('pwacopy')?.addEventListener('click', async () => {
-      const url = location.href.split('#')[0];
+      const url = location.href;
       try { await navigator.clipboard.writeText(url); $('pwacopy').textContent = '已複製連結'; }
       catch {
         const t = document.createElement('textarea'); t.value = url; document.body.append(t); t.select();
@@ -2925,6 +3344,499 @@ window.claude = (() => {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindUi);
   else bindUi();
   window.mjPwa = { refreshInstall, standalone, inApp, iOS, showInstall };
+})();
+
+</script>
+<script>
+/* 把網址畫成可掃描的 QR Code（SVG）。位元組模式、錯誤更正 M，給電腦版教學用。 */
+function qrSvg(text, size) {
+  const raw = unescape(encodeURIComponent(String(text || ' ')));
+  const bytes = Array.from(raw, c => c.charCodeAt(0) & 255);
+  const spec = pickSpec(bytes.length);
+  const bits = [];
+  const put = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+  put(0b0100, 4);
+  put(bytes.length, spec.cc);
+  for (const b of bytes) put(b, 8);
+  const cap = spec.dc * 8;
+  put(0, Math.min(4, Math.max(0, cap - bits.length)));
+  while (bits.length % 8) bits.push(0);
+  const dataCw = [];
+  for (let i = 0; i < bits.length; i += 8) dataCw.push(bits.slice(i, i + 8).reduce((a, b) => (a << 1) | b, 0));
+  const pad = [0xec, 0x11];
+  for (let i = 0; dataCw.length < spec.dc; i++) dataCw.push(pad[i & 1]);
+  const code = interleave(dataCw, spec);
+  const n = spec.n;
+  const m = Array.from({ length: n }, () => Array(n).fill(null));
+  const setF = (x, y, v) => { if (x >= 0 && y >= 0 && x < n && y < n) m[y][x] = v ? 1 : 0; };
+  const finder = (x, y) => {
+    for (let dy = -1; dy <= 7; dy++) for (let dx = -1; dx <= 7; dx++) {
+      const xx = x + dx, yy = y + dy;
+      if (xx < 0 || yy < 0 || xx >= n || yy >= n) continue;
+      const on = dx >= 0 && dx <= 6 && dy >= 0 && dy <= 6 && (dx === 0 || dx === 6 || dy === 0 || dy === 6 || (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4));
+      setF(xx, yy, on);
+    }
+  };
+  finder(0, 0); finder(n - 7, 0); finder(0, n - 7);
+  for (let i = 8; i < n - 8; i++) { setF(i, 6, i % 2 === 0); setF(6, i, i % 2 === 0); }
+  for (const ay of spec.align) for (const ax of spec.align) {
+    if (m[ay][ax] !== null) continue;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) setF(ax + dx, ay + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+  }
+  setF(8, n - 8, 1);
+  const formatBits = fmt => {
+    const bitsF = [];
+    for (let i = 14; i >= 0; i--) bitsF.push((fmt >>> i) & 1);
+    [[8, 0], [8, 1], [8, 2], [8, 3], [8, 4], [8, 5], [8, 7], [8, 8], [7, 8], [5, 8], [4, 8], [3, 8], [2, 8], [1, 8], [0, 8]]
+      .forEach(([x, y], i) => setF(x, y, bitsF[i]));
+    for (let i = 0; i < 8; i++) setF(n - 1 - i, 8, bitsF[i]);
+    for (let i = 8; i < 15; i++) setF(8, n - 15 + i, bitsF[i]);
+  };
+  formatBits(0x5412);
+  const reserved = m.map(row => row.map(v => v !== null));
+  let bi = 0;
+  const totalBits = code.length * 8;
+  const bitAt = i => i < totalBits ? (code[i >> 3] >>> (7 - (i & 7))) & 1 : 0;
+  for (let right = n - 1; right >= 1; right -= 2) {
+    if (right === 6) right = 5;
+    for (let vert = 0; vert < n; vert++) {
+      for (let j = 0; j < 2; j++) {
+        const x = right - j;
+        const upward = ((right + 1) & 2) === 0;
+        const y = upward ? n - 1 - vert : vert;
+        if (reserved[y][x]) continue;
+        let dark = bitAt(bi++);
+        if (((x + y) & 1) === 0) dark ^= 1;
+        m[y][x] = dark;
+      }
+    }
+  }
+  const dim = size || 196, quiet = 2, cells = n + quiet * 2, scale = dim / cells;
+  let d = '';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (m[y][x]) d += `M${(x + quiet) * scale} ${(y + quiet) * scale}h${scale}v${scale}h${-scale}z`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${dim} ${dim}" width="${dim}" height="${dim}" role="img" aria-label="用手機掃描這個 QR Code"><rect width="${dim}" height="${dim}" rx="12" fill="#fff8ea"/><path d="${d}" fill="#1a120c"/></svg>`;
+}
+function pickSpec(len) {
+  const table = [
+    { v: 1, n: 21, dc: 16, cc: 8, align: [], ec: 10, groups: [[1, 16]] },
+    { v: 2, n: 25, dc: 28, cc: 8, align: [6, 18], ec: 16, groups: [[1, 28]] },
+    { v: 3, n: 29, dc: 44, cc: 8, align: [6, 22], ec: 26, groups: [[1, 44]] },
+    { v: 4, n: 33, dc: 64, cc: 8, align: [6, 26], ec: 18, groups: [[2, 32]] },
+    { v: 5, n: 37, dc: 86, cc: 8, align: [6, 30], ec: 24, groups: [[2, 43]] },
+    { v: 6, n: 41, dc: 108, cc: 8, align: [6, 34], ec: 16, groups: [[4, 27]] },
+    { v: 7, n: 45, dc: 124, cc: 8, align: [6, 22, 38], ec: 18, groups: [[4, 31]] },
+    { v: 8, n: 49, dc: 154, cc: 8, align: [6, 24, 42], ec: 22, groups: [[2, 38], [2, 39]] },
+    { v: 9, n: 53, dc: 182, cc: 8, align: [6, 26, 46], ec: 22, groups: [[3, 36], [2, 37]] },
+    { v: 10, n: 57, dc: 216, cc: 16, align: [6, 28, 50], ec: 26, groups: [[4, 43], [1, 44]] }
+  ];
+  for (const s of table) if (4 + s.cc + len * 8 <= s.dc * 8) return s;
+  return table[table.length - 1];
+}
+function interleave(dataCw, spec) {
+  const blocks = [], eccs = [];
+  let off = 0;
+  for (const [count, dc] of spec.groups) {
+    for (let i = 0; i < count; i++) {
+      const block = dataCw.slice(off, off + dc); off += dc;
+      blocks.push(block); eccs.push(rsEncode(block, spec.ec));
+    }
+  }
+  const out = [];
+  const maxD = Math.max(...blocks.map(b => b.length));
+  for (let i = 0; i < maxD; i++) for (const b of blocks) if (i < b.length) out.push(b[i]);
+  for (let i = 0; i < spec.ec; i++) for (const e of eccs) out.push(e[i]);
+  return out;
+}
+function rsEncode(data, ecLen) {
+  const gen = rsGen(ecLen);
+  const res = data.concat(Array(ecLen).fill(0));
+  for (let i = 0; i < data.length; i++) {
+    const coef = res[i];
+    if (!coef) continue;
+    for (let j = 0; j < gen.length; j++) res[i + j] ^= gfMul(gen[j], coef);
+  }
+  return res.slice(data.length);
+}
+function rsGen(ecLen) {
+  let poly = [1];
+  for (let i = 0; i < ecLen; i++) poly = polyMul(poly, [1, gfPow(2, i)]);
+  return poly;
+}
+function polyMul(a, b) {
+  const out = Array(a.length + b.length - 1).fill(0);
+  for (let i = 0; i < a.length; i++) for (let j = 0; j < b.length; j++) out[i + j] ^= gfMul(a[i], b[j]);
+  return out;
+}
+const GF_EXP = new Uint8Array(512), GF_LOG = new Uint8Array(256);
+(() => { let x = 1; for (let i = 0; i < 255; i++) { GF_EXP[i] = x; GF_LOG[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11d; } for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255]; })();
+function gfMul(a, b) { return a && b ? GF_EXP[GF_LOG[a] + GF_LOG[b]] : 0; }
+function gfPow(a, e) { return GF_EXP[(GF_LOG[a] * (e % 255)) % 255]; }
+
+</script>
+<script>
+/* 內建瀏覽器偵測，以及跳到系統瀏覽器的網址。邀請參數要一起帶走。 */
+function detectInAppKind(ua) {
+  const s = String(ua || '');
+  if (/Line\//i.test(s)) return 'line';
+  if (/Instagram/i.test(s)) return 'instagram';
+  if (/Barcelona|Threads/i.test(s)) return 'threads';
+  if (/Messenger|Orca|FBAN\/Messenger/i.test(s)) return 'messenger';
+  if (/FBAV|FBAN|FB_IAB|FB4A/i.test(s)) return 'facebook';
+  if (/Twitter|MicroMessenger|BytedanceWebview|musical_ly/i.test(s)) return 'other';
+  return '';
+}
+function isInAppUa(ua) { return !!detectInAppKind(ua); }
+function isLineUa(ua) { return detectInAppKind(ua) === 'line'; }
+function isAndroidUa(ua) { return /Android/i.test(String(ua || '')); }
+function isIosUa(ua, platform, touchPoints) {
+  const s = String(ua || '');
+  if (/iPhone|iPad|iPod/i.test(s)) return true;
+  return platform === 'MacIntel' && (touchPoints || 0) > 1;
+}
+function withInviteParams(href, code) {
+  const url = new URL(href, 'https://local.invalid');
+  url.searchParams.delete('play');
+  url.searchParams.delete('openExternalBrowser');
+  if (/^\d{4}$/.test(String(code || ''))) {
+    url.searchParams.set('room', code);
+    url.hash = 'table-' + code;
+  }
+  return url;
+}
+function lineExternalUrl(href, code) {
+  const url = withInviteParams(href, code);
+  url.searchParams.set('openExternalBrowser', '1');
+  return url.toString();
+}
+function androidIntentUrl(href, code) {
+  const url = withInviteParams(href, code);
+  const fallback = url.toString();
+  const hostPath = url.host + url.pathname + url.search;
+  return 'intent://' + hostPath + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(fallback) + ';end';
+}
+function iosSafariUrl(href, code) {
+  const url = withInviteParams(href, code);
+  return 'x-safari-https://' + url.host + url.pathname + url.search + url.hash;
+}
+function buildOpenBrowserHop(href, ua, code) {
+  const kind = detectInAppKind(ua);
+  if (kind === 'line') return { kind: 'line', url: lineExternalUrl(href, code), auto: true };
+  if (isAndroidUa(ua)) return { kind: 'android', url: androidIntentUrl(href, code), auto: true };
+  if (isIosUa(ua)) return { kind: 'ios', url: iosSafariUrl(href, code), auto: false };
+  return { kind: 'copy', url: withInviteParams(href, code).toString(), auto: false };
+}
+
+</script>
+<script>
+/* 教學優先首頁：一般分頁先教加到主畫面；已安裝的獨立視窗直接進大廳。 */
+(() => {
+  const $ = id => document.getElementById(id);
+  const ua = navigator.userAgent || '';
+  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
+  const sess = (k, v) => { try { if (v === undefined) return sessionStorage.getItem(k); sessionStorage.setItem(k, v); } catch { return null; } };
+  const standalone = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
+  const inApp = () => typeof isInAppUa === 'function' ? isInAppUa(ua) : /Instagram|Line\/|FBAV|FBAN|FB_IAB|FB4A|Messenger|Barcelona|Threads|Twitter|MicroMessenger|BytedanceWebview|musical_ly/i.test(ua);
+  const iOS = () => typeof isIosUa === 'function' ? isIosUa(ua, navigator.platform, navigator.maxTouchPoints) : (/iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1));
+  const android = () => typeof isAndroidUa === 'function' ? isAndroidUa(ua) : /Android/i.test(ua);
+  const iOSSafari = () => iOS() && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|OPT\//i.test(ua) && !inApp();
+  const safariVersion = () => { const m = /Version\/(\d+)/i.exec(ua); return m ? Number(m[1]) : 0; };
+  function iosInstallFlow() {
+    const forced = new URLSearchParams(location.search).get('iosflow');
+    if (forced === 'share' || forced === 'dots') return forced;
+    if ((iOSSafari() || iOS()) && safariVersion() > 0 && safariVersion() < 26) return 'share';
+    return 'dots';
+  }
+  const INVITE_TTL = 24 * 60 * 60 * 1000;
+  let deferred = window.__mjInstallPrompt || null;
+  let playWait = [];
+  let held = false;
+  let tab = 'ios';
+  let hopTimer = 0;
+
+  function roomFromUrl() {
+    const q = new URLSearchParams(location.search);
+    const hash = /^#table-(\d{4})$/.exec(location.hash)?.[1];
+    const query = [q.get('room'), q.get('r'), q.get('table'), q.get('code')].find(v => /^\d{4}$/.test(String(v || '')));
+    return hash || query || '';
+  }
+  function readInvite() {
+    const live = roomFromUrl();
+    if (live) return live;
+    try {
+      const s = JSON.parse(store('mj-invite') || 'null');
+      if (s && /^\d{4}$/.test(String(s.code || '')) && Date.now() - (s.at || 0) < INVITE_TTL) return String(s.code);
+    } catch {}
+    return '';
+  }
+  function saveInvite(code) {
+    if (!/^\d{4}$/.test(code || '')) return;
+    store('mj-invite', JSON.stringify({ code, at: Date.now() }));
+  }
+  function inviteUrl() {
+    const url = typeof withInviteParams === 'function' ? withInviteParams(location.href, readInvite()) : new URL(location.href);
+    if (typeof withInviteParams !== 'function') {
+      url.searchParams.delete('play');
+      const code = readInvite();
+      if (code) {
+        url.searchParams.set('room', code);
+        url.hash = 'table-' + code;
+      }
+    }
+    return url.toString();
+  }
+  function playHref() {
+    const url = new URL(location.href);
+    url.searchParams.set('play', '1');
+    const code = readInvite();
+    if (code) {
+      url.searchParams.set('room', code);
+      url.hash = 'table-' + code;
+    }
+    return url.pathname + url.search + url.hash;
+  }
+  function detectTab() {
+    if (inApp()) return 'inapp';
+    if (iOS()) return 'ios';
+    if (android()) return 'android';
+    return 'desktop';
+  }
+  function isReloadResume() {
+    const nav = performance.getEntriesByType?.('navigation')?.[0]?.type;
+    if (nav !== 'reload') return false;
+    try {
+      const s = JSON.parse(localStorage.getItem('mj-session') || 'null');
+      if (s && /^\d{4}$/.test(String(s.roomCode || '')) && s.playerToken) return true;
+    } catch {}
+    return /^#table-\d{4}$/.test(location.hash);
+  }
+  function shouldShow() {
+    if (standalone()) return false;
+    if (new URLSearchParams(location.search).get('play') === '1') return false;
+    if (sess('mj-tut-skip') === '1') return false;
+    if (isReloadResume()) return false;
+    return true;
+  }
+  function shouldHold() { return held; }
+
+  function paintInvite() {
+    const code = readInvite();
+    const note = $('tutinvite');
+    if (note) {
+      note.hidden = !code;
+      if (code) note.textContent = '朋友邀你入座桌號 ' + code + '。加到主畫面或直接玩，都會帶著這個桌號。';
+    }
+    const play = $('tutplay');
+    if (play) play.setAttribute('href', playHref());
+    saveInvite(code);
+    keepInviteInUrl(code);
+  }
+  function keepInviteInUrl(code) {
+    if (!code) return;
+    try {
+      const url = new URL(location.href);
+      if (url.searchParams.get('room') !== code || url.hash !== '#table-' + code) {
+        url.searchParams.set('room', code);
+        url.hash = 'table-' + code;
+        history.replaceState(null, '', url.pathname + url.search + url.hash);
+      }
+    } catch {}
+  }
+  function restoreStandaloneInvite() {
+    if (!standalone()) return;
+    const code = readInvite();
+    if (!code) return;
+    const box = $('code');
+    if (box && !box.value) box.value = code;
+    if (!location.hash) {
+      try { history.replaceState(null, '', location.pathname + location.search + '#table-' + code); } catch {}
+    }
+  }
+
+  function paintIosFlow() {
+    const flow = iosInstallFlow();
+    document.querySelectorAll('[data-iosflow]').forEach(el => { el.hidden = el.dataset.iosflow !== flow; });
+    const title = $('tutiosh'), hint = $('tutioshint'), txt = $('tutsharetxt');
+    if (flow === 'dots') {
+      if (title) title.textContent = '先點右下角 ···，再分享加入主畫面';
+      if (hint) hint.textContent = '請用 Safari。名稱已填「3D搓麻將」，「打開為網頁 App」請保持開啟，再按加入。';
+      if (txt) txt.textContent = '請點右下角 ···';
+    } else {
+      if (title) title.textContent = '點下方分享，加入主畫面';
+      if (hint) hint.textContent = '請用 Safari。名稱已填「3D搓麻將」，「打開為網頁 App」請保持開啟，再按新增。';
+      if (txt) txt.textContent = '請點下方分享';
+    }
+    return flow;
+  }
+  function paintSharePointer() {
+    const ptr = $('tutshareptr');
+    if (!ptr) return;
+    const flow = paintIosFlow();
+    const on = held && tab === 'ios' && iOSSafari();
+    ptr.hidden = !on;
+    ptr.dataset.flow = flow;
+    $('tut')?.classList.toggle('with-ptr', on);
+    $('tut')?.classList.toggle('ptr-dots', on && flow === 'dots');
+    $('tut')?.classList.toggle('ptr-share', on && flow === 'share');
+  }
+  function showInAppFallback() {
+    const fall = $('tutinappfall');
+    if (fall) fall.hidden = false;
+  }
+  function hopPlan() {
+    if (typeof buildOpenBrowserHop === 'function') return buildOpenBrowserHop(inviteUrl(), ua, readInvite());
+    return { kind: 'copy', url: inviteUrl(), auto: false };
+  }
+  function tryOpenExternal(fromTap) {
+    const hop = hopPlan();
+    saveInvite(readInvite());
+    if (hop.kind === 'copy') { showInAppFallback(); copyLink($('tutcopy')); return hop; }
+    if (hop.kind === 'ios' && !fromTap) return hop;
+    try {
+      if (hop.kind === 'line') location.replace(hop.url);
+      else location.href = hop.url;
+    } catch {}
+    clearTimeout(hopTimer);
+    hopTimer = setTimeout(() => {
+      if (document.visibilityState === 'visible') showInAppFallback();
+    }, 1500);
+    return hop;
+  }
+  function maybeAutoHop() {
+    if (!inApp() || !held) return;
+    const hop = hopPlan();
+    if (!hop.auto) return;
+    if (sess('mj-open-ext') === '1') { showInAppFallback(); return; }
+    if (new URLSearchParams(location.search).get('openExternalBrowser') === '1') {
+      sess('mj-open-ext', '1');
+      showInAppFallback();
+      return;
+    }
+    sess('mj-open-ext', '1');
+    tryOpenExternal(false);
+  }
+
+  function setTab(next) {
+    tab = next;
+    document.querySelectorAll('#tuttabs [data-tab]').forEach(btn => {
+      const on = btn.dataset.tab === tab;
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+      btn.classList.toggle('on', on);
+    });
+    document.querySelectorAll('#tut .tutpane').forEach(p => { p.hidden = p.dataset.pane !== tab; });
+    const androidBtn = $('tutinstall');
+    if (androidBtn) androidBtn.hidden = tab !== 'android';
+    const wait = $('tutinstallwait');
+    if (wait) wait.hidden = !(tab === 'android' && !deferred);
+    const deskBtn = $('tutdeskinstall');
+    if (deskBtn) deskBtn.hidden = !(tab === 'desktop' && deferred);
+    const fallback = $('tutandroidfall');
+    if (fallback) {
+      fallback.hidden = tab !== 'android';
+      fallback.open = tab === 'android' && !deferred;
+    }
+    paintQr();
+    paintSharePointer();
+  }
+  function paintQr() {
+    const box = $('tutqr');
+    if (!box || typeof qrSvg !== 'function') return;
+    box.innerHTML = qrSvg(inviteUrl(), 188);
+  }
+  async function copyLink(btn) {
+    const url = inviteUrl();
+    try { await navigator.clipboard.writeText(url); if (btn) btn.textContent = '已複製連結'; }
+    catch {
+      const t = document.createElement('textarea'); t.value = url; document.body.append(t); t.select();
+      try { document.execCommand('copy'); if (btn) btn.textContent = '已複製連結'; } catch {}
+      t.remove();
+    }
+  }
+  async function promptInstall() {
+    const ev = deferred || window.__mjInstallPrompt;
+    if (!ev) {
+      const fallback = tab === 'desktop' ? null : $('tutandroidfall');
+      if (fallback) { fallback.hidden = false; fallback.open = true; }
+      const wait = $('tutinstallwait');
+      if (wait) wait.hidden = false;
+      return;
+    }
+    ev.prompt();
+    try { await ev.userChoice; } catch {}
+    deferred = null; window.__mjInstallPrompt = null;
+    setTab(tab);
+  }
+
+  function show() {
+    held = true;
+    document.documentElement.classList.add('tut-boot');
+    const tut = $('tut'), lobby = $('lobby'), top = $('top');
+    if (tut) tut.hidden = false;
+    if (lobby) lobby.hidden = true;
+    if (top) top.hidden = true;
+    paintInvite();
+    setTab(detectTab());
+    maybeAutoHop();
+  }
+  function hide() {
+    held = false;
+    document.documentElement.classList.remove('tut-boot');
+    const tut = $('tut');
+    if (tut) tut.hidden = true;
+    const ptr = $('tutshareptr');
+    if (ptr) ptr.hidden = true;
+    $('tut')?.classList.remove('with-ptr', 'ptr-dots', 'ptr-share');
+    if (!document.getElementById('room') || $('room').hidden) {
+      if ($('lobby')) $('lobby').hidden = false;
+      if ($('top')) $('top').hidden = false;
+    }
+  }
+  function goPlay(ev) {
+    if (ev) ev.preventDefault();
+    sess('mj-tut-skip', '1');
+    const href = playHref();
+    try { history.replaceState(null, '', href); } catch {}
+    hide();
+    const q = playWait; playWait = [];
+    q.forEach(fn => { try { fn(); } catch (err) { console.error(err); } });
+  }
+  function whenPlay(fn) {
+    if (!held) { fn(); return; }
+    playWait.push(fn);
+  }
+
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferred = e; window.__mjInstallPrompt = e;
+    if (held) setTab(tab);
+  });
+  window.addEventListener('appinstalled', () => {
+    deferred = null; window.__mjInstallPrompt = null;
+    saveInvite(readInvite());
+  });
+
+  function bind() {
+    $('tuttabs')?.addEventListener('click', e => {
+      const btn = e.target.closest('[data-tab]');
+      if (btn) setTab(btn.dataset.tab);
+    });
+    $('tutplay')?.addEventListener('click', goPlay);
+    $('tutcopy')?.addEventListener('click', () => copyLink($('tutcopy')));
+    $('tutcopy2')?.addEventListener('click', () => copyLink($('tutcopy2')));
+    $('tutopen')?.addEventListener('click', () => tryOpenExternal(true));
+    $('tutinstall')?.addEventListener('click', promptInstall);
+    $('tutdeskinstall')?.addEventListener('click', promptInstall);
+    restoreStandaloneInvite();
+    if (shouldShow()) show();
+    else hide();
+  }
+
+  bind();
+
+  window.mjTutorial = {
+    shouldShow, shouldHold, whenPlay, goPlay, detectTab, readInvite, inviteUrl, playHref, standalone, inApp, setTab, show, hide,
+    hopPlan, tryOpenExternal, detectInAppKind: typeof detectInAppKind === 'function' ? detectInAppKind : null,
+    safariVersion, iosInstallFlow
+  };
 })();
 
 </script>
@@ -6772,7 +7684,7 @@ function estimateServerNow(serverNow, receivedAt, localNow) {
 {
 const $ = i => document.getElementById(i), WIND = '東南西北', COL = ['#ffd24a', '#64b8ff', '#ff94bd', '#86e0b4'];
 const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2;
-const N = 144, WD = 14.5, WS = -11.8, TH = 2.0, HALF = 35, DOWN = [0, 0, 1, 0];
+const N = 144, WD = 18.3, WS = -9.8, TH = 2.0, HALF = 35, DOWN = [0, 0, 1, 0];
 const slerp = (a, b, t) => { let d = a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3], s = 1; if (d < 0) { d = -d; s = -1; } d = Math.min(1, d); let u = 1-t, v = t; if (d < .9995) { const o = Math.acos(d), k = Math.sin(o) || 1; u = Math.sin((1-t)*o)/k; v = Math.sin(t*o)/k; } const r = [0,1,2,3].map(i => a[i]*u + b[i]*v*s), l = Math.hypot(...r); return r.map(x => x/l); };
 const qy = a => [0, Math.sin(a/2), 0, Math.cos(a/2)];
 const qmul = (a, b) => [a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1], a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0], a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3], a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];
@@ -7046,7 +7958,7 @@ function applyPose(buf) {
 }
 function inflateView(v, rule) {
   if (!v || !v.h) return null;
-  const E = { ...v, rule, w: Array(v.wlen || 0).fill(0), h: v.h, f: v.f, m: v.m, d: v.d, ms: Array.isArray(v.ms) ? v.ms : [0, 0, 0, 0] };
+  const E = { ...v, rule, w: Array(v.wlen || 0).fill(0), h: v.h, f: v.f, m: v.m, d: v.d, dw: Array.isArray(v.dw) ? v.dw : (v.d || []).map(() => 0), ms: Array.isArray(v.ms) ? v.ms : [0, 0, 0, 0] };
   if (v.head >= 0) E.w[0] = v.head;
   E.dr = v.dr; E.l = v.l; E.lf = v.lf;
   return E;
@@ -7150,6 +8062,10 @@ function applyTiles(tiles, ph) {
   if (ph === PH.wash && washView) bindWashPoseKinds(washView, tiles, washKind);
 }
 function wallPoseOf(w) {
+  if (typeof wallPose === 'function' && w && w.side != null && w.j != null) {
+    const pose = wallPose(w.side, w.j, w.up);
+    return [pose.p[0], pose.p[1], pose.p[2], pose.q];
+  }
   return [w.u * w.c + WD * w.n, w.up ? TH * 1.5 : TH / 2, -w.u * w.n + WD * w.c, w.q];
 }
 function snapGatherPose(plan) {
@@ -7655,15 +8571,23 @@ function changed(sound) { spread(table.E); wire(); table.stepT = performance.now
 function throwOut(s, i, a) {
   const t = table, dir = [Math.sin(s*Math.PI/2), Math.cos(s*Math.PI/2)]; let x, z, vx, vz;
   if (a) { x = num(a[0], -16, 16); z = num(a[1], -16, 16); vx = num(a[2], -120, 120)*.55; vz = num(a[3], -120, 120)*.55; }
-  else { const u = target[i*7]*dir[1] - target[i*7+2]*dir[0], v = 24 + (i % 6)*7; [x, , z] = spot(s, num(u*.45, -7.6, 7.6), 7.6); vx = -dir[0]*v; vz = -dir[1]*v; }
-  t.goal[i] = 0; sim.go(i, [x, TH/2 + .15, z], qy(s*Math.PI/2), { d: .16, h: 1.5, then: () => { sim.toss(i, x, z, s*Math.PI/2, vx, vz); t.loose[i] = performance.now(); } });
+  else { const u = target[i*7]*dir[1] - target[i*7+2]*dir[0], v = 24 + (i % 6)*7; [x, , z] = spot(s, num(u*.45, -WALL_RIVER, WALL_RIVER), WALL_RIVER); vx = -dir[0]*v; vz = -dir[1]*v; }
+  const yaw = s*Math.PI/2 + ((i % 7) - 3) * 0.05;
+  t.goal[i] = 0; sim.go(i, [x, TH/2 + .15, z], qy(yaw), { d: .16, h: 1.5, then: () => { sim.toss(i, x, z, yaw, vx, vz); t.loose[i] = performance.now(); } });
+}
+function freezeDiscard(i) { try { const b = sim.B[i]; b.setBodyType(2, true); b.setLinvel({ x: 0, y: 0, z: 0 }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true); } catch {} }
+function nudgeDiscard(i, ids, walls) {
+  const pose = settleDiscardPose(target, i, ids, walls, WALL_RIVER, WALL_RIVER_STAY); if (!pose) { freezeDiscard(i); return false; }
+  sim.go(i, pose.p, pose.q, { d: .3, h: 2.2, then: () => freezeDiscard(i) });
+  const o = i*7; target[o] = pose.p[0]; target[o+1] = pose.p[1]; target[o+2] = pose.p[2]; target[o+3] = pose.q[0]; target[o+4] = pose.q[1]; target[o+5] = pose.q[2]; target[o+6] = pose.q[3];
+  return true;
 }
 function tidy(now) {
-  const t = table; for (const k in t.loose) { const i = +k; if (!t.E?.d.includes(i)) { delete t.loose[k]; continue; } if (now - t.loose[k] < 700 || !sim.still(i)) continue; delete t.loose[k];
-    const o = i*7, [x, y, z] = [target[o], target[o+1], target[o+2]]; if (y < 1.35 && upY(target, i) > .96 && Math.abs(x) < 7.8 && Math.abs(z) < 7.8) continue;
-    const others = t.E.d.filter(j => j !== i), free = (x, z, r) => others.every(j => Math.hypot(target[j*7]-x, target[j*7+2]-z) > r); let b = null;
-    for (const r of [4.4, 3.7, 3]) { for (let k = 0; k < 420 && !b; k++) { const a = k*2.4, l = Math.sqrt(k)*1.1, X = num(x, -7.6, 7.6) + Math.cos(a)*l, Z = num(z, -7.6, 7.6) + Math.sin(a)*l; if (Math.abs(X) < 7.6 && Math.abs(Z) < 7.6 && free(X, Z, r)) b = [X, Z]; } if (b) break; }
-    const q = [target[o+3], target[o+4], target[o+5], target[o+6]], yaw = Math.atan2(2*(q[3]*q[1]+q[0]*q[2]), 1-2*(q[0]**2+q[1]**2)); b ||= [x, z]; sim.go(i, [b[0], TH/2, b[1]], qy(yaw), { d: .3, h: 2.2, then: () => sim.B[i].setBodyType(0, true) }); }
+  const t = table, E = t.E; if (!E) return;
+  const ids = E.d || [], walls = [0,1,2,3].flatMap(s => wallTilesForSeat(s));
+  for (const k in t.loose) { const i = +k; if (!ids.includes(i)) { delete t.loose[k]; continue; } if (now - t.loose[k] < 700 || !sim.still(i)) continue; delete t.loose[k]; nudgeDiscard(i, ids, walls); }
+  if (Object.keys(t.loose).length || sim.busy()) return;
+  for (const i of ids) { if (sim.still(i)) nudgeDiscard(i, ids, walls); }
 }
 function perform(s, a, v, extra) { const t = table, E = t.E, was = E.l; if (!act(E, s, a, v)) return false; if (a === 'd') throwOut(s, v, extra); after(); return true; }
 function after() { const E = table.E; if (E.s === 'claim' || E.s === 'rob') { const all = [0,1,2,3].every(p => !options(E, p)); if (!all || Object.keys(E.rs).length) settleClaim(false); } if (E.r) finishHand(); changed(); }
@@ -7709,7 +8633,7 @@ function nextHand() { // 結算後大家按下一局
 }
 function resumePlay() { // 主機換人時從收到的狀態接手
   const t = table, G = t.G, now = performance.now(); t.E = G.e ? decE(G.e, G.rule) : null; t.goal = {}; t.loose = {}; Object.assign(t, { stepT: now, askT: now, rollT: 0, gotT: now, dealT: now + 900 });
-  sim.table(t.E ? t.E.d : []); if (G.ph === PH.dice) { if (!G.dv) parkDice(G.ds); } else if (G.m) parkDice(t.E ? t.E.dl : G.m.dl, true); if (t.E) { if (G.ph === PH.deal) spread(t.E, () => .01, .4); else spread(t.E); }
+  sim.table(t.E?.d || []); if (G.ph === PH.dice) { if (!G.dv) parkDice(G.ds); } else if (G.m) parkDice(t.E ? t.E.dl : G.m.dl, true); if (t.E) { if (G.ph === PH.deal) spread(t.E, () => .01, .4); else spread(t.E); }
 }
 
 /* ---------- 打牌的手勢 ---------- */
@@ -7839,6 +8763,7 @@ function hudPlay(who) {
   }
   const winKey = E?.r ? E.q + ':' + E.r.w.map(x => x.s + (x.f < 0 ? 'z' : 'h')).join() : '';
   if (winKey && winKey !== winSeen) { winSeen = winKey; for (const x of E.r.w) popAct(x.s, x.f < 0 ? '自摸！' : '胡！'); }
+  if (!E?.r && !(o && o.hu) && String(winSeen).startsWith('huoffer:')) winSeen = '';
   if (claimPrompt) clearCall('claim');
   const dk = E && G.ph === PH.play && E.l >= 0 && E.lf >= 0 ? 'd:' + E.q + ':' + E.l + ':' + E.lf : '';
   if (dk && dk !== discSeen) { discSeen = dk; lastClaimK = kOf(E.l); if (shouldShowDiscardCallout(E, seated ? me : -1, o)) showCall('discard', E.lf, [lastClaimK]); }
@@ -7846,12 +8771,30 @@ function hudPlay(who) {
   else paintCallout(calloutTick(callClock, now));
   $('sayb').hidden = !(sayT && now - sayT < 1400 && (!cine(now) || /[胡自摸]/.test($('sayb').textContent)));
   if (G.m) { const head = `${WIND[(E?.wind ?? G.m.q) % 4]}風圈 ${G.m.dl >= 0 ? WIND[E ? E.dl : G.m.dl] + '家莊' : ''}${(E ? E.lian : G.m.n) ? ' 連' + (E ? E.lian : G.m.n) : ''}`; const extra = `${E && G.ph === PH.play ? `還能摸 ${Math.max(0, (E.wlen ?? E.w.length) - limit(E))} 張` : ''}${table.hash ? `${E && G.ph === PH.play ? '\n' : ''}牌牆指紋 ${table.hash.slice(0, 12)}` : ''}`; set($('infob'), head + (infoOpen && extra ? ' ▴' : ' ▾')); set($('infod'), extra); $('infob').setAttribute('aria-expanded', infoOpen && extra ? 'true' : 'false'); $('infod').hidden = !(infoOpen && extra); }
+  const winHint = $('winhint');
+  if (winHint) {
+    const offer = !!(o && o.hu && E && !E.r);
+    winHint.hidden = !offer;
+    if (offer) winHint.textContent = E.s === 'act' ? '自摸' : '胡';
+  }
+  if (o && o.hu && E && !E.r) {
+    const offerKey = 'huoffer:' + E.q + ':' + E.s;
+    if (offerKey !== winSeen) { winSeen = offerKey; popAct(me, E.s === 'act' ? '自摸！' : '胡！'); }
+  }
   const key = o ? E.q + JSON.stringify(o) : '';
   if (key !== actKey) { actKey = key; t.optT = now; const b = []; const add = (h, ...c) => b.push([h, c]);
     if (o) { if (o.hu) add(E.s === 'act' ? '自摸' : '胡', 'hu'); if (o.kan) add('槓', 'kan'); for (const k of o.kong || []) add('槓' + ico(k), 'kong', k); if (o.pon) add('碰', 'pon'); (o.chi || []).forEach((c, i) => add('吃' + ico(c[0]) + ico(c[1]), 'chi', i)); if (E.s === 'claim' || E.s === 'rob') add('過', 'pass'); }
     const card = document.createElement('div'); if (o && (E.s === 'claim' || E.s === 'rob')) { card.id = 'big'; card.innerHTML = ico(kOf(E.l)); const c = document.createElement('span'); c.textContent = who(G.seats[E.lf]); card.append(c); }
     $('acts').replaceChildren(...(card.id ? [card] : []), ...b.map(([h, c]) => { const x = document.createElement('button'); x.className = 'tile' + (c[0] === 'hu' ? ' big' : c[0] === 'pass' ? ' pass' : ''); x.innerHTML = h; x.onclick = () => { audio(); nudgeKey = ''; send1(...c); }; return x; })); }
   const lim = !o || E.s === 'draw' ? 0 : E.s === 'act' ? G.rule.s : quick(G); $('clock').hidden = !lim; if (lim) $('clock').firstChild.style.width = Math.max(0, 100 - (now-t.optT)/lim/10) + '%';
+  const hint = $('discardhint');
+  if (hint) {
+    const showHint = seated && G.ph === PH.play && E && !E.r && E.s === 'act' && E.t === me && !autopilotOn(G, me);
+    hint.hidden = !showHint;
+    if (showHint) hint.textContent = '請打牌';
+  }
+  if (typeof placeClock === 'function') placeClock();
+  if (typeof placeDiscardHint === 'function') placeDiscardHint();
   const roomDone = !!(t.roomEnded || G.roomEnded);
   const end = G.ph === PH.end && G.m && E?.r, film = cine(now), show = end && !film && !resHide && !roomDone, w0 = end && E.r.w[0], cry = $('cry');
   cry.hidden = !film || (w0 && now - t.endT < 1900); if (!cry.hidden) paintCry(E, G, who, w0, now); else { cry.className = ''; $('stage').classList.remove('flash'); document.body.classList.remove('shake'); }
@@ -7926,12 +8869,37 @@ function placeBadge() {
   const seat = +el.dataset.seat, p = seatXY[seat]; if (!p) return;
   const rel = (seat - mySeat() + 4) % 4;
   let x = p[0], y = p[1];
-  if (rel === 0) y -= 46;
-  else if (rel === 2) y += 36;
-  else if (rel === 1) x -= 62;
-  else x += 62;
-  const half = Math.max(52, (el.offsetWidth || 96) / 2 + 8);
-  el.style.transform = `translate(-50%,-50%) translate(${num(x, half, W - half)}px,${num(y, 28, H - 28)}px)`;
+  const seatEl = $('seat' + seat);
+  const seatHalf = (seatEl?.offsetWidth || 64) / 2;
+  const safe = stageSafeInsets();
+  const halfW = Math.max(52, (el.offsetWidth || 96) / 2 + 8);
+  const halfH = Math.max(22, (el.offsetHeight || 36) / 2 + 6);
+  if (rel === 0) {
+    const box = typeof handScreenBox === 'function' ? handScreenBox() : null;
+    y = box ? box.top - 28 : y - 56;
+  } else if (rel === 2) {
+    y += 36;
+    if (land && isMobile()) x = p[0] + seatHalf + halfW + 10;
+  }
+  if (rel === 1) x = p[0] - seatHalf - halfW - 14;
+  else if (rel === 3) x = p[0] + seatHalf + halfW + 14;
+  x = num(x, safe.l + halfW, W - safe.r - halfW);
+  y = num(y, safe.t + halfH, H - safe.b - halfH);
+  const badge = { l: x - halfW, r: x + halfW, t: y - halfH, b: y + halfH };
+  const blockers = [0, 1, 2, 3].map(i => $('seat' + i)).concat([$('quickhud'), $('acts')]).filter(s => s && !s.hidden && s.offsetWidth);
+  for (const s of blockers) {
+    const b = stageRect(s);
+    if (!hudHits(badge, b, 4)) continue;
+    if (rel === 1) x = num(b.l - halfW - 14, safe.l + halfW, W - safe.r - halfW);
+    else if (rel === 3) x = num(b.r + halfW + 14, safe.l + halfW, W - safe.r - halfW);
+    else y = num(b.b + halfH + 6, safe.t + halfH, H - safe.b - halfH);
+    badge.l = x - halfW; badge.r = x + halfW; badge.t = y - halfH; badge.b = y + halfH;
+    if (hudHits(badge, b, 4)) {
+      y = num(b.t - halfH - 6, safe.t + halfH, H - safe.b - halfH);
+      badge.t = y - halfH; badge.b = y + halfH;
+    }
+  }
+  el.style.transform = `translate(-50%,-50%) translate(${x}px,${y}px)`;
 }
 $('back').onclick = () => { resHide = false; resKey = ''; hud(); };
 if ($('sortb')) $('sortb').onclick = () => { audio(); setAutoSort(!autoSort); };
@@ -7968,7 +8936,7 @@ function placeHudAboveHand(el, x, minBottom) {
   if (!el || el.hidden) return minBottom;
   const h = el.offsetHeight || 36, w = el.offsetWidth || 52;
   let bx = x, by = Math.max(minBottom, 8);
-  const blockers = ['bar', 'seat0', 'seat1', 'seat2', 'seat3', 'tingbtn', 'sortb', 'acts']
+  const blockers = ['bar', 'seat0', 'seat1', 'seat2', 'seat3', 'tingbtn', 'sortb', 'acts', 'quickhud', 'playauto', 'autowait']
     .filter(id => id !== el.id && !(el.id === 'sortb' && id === 'tingbtn')).map(id => $(id)).filter(s => s && !s.hidden && s.offsetWidth);
   for (let n = 0; n < 10; n++) {
     const r = { l: bx, t: H - by - h, r: bx + w, b: H - by };
@@ -7981,12 +8949,40 @@ function placeHudAboveHand(el, x, minBottom) {
 }
 function inSettings(el) { return !!(el && el.closest && el.closest('#sndpanel')); }
 function liftPlayAutoForHud(needTop) {
-  const btn = $('playauto'); if (!btn || btn.hidden || inSettings(btn) || !land || !isMobile()) return;
+  const btn = $('playauto'); if (!btn || btn.hidden || inSettings(btn) || btn.closest('#quickhud') || !land || !isMobile()) return;
   const info = $('info'), bar = $('bar');
   const floor = Math.max(bar && !bar.hidden ? stageRect(bar).b + 6 : 54, info && !info.hidden ? stageRect(info).b + 6 : 54);
   const h = btn.offsetHeight || 44;
   const top = Math.max(floor, Math.min(146, needTop - h - 10));
   btn.style.top = top + 'px';
+}
+function placeQuickHud(minBottom) {
+  const hud = $('quickhud');
+  if (!hud || hud.hidden) return minBottom || 8;
+  const box = handScreenBox();
+  const h = hud.offsetHeight || 70, w = hud.offsetWidth || 108;
+  const safe = stageSafeInsets();
+  if (land && isMobile()) { // 手機橫式：快捷鍵貼在頂欄下方，名牌再讓到它下面
+    const bar = $('bar');
+    const barB = bar && !bar.hidden ? stageRect(bar).b : 50;
+    const left = Math.max(8, safe.l + 4);
+    let top = Math.max(barB + 6, safe.t + 4);
+    if (box) top = Math.min(top, Math.max(safe.t + 4, box.top - h - 8));
+    hud.style.left = left + 'px'; hud.style.top = top + 'px'; hud.style.bottom = 'auto'; hud.style.right = 'auto';
+    return minBottom || 8;
+  }
+  let left = Math.max(8, safe.l + 4), bottom = Math.max(minBottom || 8, box ? H - box.top + 8 : 86);
+  const seats = [0, 1, 2, 3].map(i => $('seat' + i)).filter(s => s && !s.hidden);
+  for (let n = 0; n < 12; n++) {
+    const r = { l: left, t: H - bottom - h, r: left + w, b: H - bottom };
+    const hitSeat = seats.find(s => hudHits(r, stageRect(s), 2));
+    const hitHand = box && !(r.r <= box.left + 2 || r.l >= box.right - 2 || r.b <= box.top + 2 || r.t >= box.bot - 2);
+    if (!hitSeat && !hitHand && r.t >= 8) break;
+    bottom += 8;
+  }
+  if (bottom + h > H - 8) bottom = Math.max(8, H - h - 8);
+  hud.style.left = left + 'px'; hud.style.bottom = bottom + 'px'; hud.style.top = 'auto'; hud.style.right = 'auto';
+  return bottom + h + 8;
 }
 function placeSortBtn() {
   if (!cam) return;
@@ -8011,8 +9007,11 @@ function placeSortBtn() {
     if (ting) { ting.style.left = ''; ting.style.bottom = ''; ting.style.top = ''; ting.style.right = ''; }
     const play = $('play'); if (play) { play.style.bottom = ''; play.style.top = ''; }
     const auto = $('playauto'); if (auto) auto.style.top = '';
+    placeQuickHud(box ? H - box.top + 8 : 86);
     return;
   }
+  const hudFloor = placeQuickHud(Math.max(8, H - top + 8));
+  next = Math.max(next, hudFloor);
   if (el && !el.hidden && !inSettings(el)) {
     const h = el.offsetHeight || 36;
     let by = next;
@@ -8063,19 +9062,34 @@ function placeToast() {
   el.style.transform = 'translateX(-50%)';
   el.style.zIndex = '6';
   el.style.top = top + 'px';
-  const blockers = ['bar', 'seat0', 'seat1', 'seat2', 'seat3', 'acts', 'tingbtn', 'play', 'tingdock']
+  const blockers = ['bar', 'seat0', 'seat1', 'seat2', 'seat3', 'acts', 'tingbtn', 'play', 'tingdock', 'quickhud', 'clock', 'discardhint']
     .map(id => $(id)).filter(s => s && !s.hidden && s.offsetWidth);
   const hand = typeof handScreenBox === 'function' ? handScreenBox() : null;
-  const h = el.offsetHeight || 30;
+  const h = el.offsetHeight || 30, w = el.offsetWidth || 120;
+  const clearAt = (left, y) => {
+    const r = { l: left, t: y, r: left + w, b: y + h };
+    if (blockers.some(s => hudHits(r, stageRect(s)))) return false;
+    if (hand && hudHits(r, { l: hand.left, t: hand.top, r: hand.right, b: hand.bot })) return false;
+    return y >= 8 && y + h <= H - 8;
+  };
   for (let n = 0; n < 16; n++) {
-    const r = stageRect(el);
-    const hitUi = blockers.find(s => hudHits(r, stageRect(s)));
-    const hitHand = hand && hudHits(r, { l: hand.left, t: hand.top, r: hand.right, b: hand.bot });
-    if (!hitUi && !hitHand) break;
+    if (clearAt((W - w) / 2, top)) break;
     top += 8;
-    if (hand && top + h > hand.top - 6) { top = Math.max(8, hand.top - h - 8); el.style.top = top + 'px'; break; }
+    if (hand && top + h > hand.top - 6) break;
     if (top + h > H - 8) break;
     el.style.top = top + 'px';
+  }
+  if (!clearAt((W - w) / 2, parseFloat(el.style.top) || top)) {
+    const y0 = Math.max(8, (barBox ? barBox.b : 54) + 8);
+    let placed = false;
+    for (const left of [Math.max(8, W * 0.18), Math.min(W - w - 8, W * 0.62)]) {
+      for (let y = y0; y < (hand ? hand.top - h - 6 : H - h - 8); y += 8) {
+        if (!clearAt(left, y)) continue;
+        el.style.left = left + 'px'; el.style.transform = 'none'; el.style.top = y + 'px';
+        placed = true; break;
+      }
+      if (placed) break;
+    }
   }
 }
 function paintCry(E, G, who, w0, now) {
@@ -8286,6 +9300,68 @@ function sideKeys(now) {
   for (const id of prac ? ['pslots', 'pacts'] : ['tools', 'ready']) { const e = $(id), w = e.offsetWidth; if (!w) continue; const l = e.offsetLeft, r = l + w; sides.push([(l + r < W ? W/2 - r : l - W/2) - 22, e.offsetTop + e.offsetHeight + 16]); }
   return sides;
 }
+function stageSafeInsets() {
+  const cs = getComputedStyle(document.documentElement);
+  const n = k => Math.max(0, parseFloat(cs.getPropertyValue(k)) || 0);
+  const top = n('--sat'), right = n('--sar'), bot = n('--sab'), left = n('--sal');
+  return rot ? { t: right, r: bot, b: left, l: top } : { t: top, r: right, b: bot, l: left };
+}
+function posePlayCam(el, th, dist, fov, oy) {
+  cam.fov = fov; cam.aspect = W / H;
+  cam.position.set(Math.sin(th) * Math.cos(el) * dist, Math.sin(el) * dist, Math.cos(th) * Math.cos(el) * dist);
+  cam.up.set(-Math.sin(th) * .001, 1, -Math.cos(th) * .001);
+  cam.lookAt(0, 0, 0); cam.setViewOffset(W, H, 0, oy, W, H);
+  cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+}
+function projectPlayCam(x, y, z) {
+  const v = new THREE.Vector3(x, y, z).project(cam);
+  return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H];
+}
+function mobilePlayCamera(seat) { // 手機橫式打牌：鏡頭拉近讓桌面佔滿，但仍露出四面牌牆與牌河
+  const th = seat * Math.PI / 2, fov = 50, el = 0.545;
+  const safe = stageSafeInsets();
+  const topKeep = Math.max(52, safe.t + 46);
+  const nameKeep = Math.max(64, safe.b + 52);
+  const handBotTarget = H - nameKeep - 14;
+  const sideKeep = Math.max(8, safe.l + 4, safe.r + 4);
+  const c = Math.cos(th), n = Math.sin(th);
+  const at = (u, o, y) => [u * c + o * n, y, -u * n + o * c];
+  const farWall = at(0, -17.4, 2.5), farRim = at(0, -38.2, 0.45);
+  const nearL = at(-15.8, 17.4, 2.5), nearR = at(15.8, 17.4, 2.5);
+  const leftW = at(-17.4, 0, 2.5), rightW = at(17.4, 0, 2.5), mid = at(0, 0, 0.8);
+  const handL = at(-24.2, 34.4, 0.55), handR = at(24.2, 34.4, 0.55), handTop = at(0, 33.0, 4.35);
+  let best = null;
+  for (let dist = 52; dist <= 92; dist += 0.4) {
+    posePlayCam(el, th, dist, fov, 0);
+    const handBot0 = Math.max(projectPlayCam(...handL)[1], projectPlayCam(...handR)[1]);
+    let oy = Math.round(handBot0 - handBotTarget);
+    posePlayCam(el, th, dist, fov, oy);
+    let fw = projectPlayCam(...farWall);
+    if (fw[1] < topKeep) {
+      oy -= Math.round(topKeep - fw[1]);
+      posePlayCam(el, th, dist, fov, oy);
+      fw = projectPlayCam(...farWall);
+    }
+    const nl = projectPlayCam(...nearL), nr = projectPlayCam(...nearR);
+    const lw = projectPlayCam(...leftW), rw = projectPlayCam(...rightW), m = projectPlayCam(...mid);
+    const hb = Math.max(projectPlayCam(...handL)[1], projectPlayCam(...handR)[1]);
+    const ht = projectPlayCam(...handTop)[1];
+    const hl = projectPlayCam(...handL)[0], hr = projectPlayCam(...handR)[0];
+    const nearY = Math.max(nl[1], nr[1]);
+    const rimY = projectPlayCam(...farRim)[1];
+    const ok = fw[1] >= topKeep && fw[1] <= H * 0.42
+      && nearY <= ht - 8 && nearY >= topKeep + 20
+      && lw[0] >= sideKeep && rw[0] <= W - sideKeep
+      && m[0] > W * 0.28 && m[0] < W * 0.72
+      && m[1] > topKeep && m[1] < ht - 6
+      && hb <= H - nameKeep - 6 && hb >= H - nameKeep - 36
+      && ht >= topKeep + 36
+      && hl >= safe.l + 6 && hr <= W - safe.r - 6
+      && rimY <= topKeep + 22;
+    if (ok) { best = { el, th, dist, fov, oy, ly: 0 }; break; }
+  }
+  return best;
+}
 function shuffleFrame(dist, el, th, fov, oy) { // 洗牌時整張桌子留在畫面內，且不碰到兩側按鈕
   cam.fov = fov; cam.aspect = W/H; cam.position.set(Math.sin(th)*Math.cos(el)*dist, Math.sin(el)*dist, Math.cos(th)*Math.cos(el)*dist);
   cam.up.set(-Math.sin(th)*.001, 1, -Math.cos(th)*.001); cam.lookAt(0, 0, 0); cam.setViewOffset(W, H, 0, oy, W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
@@ -8316,9 +9392,11 @@ function aim(now, dt) {
     const hits = d => keys.some(([x, y]) => { const v = y - H/2 + shift(d), z = Math.min(37, v*d/(s*sn + v*cs)); return z > -37 && s*37/(d - z*cs) > x; }); // 按鈕底部那一列，桌緣有沒有碰到按鈕
     for (dist = 50; dist < 420 && (near(dist) + far(dist) > H-top-bot || hits(dist) || u/(dist - 35*cs) > kx || 36.5/(dist + 37*cs) > kx); dist += .5);
     if (shuffleCam) { dist *= 1.10; while (dist < 420 && (hits(dist) || !shuffleFrame(dist, el, th, fov, shift(dist)))) dist += .5; }
-    if (playMobileLand && !shuffleCam) dist = Math.max(58, dist * 1.06);
     oy = shift(dist);
-    if (playMobileLand && !shuffleCam) oy += Math.max(6, Math.round(H * 0.016));
+    if (playMobileLand && !shuffleCam) {
+      const shot = mobilePlayCamera(mySeat());
+      if (shot) { el = shot.el; th = shot.th; dist = shot.dist; fov = shot.fov; oy = shot.oy; ly = shot.ly; }
+    }
   } else dist = W < 760 ? 62 : 84;
   let tx = 0, tz = 0; if (peek && inRoom) { el = 1.36; fov = 32; dist = 58; ox = oy = 0; const a = Math.cos(th), b = Math.sin(th); tx = peek.u*a + peek.o*b; tz = -peek.u*b + peek.o*a; }
   document.body.classList.toggle('peek', !!peek);
@@ -8382,11 +9460,26 @@ function lockHandFitScale() {
   if (!handPlayAt) handPlayAt = now;
   if (now - handPlayAt < 480) return handBoostNow();
   if (handCamDist && Math.abs((camPos.dist || 0) - handCamDist) > 0.35) return handBoostNow();
-  const want = Math.min(handWantScale(), stableHandScale(handWantScale(), handULimNow()));
   const span1 = measureHandSpanPx(1);
   handFitSpan1 = span1;
-  const margin = isMobile() ? Math.max(14, Math.round(W * 0.028)) : 18;
-  handBoostLock = fitHandScaleToView(want, span1, W, margin);
+  if (land && isMobile()) {
+    const safe = stageSafeInsets();
+    const margin = Math.max(84, safe.l + 40, safe.r + 40, Math.round(W * 0.11));
+    const target = Math.max(120, Math.min(W * 0.72, W - margin * 2));
+    let scale = target / Math.max(1, span1);
+    scale = Math.max(scale, 1.16);
+    scale = Math.max(1.08, Math.min(1.72, scale));
+    const fit = (W - margin * 2) / Math.max(1, span1);
+    scale = Math.min(scale, Math.max(1.08, fit));
+    const spanCap = (W * 0.73) / Math.max(1, span1);
+    scale = Math.min(scale, Math.max(1.08, spanCap));
+    handULimLock = Math.max(34.15, handSpan17(scale) / 2 + 0.6);
+    handBoostLock = scale;
+  } else {
+    const want = Math.min(handWantScale(), stableHandScale(handWantScale(), handULimNow()));
+    const margin = isMobile() ? Math.max(14, Math.round(W * 0.028)) : 18;
+    handBoostLock = fitHandScaleToView(want, span1, W, margin);
+  }
   handFitKey = key;
   return handBoostLock;
 }
@@ -8999,6 +10092,7 @@ function paintDecisionBars() {
   }
 }
 function placeSeats() {
+  if (!THREE || !cam || !table) return;
   document.body.classList.toggle('top', topView);
   if (table.G.ph === 0) { const a = mySeat()*Math.PI/2, v = new THREE.Vector3(Math.sin(a)*24.5, 0, Math.cos(a)*24.5).project(cam), ph = $('panel').offsetHeight; // 四家同一個高度；等待畫面，壓到牌沒關係
     $('panel').style.transform = `translate(-50%,0) translate(${(v.x+1)/2*W}px,${Math.min((1-v.y)/2*H - ph/2, H-ph-4)}px)`; return; }
@@ -9020,12 +10114,50 @@ function placeSeats() {
       const maxX = (rights.length ? Math.min(...rights.map(b => b.l)) : W) - w - 8;
       if (minX <= maxX) x = num(x, minX, maxX);
       else x = num(W / 2, w + 6, W - w - 6);
+      if (land && isMobile() && P5(table.G.ph) && !topView && cam && shown) { // 對家名牌讓開對面牌牆，能放右側就放右側
+        const th2 = mySeat() * Math.PI / 2, c = Math.cos(th2), n = Math.sin(th2);
+        let wallL = W, wallR = 0, wallT = H, wallB = 0, hits = 0;
+        let riverL = W, riverR = 0, riverT = H, riverB = 0, rivers = 0;
+        for (let i = 0; i < shown.length / 7; i++) {
+          const px = shown[i * 7], py = shown[i * 7 + 1], pz = shown[i * 7 + 2];
+          if (!Number.isFinite(px)) continue;
+          const o = px * n + pz * c, u = px * c - pz * n;
+          const far = o <= -28, river = o > -24 && o < -6 && Math.abs(u) < 18;
+          if (!far && !river) continue;
+          for (const dx of [-1.8, 1.8]) for (const dy of [-2.2, 2.6]) for (const dz of [-1.8, 1.8]) {
+            const v = new THREE.Vector3(px + dx, py + dy, pz + dz).project(cam);
+            const sx = (v.x + 1) / 2 * W, sy = (1 - v.y) / 2 * H;
+            if (far) { wallL = Math.min(wallL, sx); wallR = Math.max(wallR, sx); wallT = Math.min(wallT, sy); wallB = Math.max(wallB, sy); }
+            else { riverL = Math.min(riverL, sx); riverR = Math.max(riverR, sx); riverT = Math.min(riverT, sy); riverB = Math.max(riverB, sy); }
+          }
+          if (far) hits++; else rivers++;
+        }
+        const hitsBox = (cx, cy, L, R, T, B, nHit) => nHit && !(cx + w < L - 3 || cx - w > R + 3 || cy + h < T - 2 || cy - h > B + 2);
+        const covers = (cx, cy) => hitsBox(cx, cy, wallL, wallR, wallT, wallB, hits) || hitsBox(cx, cy, riverL, riverR, riverT, riverB, rivers);
+        if (hits) {
+          y = Math.max(y, wallB + 22 + h, 76 + h);
+          x = W / 2;
+          if (minX <= maxX) x = num(x, minX, maxX);
+          if (covers(x, y)) {
+            let sideL = W;
+            for (let i = 0; i < shown.length / 7; i++) {
+              const px = shown[i * 7], pz = shown[i * 7 + 2];
+              if (!Number.isFinite(px) || px * c - pz * n < 28) continue;
+              const v = new THREE.Vector3(px, shown[i * 7 + 1], pz).project(cam);
+              sideL = Math.min(sideL, (v.x + 1) / 2 * W);
+            }
+            const rightX = wallR + 8 + w;
+            if (rightX + w <= sideL - 8) { x = rightX; y = Math.max(barB + 6 + h, wallB + 5 + h); }
+          }
+        }
+      }
     } else {
       if (x > minX - 2 && x < maxX + 2 && y > minY - 2 && y < maxY + 2) { const dx = x - cx, dy = y - cy, L = Math.hypot(dx, dy) || 1; x = cx + dx / L * ((maxX - minX) / 2 + w + 10); y = cy + dy / L * ((maxY - minY) / 2 + h + 10); }
       if (rel === 0 && topView && land) { x = w + 8; y = H - h - 6; }
       const topMin = land ? (P5(table.G.ph) ? 62 : 54) + h : 58;
       const botMax = H - (land ? h + 10 : W < 760 ? 200 : 136);
-      x = num(x, w, W - w - (rel === 1 && land && !P5(table.G.ph) ? 124 : 0)); y = num(y, topMin, botMax);
+      const safe = stageSafeInsets();
+      x = num(x, Math.max(w, safe.l + w), W - Math.max(w, safe.r + w) - (rel === 1 && land && !P5(table.G.ph) ? 124 : 0)); y = num(y, topMin, botMax);
       if (land && (rel === 1 || rel === 3) && (prac || hot(table.G.ph) || P5(table.G.ph))) { // 洗牌與擲骰／打牌時名牌讓開兩側按鈕
         const pads = (prac ? [rel === 3 ? 'pslots' : 'pacts'] : hot(table.G.ph) ? (rel === 3 ? ['tools'] : ['ready', 'meter']) : (rel === 3 ? ['tingbtn'] : ['tingdock'])).filter(id => $(id) && !$(id).hidden && $(id).offsetWidth).map(btnBox);
         const hit = () => pads.some(b => x + w > b.l - 6 && x - w < b.r + 6 && y + h > b.t - 6 && y - h < b.b + 6);
@@ -9044,18 +10176,110 @@ function placeSeats() {
     const hand = typeof handScreenBox === 'function' ? handScreenBox() : null;
     const leftEl = $('seat' + left), rightEl = $('seat' + right);
     const lh = (leftEl?.offsetHeight || 64) / 2, rh = (rightEl?.offsetHeight || 64) / 2;
-    let y = Math.min(seatXY[left][1], seatXY[right][1]);
+    const safe = stageSafeInsets();
+    if (typeof placeQuickHud === 'function') placeQuickHud(hand ? H - hand.top + 8 : 86);
+    const hud = $('quickhud');
+    const hudH = hud && !hud.hidden ? (hud.offsetHeight || 70) : 0;
+    const bar = $('bar'), barB = bar && !bar.hidden ? stageRect(bar).b : 50;
+    const hudBot = hudH ? Math.max(barB + 6, safe.t + 4) + hudH : 0;
+    let y = Math.round(H * 0.40);
+    if (hudBot) y = Math.max(y, hudBot + Math.max(lh, rh) + 8);
     if (hand) y = Math.min(y, hand.top - Math.max(lh, rh) - 10);
-    y = Math.max(58 + Math.max(lh, rh), y);
-    const lx = Math.max((leftEl?.offsetWidth || 52) / 2 + 6, seatXY[left][0]);
-    const rx = Math.min(W - (rightEl?.offsetWidth || 52) / 2 - 6, seatXY[right][0]);
+    y = Math.max(Math.max(58, safe.t + 50) + Math.max(lh, rh), y);
+    const lx = Math.max((leftEl?.offsetWidth || 52) / 2 + 10, safe.l + (leftEl?.offsetWidth || 52) / 2 + 6);
+    const rx = Math.min(W - (rightEl?.offsetWidth || 52) / 2 - 10, W - safe.r - (rightEl?.offsetWidth || 52) / 2 - 6);
     seatXY[left] = [lx, y]; seatXY[right] = [rx, y];
     leftEl.style.transform = `translate(-50%,-50%) translate(${lx}px,${y}px)`;
     rightEl.style.transform = `translate(-50%,-50%) translate(${rx}px,${y}px)`;
+    if (typeof placeQuickHud === 'function') placeQuickHud(hand ? H - hand.top + 8 : 86);
   }
   placeBadge();
+  if (typeof placeClock === 'function') placeClock();
+  if (typeof placeDiscardHint === 'function') placeDiscardHint();
   if (typeof placeScorePop === 'function') placeScorePop();
   placeToast();
+}
+function handBoxRect(box) {
+  return box ? { l: box.left, t: box.top, r: box.right, b: box.bot } : null;
+}
+function placeClock() {
+  const el = $('clock');
+  if (!el || el.hidden) return;
+  const box = typeof handScreenBox === 'function' ? handScreenBox() : null;
+  const safe = stageSafeInsets();
+  const me = mySeat();
+  const seat = $('seat' + me);
+  const seatR = seat && !seat.hidden && seat.offsetWidth ? stageRect(seat) : null;
+  const h = el.offsetHeight || 6;
+  const span = box ? Math.max(96, Math.min(220, (box.right - box.left) * 0.46)) : 180;
+  el.style.width = Math.round(span) + 'px';
+  const w = el.offsetWidth || span;
+  let left = (box ? (box.left + box.right) / 2 : W / 2) - w / 2;
+  left = num(left, safe.l + 4, W - safe.r - w - 4);
+  let top = box ? box.bot + 4 : (seatR ? seatR.t - h - 4 : H - safe.b - h - 8);
+  if (box && seatR && seatR.t - box.bot >= h + 4) top = box.bot + (seatR.t - box.bot - h) / 2;
+  else if (seatR) top = seatR.t + Math.max(2, (seatR.b - seatR.t - h) / 2);
+  if (box && top < box.bot + 2) top = seatR ? seatR.t + 2 : box.bot + 3;
+  top = num(top, safe.t + 2, H - safe.b - h - 2);
+  if (box && hudHits({ l: left, t: top, r: left + w, b: top + h }, handBoxRect(box), 1)) {
+    top = seatR ? Math.min(H - safe.b - h - 2, Math.max(box.bot + 3, seatR.t + 2)) : box.bot + 3;
+    if (hudHits({ l: left, t: top, r: left + w, b: top + h }, handBoxRect(box), 1) && seatR) top = seatR.t + 2;
+  }
+  el.style.left = left + 'px';
+  el.style.top = top + 'px';
+  el.style.right = 'auto';
+  el.style.bottom = 'auto';
+}
+function placeDiscardHint() {
+  const el = $('discardhint');
+  if (!el || el.hidden) return;
+  const box = typeof handScreenBox === 'function' ? handScreenBox() : null;
+  const safe = stageSafeInsets();
+  const w = el.offsetWidth || 88, h = el.offsetHeight || 28;
+  let left = (box ? (box.left + box.right) / 2 : W / 2) - w / 2;
+  let top = box ? box.top - h - 10 : H * 0.42;
+  const blockers = ['bar', 'seat0', 'seat1', 'seat2', 'seat3', 'acts', 'sayb', 'quickhud', 'clock', 'tingbtn', 'tingdock']
+    .map(id => $(id)).filter(s => s && !s.hidden && s.offsetWidth);
+  const clear = (x, y) => {
+    const r = { l: x, t: y, r: x + w, b: y + h };
+    if (x < safe.l + 4 || x + w > W - safe.r - 4 || y < safe.t + 4 || y + h > H - safe.b - 4) return false;
+    if (box && hudHits(r, handBoxRect(box), 2)) return false;
+    return !blockers.some(s => hudHits(r, stageRect(s), 3));
+  };
+  left = num(left, safe.l + 4, W - safe.r - w - 4);
+  top = num(top, safe.t + 4, H - safe.b - h - 4);
+  if (!clear(left, top)) {
+    let placed = false;
+    const sayb = $('sayb');
+    const sayR = sayb && !sayb.hidden && sayb.offsetWidth ? stageRect(sayb) : null;
+    const xs = [left];
+    if (sayR) {
+      xs.push(sayR.l - w - 8, sayR.r + 8);
+    }
+    xs.push(Math.max(safe.l + 4, W * 0.18), Math.min(W - safe.r - w - 4, W * 0.64));
+    const yStart = sayR ? Math.min(top, sayR.t - h - 6) : (box ? box.top - h - 8 : top);
+    for (const x0 of xs) {
+      const x = num(x0, safe.l + 4, W - safe.r - w - 4);
+      for (let y = yStart; y >= safe.t + 4; y -= 6) {
+        if (!clear(x, y)) continue;
+        left = x; top = y; placed = true; break;
+      }
+      if (placed) break;
+      if (sayR) {
+        const ySide = num(sayR.t, safe.t + 4, (box ? box.top - h - 6 : H - safe.b - h - 4));
+        if (clear(x, ySide)) { left = x; top = ySide; placed = true; break; }
+      }
+    }
+    if (!placed && sayR) {
+      top = num(sayR.t - h - 6, safe.t + 4, H - safe.b - h - 4);
+      left = num((W - w) / 2, safe.l + 4, W - safe.r - w - 4);
+    }
+  }
+  el.style.left = left + 'px';
+  el.style.top = top + 'px';
+  el.style.right = 'auto';
+  el.style.bottom = 'auto';
+  el.style.transform = 'none';
 }
 const set = (el, s) => { if (el.textContent !== s) el.textContent = s; };
 let infoOpen = false;
@@ -9116,19 +10340,30 @@ function hudKickDrawer(who, amHost) {
 }
 function hudSetPlay() {
   const box = $('setplay'); if (!box) return;
-  const any = ['sortb', 'playauto', 'autowait', 'auto', 'endroom'].some(id => $(id) && !$(id).hidden);
+  const any = ['sortb', 'playautoSet', 'autowaitSet', 'auto', 'endroom'].some(id => $(id) && !$(id).hidden);
   box.hidden = !any;
 }
-function hudAutoPlay() {
-  const btn = $('playauto'); if (!btn) return;
-  const t = table, G = t?.G, seated = !!(G && G.seats.includes(t.me));
-  const show = seated && G && (G.ph === PH.play || G.ph === PH.deal || G.ph === PH.dice);
+function paintAutoPlayBtn(btn, show, on) {
+  if (!btn) return;
   btn.hidden = !show;
-  const on = autopilotOn(G, localSeat());
   btn.setAttribute('aria-pressed', on);
   set(btn, on ? '自動代打on' : '自動代打off');
 }
-if ($('playauto')) $('playauto').onclick = () => { audio(); if (!table || localSeat() < 0) return; const on = !(table.G.au && table.G.au[localSeat()]); say({ k: 'autoplay', on: on ? 1 : 0 }); };
+function hudAutoPlay() {
+  const t = table, G = t?.G, seated = !!(G && G.seats.includes(t.me));
+  const show = seated && G && (G.ph === PH.play || G.ph === PH.deal || G.ph === PH.dice);
+  const on = autopilotOn(G, localSeat());
+  paintAutoPlayBtn($('playauto'), show, on);
+  paintAutoPlayBtn($('playautoSet'), show, on);
+  const hud = $('quickhud'); if (hud) hud.hidden = !show;
+}
+function toggleAutoPlay() {
+  audio(); if (!table || localSeat() < 0) return;
+  const on = !(table.G.au && table.G.au[localSeat()]);
+  say({ k: 'autoplay', on: on ? 1 : 0 });
+}
+if ($('playauto')) $('playauto').onclick = toggleAutoPlay;
+if ($('playautoSet')) $('playautoSet').onclick = toggleAutoPlay;
 let kickTarget = null;
 const askKick = (on, seat) => {
   const box = $('kickask'); if (!box) return;
@@ -9230,13 +10465,23 @@ paintRejoin();
 
 /* 改版重新載入時，回到原本那一桌 */
 window.claude?.hot?.snapshot?.(() => table ? { code: table.code, G: table.G, s: pack(target), name: table.name } : {});
-const boot = d => { const h = /^#table-(\d{4})$/.exec(location.hash)?.[1]; if (window.MJ_SELF_HOSTED && h) try { const k = JSON.parse(sessionStorage.getItem('mj-keep')); sessionStorage.removeItem('mj-keep'); if (k?.code === h && Date.now()-k.at < 60000) d = k; } catch {} if (d?.name) $('name').value = d.name;
+const bootNow = d => { const h = /^#table-(\d{4})$/.exec(location.hash)?.[1]; if (window.MJ_SELF_HOSTED && h) try { const k = JSON.parse(sessionStorage.getItem('mj-keep')); sessionStorage.removeItem('mj-keep'); if (k?.code === h && Date.now()-k.at < 60000) d = k; } catch {} if (d?.name) $('name').value = d.name;
   const sess = readPlaySession();
   const nav = performance.getEntriesByType?.('navigation')?.[0]?.type;
   const reload = nav === 'reload' || !!h;
   if (!d?.code && reload && sess?.roomCode) d = { ...(d || {}), code: sess.roomCode, name: sess.nickname || d?.name };
   if (d?.name) $('name').value = d.name;
   if (d?.code) { enter.kept = d; enter(d.code, false); } else if (h) { $('code').value = h; enter(h, false); } else paintRejoin(); };
+const boot = d => {
+  if (window.mjTutorial?.shouldHold?.()) {
+    const code = window.mjTutorial.readInvite?.();
+    if (code && $('code') && !$('code').value) $('code').value = code;
+    paintRejoin();
+    window.mjTutorial.whenPlay(() => bootNow(d));
+    return;
+  }
+  bootNow(d);
+};
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);
 
 fit(); addEventListener('resize', fit);
@@ -9261,9 +10506,9 @@ import(CDN + 'three@0.170.0/build/three.module.min.js').then(m => { THREE = m; s
   return import(CDN + '@dimforge/rapier3d-compat@0.14.0/rapier.es.js'); })
   .then(async m => { R = m.default?.init ? m.default : m; await R.init(); sim = makeSim(R); hud(); })
   .catch(e => { console.error(e); $('net').textContent = '3D 牌桌載入失敗，請重新整理再試一次。'; if (table) { table.note = '3D 牌桌載入失敗，請重新整理再試一次。'; table.noteT = performance.now() + 1e9; hud(); } });
-window.mj = { faces: () => { const E = table.E, F = face.instanceMatrix.array; return E.h.map(h => h.filter(i => F[i*16] || F[i*16+5] || F[i*16+9]).length); }, tileFaceUp: i => body ? body.instanceMatrix.array[i * 16 + 5] : 0, options, bot, ting: () => typeof tingDebugState === 'function' ? tingDebugState() : null, setTingPreview: p => typeof setTingPreview === 'function' ? setTingPreview(p) : null, get mic() { return micSys; }, get table() { return table; }, decisionBarView: (timer, now) => decisionBarView(timer, now), paintDecisionBars, get sim() { return sim; }, get target() { return target; }, shown, get peers() { return peers; }, get poseBin() { return poseBin; }, get poseDelay() { return poseDelay; }, get poseCount() { return poseCount; }, get predOn() { return predOn; }, get pred() { return pred; }, get washOn() { return washOn; }, get washSim() { return washView; }, get washView() { return washView; }, get washFace() { return washView?.face; }, get washInterp() { return washInterp; }, get washRollbackWork() { return washRollbackWork; }, get idAt() { return idAt; }, get washKind() { return washKind; }, get washFlip() { return washFlip; }, get washServerTick() { return washServerTick; }, washRenderKind: i => washRenderKind(i, washView, washFlip, washKind, kindAt), get hands() { return mine.hands; }, get handOrder() { return handOrder.slice(); }, get autoSort() { return autoSort; }, setAutoSort, sortHand: sortHandNow, huTier, huVoiceKey, huTags, hud, ico, paintCry, handLim, get diceCam() { return diceCamNow; }, get diceShown() { return diceShown; }, get diceInterpDelay() { return diceInterp?.delay || 0; }, get cam() { return cam ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, dist: camPos.dist, fov: cam.fov } : null; }, get handView() { return { scale: handBoostNow(), span1: handFitSpan1, W, H, slots: handSlotU.slice(), vis: [...handVisU.entries()] }; }, handScreen() { const me = mySeat(), hid = refreshHandOrder(false), out = []; for (const id of hid) { const i = instOf.get(id); if (i === undefined) continue; const x = visPos[i*3], y = visPos[i*3+1], z = visPos[i*3+2]; const [sx, sy] = this.at([x, y, z]); out.push({ id, x, y, z, sx, sy, scale: handVisS.get(id) || handBoostNow() }); } return out; }, handBox() { return typeof handScreenBox === 'function' ? handScreenBox() : null; }, placeSortBtn() { if (typeof placeSortBtn === 'function') placeSortBtn(); }, at: p => { const v = new THREE.Vector3(...p).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; }, client: p => { const [x, y] = mj.at(p); return rot ? [H-y, x] : [x, y]; } };
+window.mj = { faces: () => { const E = table.E, F = face.instanceMatrix.array; return E.h.map(h => h.filter(i => F[i*16] || F[i*16+5] || F[i*16+9]).length); }, tileFaceUp: i => body ? body.instanceMatrix.array[i * 16 + 5] : 0, options, bot, ting: () => typeof tingDebugState === 'function' ? tingDebugState() : null, setTingPreview: p => typeof setTingPreview === 'function' ? setTingPreview(p) : null, get mic() { return micSys; }, get table() { return table; }, decisionBarView: (timer, now) => decisionBarView(timer, now), paintDecisionBars, get sim() { return sim; }, get target() { return target; }, shown, get peers() { return peers; }, get poseBin() { return poseBin; }, get poseDelay() { return poseDelay; }, get poseCount() { return poseCount; }, get predOn() { return predOn; }, get pred() { return pred; }, get washOn() { return washOn; }, get washSim() { return washView; }, get washView() { return washView; }, get washFace() { return washView?.face; }, get washInterp() { return washInterp; }, get washRollbackWork() { return washRollbackWork; }, get idAt() { return idAt; }, get washKind() { return washKind; }, get washFlip() { return washFlip; }, get washServerTick() { return washServerTick; }, washRenderKind: i => washRenderKind(i, washView, washFlip, washKind, kindAt), get hands() { return mine.hands; }, get handOrder() { return handOrder.slice(); }, get autoSort() { return autoSort; }, setAutoSort, sortHand: sortHandNow, huTier, huVoiceKey, huTags, hud, ico, paintCry, handLim, get diceCam() { return diceCamNow; }, get diceShown() { return diceShown; }, get diceInterpDelay() { return diceInterp?.delay || 0; }, get cam() { return cam ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, dist: camPos.dist, fov: cam.fov } : null; }, get handView() { return { scale: handBoostNow(), span1: handFitSpan1, W, H, slots: handSlotU.slice(), vis: [...handVisU.entries()] }; }, handScreen() { const me = mySeat(), hid = refreshHandOrder(false), out = []; for (const id of hid) { const i = instOf.get(id); if (i === undefined) continue; const x = visPos[i*3], y = visPos[i*3+1], z = visPos[i*3+2]; const [sx, sy] = this.at([x, y, z]); out.push({ id, x, y, z, sx, sy, scale: handVisS.get(id) || handBoostNow() }); } return out; }, handBox() { return typeof handScreenBox === 'function' ? handScreenBox() : null; }, placeSortBtn() { if (typeof placeSortBtn === 'function') placeSortBtn(); }, placeBadge() { if (typeof placeBadge === 'function') placeBadge(); }, placeSeats() { if (typeof placeSeats === 'function') placeSeats(); }, placeClock() { if (typeof placeClock === 'function') placeClock(); }, placeDiscardHint() { if (typeof placeDiscardHint === 'function') placeDiscardHint(); }, at: p => { const v = new THREE.Vector3(...p).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; }, client: p => { const [x, y] = mj.at(p); return rot ? [H-y, x] : [x, y]; } };
 /* 本機聽牌提示與自動等胡：只畫在自己的畫面上，不送任何網路訊息。 */
-let tingAutoWait = false, tingSession = false, tingMeldN = -1, tingPanelOpen = true, tingHintKey = '', tingArmQ = -1, tingArmAt = 0, tingPassQ = -1, tingDiscardQ = -1;
+let tingAutoWait = false, tingSession = false, tingMeldN = -1, tingPanelOpen = true, tingHintKey = '', tingArmQ = -1, tingArmAt = 0, tingPassQ = -1, tingDiscardQ = -1, tingNoticeKey = '';
 let tingLive = { hint: false, tenpai: false, waits: [], discardMap: {}, selected: null };
 
 function tingLocalReady() {
@@ -9347,16 +10592,19 @@ function tingEnsureDom() {
     $('tingbtn').dataset.bound = '1';
     $('tingbtn').onclick = () => { audio(); tingPanelOpen = !tingPanelOpen; hudTing(); };
   }
-  if ($('autowait') && !$('autowait').dataset.bound) {
-    $('autowait').dataset.bound = '1';
-    $('autowait').onclick = () => {
+  const bindWait = id => {
+    const sw = $(id); if (!sw || sw.dataset.bound) return;
+    sw.dataset.bound = '1';
+    sw.onclick = () => {
       audio();
       if (!tingSession && !tingLive.tenpai) return;
       tingAutoWait = !tingAutoWait;
       tingArmQ = -1; tingArmAt = 0;
       hudTing();
     };
-  }
+  };
+  bindWait('autowait');
+  bindWait('autowaitSet');
 }
 function hudTing() {
   tingEnsureDom();
@@ -9370,7 +10618,12 @@ function hudTing() {
   const showUi = play && tingLocalReady();
   ui.hidden = !showUi || (!info.hint && !info.selected);
   dock.hidden = !showUi || tingRoundOver() || !(info.tenpai || (tingSession && info.myTurn));
-  const waitOn = showUi && !tingRoundOver() && (info.tenpai || tingSession);
+  const waitOn = showUi && !tingRoundOver();
+  if (info.tenpai && tingNoticeKey !== String(table?.E?.q || 'p')) {
+    tingNoticeKey = String(table?.E?.q || 'p');
+    if (typeof popAct === 'function') popAct(mySeat(), '聽！');
+  }
+  if (!info.tenpai) tingNoticeKey = '';
   if (btn) {
     btn.hidden = !info.hint;
     btn.setAttribute('aria-pressed', info.hint && tingPanelOpen ? 'true' : 'false');
@@ -9395,9 +10648,10 @@ function hudTing() {
     if (info.selected) { pill.hidden = false; pill.textContent = formatDiscardTingHint(info.selected.discardKind, info.selected); }
     else pill.hidden = true;
   }
-  const waitEl = $('tingwait'), sw = $('autowait');
+  const waitEl = $('tingwait');
   if (waitEl) waitEl.textContent = info.tenpai ? formatTenpaiSummary(info.waits) : '';
-  if (sw) {
+  for (const id of ['autowait', 'autowaitSet']) {
+    const sw = $(id); if (!sw) continue;
     sw.hidden = !waitOn;
     sw.setAttribute('aria-pressed', tingAutoWait ? 'true' : 'false');
     sw.title = tingAutoWait ? '自動等胡已開啟' : '聽牌時自動打出摸牌';
@@ -9407,6 +10661,7 @@ function hudTing() {
   if (info.hint && tingHintKey !== String(table.E.q)) tingHintKey = String(table.E.q);
   if (!info.hint) tingHintKey = '';
   if (typeof placeSortBtn === 'function') placeSortBtn();
+  if (typeof placeSeats === 'function' && table) placeSeats();
   placeTingHud();
   paintTingMarks();
   highlightTingWin();
@@ -9514,6 +10769,15 @@ function tickTing(now) {
     isFlower: E.s === 'hua'
   });
   if (!decision) return;
+  if (decision.type === 'hu') {
+    highlightTingWin();
+    if (tingDiscardQ === E.q) return;
+    if (tingArmQ !== E.q) { tingArmQ = E.q; tingArmAt = now + 400; return; }
+    if (now < tingArmAt) return;
+    tingDiscardQ = E.q;
+    send1('hu');
+    return;
+  }
   if (decision.type === 'stop') { highlightTingWin(); tingArmQ = -1; return; }
   if (decision.type === 'flower') return;
   if (decision.type === 'pass') {
@@ -9544,7 +10808,7 @@ function tingDebugState() {
     dockHidden: !!$('tingdock')?.hidden, hintHidden: !!$('tingbtn')?.hidden,
     pill: $('tingpill')?.hidden ? '' : ($('tingpill')?.textContent || ''),
     waitText: $('tingwait')?.textContent || '',
-    switchText: $('autowait')?.textContent || ''
+    switchText: ($('autowait')?.textContent || '') + ($('autowait')?.hidden ? '' : '')
   };
 }
 

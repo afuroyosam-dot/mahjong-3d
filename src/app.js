@@ -1,7 +1,7 @@
 {
 const $ = i => document.getElementById(i), WIND = '東南西北', COL = ['#ffd24a', '#64b8ff', '#ff94bd', '#86e0b4'];
 const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2;
-const N = 144, WD = 14.5, WS = -11.8, TH = 2.0, HALF = 35, DOWN = [0, 0, 1, 0];
+const N = 144, WD = 18.3, WS = -9.8, TH = 2.0, HALF = 35, DOWN = [0, 0, 1, 0];
 const slerp = (a, b, t) => { let d = a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3], s = 1; if (d < 0) { d = -d; s = -1; } d = Math.min(1, d); let u = 1-t, v = t; if (d < .9995) { const o = Math.acos(d), k = Math.sin(o) || 1; u = Math.sin((1-t)*o)/k; v = Math.sin(t*o)/k; } const r = [0,1,2,3].map(i => a[i]*u + b[i]*v*s), l = Math.hypot(...r); return r.map(x => x/l); };
 const qy = a => [0, Math.sin(a/2), 0, Math.cos(a/2)];
 const qmul = (a, b) => [a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1], a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0], a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3], a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];
@@ -275,7 +275,7 @@ function applyPose(buf) {
 }
 function inflateView(v, rule) {
   if (!v || !v.h) return null;
-  const E = { ...v, rule, w: Array(v.wlen || 0).fill(0), h: v.h, f: v.f, m: v.m, d: v.d, ms: Array.isArray(v.ms) ? v.ms : [0, 0, 0, 0] };
+  const E = { ...v, rule, w: Array(v.wlen || 0).fill(0), h: v.h, f: v.f, m: v.m, d: v.d, dw: Array.isArray(v.dw) ? v.dw : (v.d || []).map(() => 0), ms: Array.isArray(v.ms) ? v.ms : [0, 0, 0, 0] };
   if (v.head >= 0) E.w[0] = v.head;
   E.dr = v.dr; E.l = v.l; E.lf = v.lf;
   return E;
@@ -379,6 +379,10 @@ function applyTiles(tiles, ph) {
   if (ph === PH.wash && washView) bindWashPoseKinds(washView, tiles, washKind);
 }
 function wallPoseOf(w) {
+  if (typeof wallPose === 'function' && w && w.side != null && w.j != null) {
+    const pose = wallPose(w.side, w.j, w.up);
+    return [pose.p[0], pose.p[1], pose.p[2], pose.q];
+  }
   return [w.u * w.c + WD * w.n, w.up ? TH * 1.5 : TH / 2, -w.u * w.n + WD * w.c, w.q];
 }
 function snapGatherPose(plan) {
@@ -884,15 +888,23 @@ function changed(sound) { spread(table.E); wire(); table.stepT = performance.now
 function throwOut(s, i, a) {
   const t = table, dir = [Math.sin(s*Math.PI/2), Math.cos(s*Math.PI/2)]; let x, z, vx, vz;
   if (a) { x = num(a[0], -16, 16); z = num(a[1], -16, 16); vx = num(a[2], -120, 120)*.55; vz = num(a[3], -120, 120)*.55; }
-  else { const u = target[i*7]*dir[1] - target[i*7+2]*dir[0], v = 24 + (i % 6)*7; [x, , z] = spot(s, num(u*.45, -7.6, 7.6), 7.6); vx = -dir[0]*v; vz = -dir[1]*v; }
-  t.goal[i] = 0; sim.go(i, [x, TH/2 + .15, z], qy(s*Math.PI/2), { d: .16, h: 1.5, then: () => { sim.toss(i, x, z, s*Math.PI/2, vx, vz); t.loose[i] = performance.now(); } });
+  else { const u = target[i*7]*dir[1] - target[i*7+2]*dir[0], v = 24 + (i % 6)*7; [x, , z] = spot(s, num(u*.45, -WALL_RIVER, WALL_RIVER), WALL_RIVER); vx = -dir[0]*v; vz = -dir[1]*v; }
+  const yaw = s*Math.PI/2 + ((i % 7) - 3) * 0.05;
+  t.goal[i] = 0; sim.go(i, [x, TH/2 + .15, z], qy(yaw), { d: .16, h: 1.5, then: () => { sim.toss(i, x, z, yaw, vx, vz); t.loose[i] = performance.now(); } });
+}
+function freezeDiscard(i) { try { const b = sim.B[i]; b.setBodyType(2, true); b.setLinvel({ x: 0, y: 0, z: 0 }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true); } catch {} }
+function nudgeDiscard(i, ids, walls) {
+  const pose = settleDiscardPose(target, i, ids, walls, WALL_RIVER, WALL_RIVER_STAY); if (!pose) { freezeDiscard(i); return false; }
+  sim.go(i, pose.p, pose.q, { d: .3, h: 2.2, then: () => freezeDiscard(i) });
+  const o = i*7; target[o] = pose.p[0]; target[o+1] = pose.p[1]; target[o+2] = pose.p[2]; target[o+3] = pose.q[0]; target[o+4] = pose.q[1]; target[o+5] = pose.q[2]; target[o+6] = pose.q[3];
+  return true;
 }
 function tidy(now) {
-  const t = table; for (const k in t.loose) { const i = +k; if (!t.E?.d.includes(i)) { delete t.loose[k]; continue; } if (now - t.loose[k] < 700 || !sim.still(i)) continue; delete t.loose[k];
-    const o = i*7, [x, y, z] = [target[o], target[o+1], target[o+2]]; if (y < 1.35 && upY(target, i) > .96 && Math.abs(x) < 7.8 && Math.abs(z) < 7.8) continue;
-    const others = t.E.d.filter(j => j !== i), free = (x, z, r) => others.every(j => Math.hypot(target[j*7]-x, target[j*7+2]-z) > r); let b = null;
-    for (const r of [4.4, 3.7, 3]) { for (let k = 0; k < 420 && !b; k++) { const a = k*2.4, l = Math.sqrt(k)*1.1, X = num(x, -7.6, 7.6) + Math.cos(a)*l, Z = num(z, -7.6, 7.6) + Math.sin(a)*l; if (Math.abs(X) < 7.6 && Math.abs(Z) < 7.6 && free(X, Z, r)) b = [X, Z]; } if (b) break; }
-    const q = [target[o+3], target[o+4], target[o+5], target[o+6]], yaw = Math.atan2(2*(q[3]*q[1]+q[0]*q[2]), 1-2*(q[0]**2+q[1]**2)); b ||= [x, z]; sim.go(i, [b[0], TH/2, b[1]], qy(yaw), { d: .3, h: 2.2, then: () => sim.B[i].setBodyType(0, true) }); }
+  const t = table, E = t.E; if (!E) return;
+  const ids = E.d || [], walls = [0,1,2,3].flatMap(s => wallTilesForSeat(s));
+  for (const k in t.loose) { const i = +k; if (!ids.includes(i)) { delete t.loose[k]; continue; } if (now - t.loose[k] < 700 || !sim.still(i)) continue; delete t.loose[k]; nudgeDiscard(i, ids, walls); }
+  if (Object.keys(t.loose).length || sim.busy()) return;
+  for (const i of ids) { if (sim.still(i)) nudgeDiscard(i, ids, walls); }
 }
 function perform(s, a, v, extra) { const t = table, E = t.E, was = E.l; if (!act(E, s, a, v)) return false; if (a === 'd') throwOut(s, v, extra); after(); return true; }
 function after() { const E = table.E; if (E.s === 'claim' || E.s === 'rob') { const all = [0,1,2,3].every(p => !options(E, p)); if (!all || Object.keys(E.rs).length) settleClaim(false); } if (E.r) finishHand(); changed(); }
@@ -938,7 +950,7 @@ function nextHand() { // 結算後大家按下一局
 }
 function resumePlay() { // 主機換人時從收到的狀態接手
   const t = table, G = t.G, now = performance.now(); t.E = G.e ? decE(G.e, G.rule) : null; t.goal = {}; t.loose = {}; Object.assign(t, { stepT: now, askT: now, rollT: 0, gotT: now, dealT: now + 900 });
-  sim.table(t.E ? t.E.d : []); if (G.ph === PH.dice) { if (!G.dv) parkDice(G.ds); } else if (G.m) parkDice(t.E ? t.E.dl : G.m.dl, true); if (t.E) { if (G.ph === PH.deal) spread(t.E, () => .01, .4); else spread(t.E); }
+  sim.table(t.E?.d || []); if (G.ph === PH.dice) { if (!G.dv) parkDice(G.ds); } else if (G.m) parkDice(t.E ? t.E.dl : G.m.dl, true); if (t.E) { if (G.ph === PH.deal) spread(t.E, () => .01, .4); else spread(t.E); }
 }
 
 /* ---------- 打牌的手勢 ---------- */
@@ -1068,6 +1080,7 @@ function hudPlay(who) {
   }
   const winKey = E?.r ? E.q + ':' + E.r.w.map(x => x.s + (x.f < 0 ? 'z' : 'h')).join() : '';
   if (winKey && winKey !== winSeen) { winSeen = winKey; for (const x of E.r.w) popAct(x.s, x.f < 0 ? '自摸！' : '胡！'); }
+  if (!E?.r && !(o && o.hu) && String(winSeen).startsWith('huoffer:')) winSeen = '';
   if (claimPrompt) clearCall('claim');
   const dk = E && G.ph === PH.play && E.l >= 0 && E.lf >= 0 ? 'd:' + E.q + ':' + E.l + ':' + E.lf : '';
   if (dk && dk !== discSeen) { discSeen = dk; lastClaimK = kOf(E.l); if (shouldShowDiscardCallout(E, seated ? me : -1, o)) showCall('discard', E.lf, [lastClaimK]); }
@@ -1075,12 +1088,30 @@ function hudPlay(who) {
   else paintCallout(calloutTick(callClock, now));
   $('sayb').hidden = !(sayT && now - sayT < 1400 && (!cine(now) || /[胡自摸]/.test($('sayb').textContent)));
   if (G.m) { const head = `${WIND[(E?.wind ?? G.m.q) % 4]}風圈 ${G.m.dl >= 0 ? WIND[E ? E.dl : G.m.dl] + '家莊' : ''}${(E ? E.lian : G.m.n) ? ' 連' + (E ? E.lian : G.m.n) : ''}`; const extra = `${E && G.ph === PH.play ? `還能摸 ${Math.max(0, (E.wlen ?? E.w.length) - limit(E))} 張` : ''}${table.hash ? `${E && G.ph === PH.play ? '\n' : ''}牌牆指紋 ${table.hash.slice(0, 12)}` : ''}`; set($('infob'), head + (infoOpen && extra ? ' ▴' : ' ▾')); set($('infod'), extra); $('infob').setAttribute('aria-expanded', infoOpen && extra ? 'true' : 'false'); $('infod').hidden = !(infoOpen && extra); }
+  const winHint = $('winhint');
+  if (winHint) {
+    const offer = !!(o && o.hu && E && !E.r);
+    winHint.hidden = !offer;
+    if (offer) winHint.textContent = E.s === 'act' ? '自摸' : '胡';
+  }
+  if (o && o.hu && E && !E.r) {
+    const offerKey = 'huoffer:' + E.q + ':' + E.s;
+    if (offerKey !== winSeen) { winSeen = offerKey; popAct(me, E.s === 'act' ? '自摸！' : '胡！'); }
+  }
   const key = o ? E.q + JSON.stringify(o) : '';
   if (key !== actKey) { actKey = key; t.optT = now; const b = []; const add = (h, ...c) => b.push([h, c]);
     if (o) { if (o.hu) add(E.s === 'act' ? '自摸' : '胡', 'hu'); if (o.kan) add('槓', 'kan'); for (const k of o.kong || []) add('槓' + ico(k), 'kong', k); if (o.pon) add('碰', 'pon'); (o.chi || []).forEach((c, i) => add('吃' + ico(c[0]) + ico(c[1]), 'chi', i)); if (E.s === 'claim' || E.s === 'rob') add('過', 'pass'); }
     const card = document.createElement('div'); if (o && (E.s === 'claim' || E.s === 'rob')) { card.id = 'big'; card.innerHTML = ico(kOf(E.l)); const c = document.createElement('span'); c.textContent = who(G.seats[E.lf]); card.append(c); }
     $('acts').replaceChildren(...(card.id ? [card] : []), ...b.map(([h, c]) => { const x = document.createElement('button'); x.className = 'tile' + (c[0] === 'hu' ? ' big' : c[0] === 'pass' ? ' pass' : ''); x.innerHTML = h; x.onclick = () => { audio(); nudgeKey = ''; send1(...c); }; return x; })); }
   const lim = !o || E.s === 'draw' ? 0 : E.s === 'act' ? G.rule.s : quick(G); $('clock').hidden = !lim; if (lim) $('clock').firstChild.style.width = Math.max(0, 100 - (now-t.optT)/lim/10) + '%';
+  const hint = $('discardhint');
+  if (hint) {
+    const showHint = seated && G.ph === PH.play && E && !E.r && E.s === 'act' && E.t === me && !autopilotOn(G, me);
+    hint.hidden = !showHint;
+    if (showHint) hint.textContent = '請打牌';
+  }
+  if (typeof placeClock === 'function') placeClock();
+  if (typeof placeDiscardHint === 'function') placeDiscardHint();
   const roomDone = !!(t.roomEnded || G.roomEnded);
   const end = G.ph === PH.end && G.m && E?.r, film = cine(now), show = end && !film && !resHide && !roomDone, w0 = end && E.r.w[0], cry = $('cry');
   cry.hidden = !film || (w0 && now - t.endT < 1900); if (!cry.hidden) paintCry(E, G, who, w0, now); else { cry.className = ''; $('stage').classList.remove('flash'); document.body.classList.remove('shake'); }
@@ -1155,12 +1186,37 @@ function placeBadge() {
   const seat = +el.dataset.seat, p = seatXY[seat]; if (!p) return;
   const rel = (seat - mySeat() + 4) % 4;
   let x = p[0], y = p[1];
-  if (rel === 0) y -= 46;
-  else if (rel === 2) y += 36;
-  else if (rel === 1) x -= 62;
-  else x += 62;
-  const half = Math.max(52, (el.offsetWidth || 96) / 2 + 8);
-  el.style.transform = `translate(-50%,-50%) translate(${num(x, half, W - half)}px,${num(y, 28, H - 28)}px)`;
+  const seatEl = $('seat' + seat);
+  const seatHalf = (seatEl?.offsetWidth || 64) / 2;
+  const safe = stageSafeInsets();
+  const halfW = Math.max(52, (el.offsetWidth || 96) / 2 + 8);
+  const halfH = Math.max(22, (el.offsetHeight || 36) / 2 + 6);
+  if (rel === 0) {
+    const box = typeof handScreenBox === 'function' ? handScreenBox() : null;
+    y = box ? box.top - 28 : y - 56;
+  } else if (rel === 2) {
+    y += 36;
+    if (land && isMobile()) x = p[0] + seatHalf + halfW + 10;
+  }
+  if (rel === 1) x = p[0] - seatHalf - halfW - 14;
+  else if (rel === 3) x = p[0] + seatHalf + halfW + 14;
+  x = num(x, safe.l + halfW, W - safe.r - halfW);
+  y = num(y, safe.t + halfH, H - safe.b - halfH);
+  const badge = { l: x - halfW, r: x + halfW, t: y - halfH, b: y + halfH };
+  const blockers = [0, 1, 2, 3].map(i => $('seat' + i)).concat([$('quickhud'), $('acts')]).filter(s => s && !s.hidden && s.offsetWidth);
+  for (const s of blockers) {
+    const b = stageRect(s);
+    if (!hudHits(badge, b, 4)) continue;
+    if (rel === 1) x = num(b.l - halfW - 14, safe.l + halfW, W - safe.r - halfW);
+    else if (rel === 3) x = num(b.r + halfW + 14, safe.l + halfW, W - safe.r - halfW);
+    else y = num(b.b + halfH + 6, safe.t + halfH, H - safe.b - halfH);
+    badge.l = x - halfW; badge.r = x + halfW; badge.t = y - halfH; badge.b = y + halfH;
+    if (hudHits(badge, b, 4)) {
+      y = num(b.t - halfH - 6, safe.t + halfH, H - safe.b - halfH);
+      badge.t = y - halfH; badge.b = y + halfH;
+    }
+  }
+  el.style.transform = `translate(-50%,-50%) translate(${x}px,${y}px)`;
 }
 $('back').onclick = () => { resHide = false; resKey = ''; hud(); };
 if ($('sortb')) $('sortb').onclick = () => { audio(); setAutoSort(!autoSort); };
@@ -1197,7 +1253,7 @@ function placeHudAboveHand(el, x, minBottom) {
   if (!el || el.hidden) return minBottom;
   const h = el.offsetHeight || 36, w = el.offsetWidth || 52;
   let bx = x, by = Math.max(minBottom, 8);
-  const blockers = ['bar', 'seat0', 'seat1', 'seat2', 'seat3', 'tingbtn', 'sortb', 'acts']
+  const blockers = ['bar', 'seat0', 'seat1', 'seat2', 'seat3', 'tingbtn', 'sortb', 'acts', 'quickhud', 'playauto', 'autowait']
     .filter(id => id !== el.id && !(el.id === 'sortb' && id === 'tingbtn')).map(id => $(id)).filter(s => s && !s.hidden && s.offsetWidth);
   for (let n = 0; n < 10; n++) {
     const r = { l: bx, t: H - by - h, r: bx + w, b: H - by };
@@ -1210,12 +1266,40 @@ function placeHudAboveHand(el, x, minBottom) {
 }
 function inSettings(el) { return !!(el && el.closest && el.closest('#sndpanel')); }
 function liftPlayAutoForHud(needTop) {
-  const btn = $('playauto'); if (!btn || btn.hidden || inSettings(btn) || !land || !isMobile()) return;
+  const btn = $('playauto'); if (!btn || btn.hidden || inSettings(btn) || btn.closest('#quickhud') || !land || !isMobile()) return;
   const info = $('info'), bar = $('bar');
   const floor = Math.max(bar && !bar.hidden ? stageRect(bar).b + 6 : 54, info && !info.hidden ? stageRect(info).b + 6 : 54);
   const h = btn.offsetHeight || 44;
   const top = Math.max(floor, Math.min(146, needTop - h - 10));
   btn.style.top = top + 'px';
+}
+function placeQuickHud(minBottom) {
+  const hud = $('quickhud');
+  if (!hud || hud.hidden) return minBottom || 8;
+  const box = handScreenBox();
+  const h = hud.offsetHeight || 70, w = hud.offsetWidth || 108;
+  const safe = stageSafeInsets();
+  if (land && isMobile()) { // 手機橫式：快捷鍵貼在頂欄下方，名牌再讓到它下面
+    const bar = $('bar');
+    const barB = bar && !bar.hidden ? stageRect(bar).b : 50;
+    const left = Math.max(8, safe.l + 4);
+    let top = Math.max(barB + 6, safe.t + 4);
+    if (box) top = Math.min(top, Math.max(safe.t + 4, box.top - h - 8));
+    hud.style.left = left + 'px'; hud.style.top = top + 'px'; hud.style.bottom = 'auto'; hud.style.right = 'auto';
+    return minBottom || 8;
+  }
+  let left = Math.max(8, safe.l + 4), bottom = Math.max(minBottom || 8, box ? H - box.top + 8 : 86);
+  const seats = [0, 1, 2, 3].map(i => $('seat' + i)).filter(s => s && !s.hidden);
+  for (let n = 0; n < 12; n++) {
+    const r = { l: left, t: H - bottom - h, r: left + w, b: H - bottom };
+    const hitSeat = seats.find(s => hudHits(r, stageRect(s), 2));
+    const hitHand = box && !(r.r <= box.left + 2 || r.l >= box.right - 2 || r.b <= box.top + 2 || r.t >= box.bot - 2);
+    if (!hitSeat && !hitHand && r.t >= 8) break;
+    bottom += 8;
+  }
+  if (bottom + h > H - 8) bottom = Math.max(8, H - h - 8);
+  hud.style.left = left + 'px'; hud.style.bottom = bottom + 'px'; hud.style.top = 'auto'; hud.style.right = 'auto';
+  return bottom + h + 8;
 }
 function placeSortBtn() {
   if (!cam) return;
@@ -1240,8 +1324,11 @@ function placeSortBtn() {
     if (ting) { ting.style.left = ''; ting.style.bottom = ''; ting.style.top = ''; ting.style.right = ''; }
     const play = $('play'); if (play) { play.style.bottom = ''; play.style.top = ''; }
     const auto = $('playauto'); if (auto) auto.style.top = '';
+    placeQuickHud(box ? H - box.top + 8 : 86);
     return;
   }
+  const hudFloor = placeQuickHud(Math.max(8, H - top + 8));
+  next = Math.max(next, hudFloor);
   if (el && !el.hidden && !inSettings(el)) {
     const h = el.offsetHeight || 36;
     let by = next;
@@ -1292,19 +1379,34 @@ function placeToast() {
   el.style.transform = 'translateX(-50%)';
   el.style.zIndex = '6';
   el.style.top = top + 'px';
-  const blockers = ['bar', 'seat0', 'seat1', 'seat2', 'seat3', 'acts', 'tingbtn', 'play', 'tingdock']
+  const blockers = ['bar', 'seat0', 'seat1', 'seat2', 'seat3', 'acts', 'tingbtn', 'play', 'tingdock', 'quickhud', 'clock', 'discardhint']
     .map(id => $(id)).filter(s => s && !s.hidden && s.offsetWidth);
   const hand = typeof handScreenBox === 'function' ? handScreenBox() : null;
-  const h = el.offsetHeight || 30;
+  const h = el.offsetHeight || 30, w = el.offsetWidth || 120;
+  const clearAt = (left, y) => {
+    const r = { l: left, t: y, r: left + w, b: y + h };
+    if (blockers.some(s => hudHits(r, stageRect(s)))) return false;
+    if (hand && hudHits(r, { l: hand.left, t: hand.top, r: hand.right, b: hand.bot })) return false;
+    return y >= 8 && y + h <= H - 8;
+  };
   for (let n = 0; n < 16; n++) {
-    const r = stageRect(el);
-    const hitUi = blockers.find(s => hudHits(r, stageRect(s)));
-    const hitHand = hand && hudHits(r, { l: hand.left, t: hand.top, r: hand.right, b: hand.bot });
-    if (!hitUi && !hitHand) break;
+    if (clearAt((W - w) / 2, top)) break;
     top += 8;
-    if (hand && top + h > hand.top - 6) { top = Math.max(8, hand.top - h - 8); el.style.top = top + 'px'; break; }
+    if (hand && top + h > hand.top - 6) break;
     if (top + h > H - 8) break;
     el.style.top = top + 'px';
+  }
+  if (!clearAt((W - w) / 2, parseFloat(el.style.top) || top)) {
+    const y0 = Math.max(8, (barBox ? barBox.b : 54) + 8);
+    let placed = false;
+    for (const left of [Math.max(8, W * 0.18), Math.min(W - w - 8, W * 0.62)]) {
+      for (let y = y0; y < (hand ? hand.top - h - 6 : H - h - 8); y += 8) {
+        if (!clearAt(left, y)) continue;
+        el.style.left = left + 'px'; el.style.transform = 'none'; el.style.top = y + 'px';
+        placed = true; break;
+      }
+      if (placed) break;
+    }
   }
 }
 function paintCry(E, G, who, w0, now) {
@@ -1515,6 +1617,68 @@ function sideKeys(now) {
   for (const id of prac ? ['pslots', 'pacts'] : ['tools', 'ready']) { const e = $(id), w = e.offsetWidth; if (!w) continue; const l = e.offsetLeft, r = l + w; sides.push([(l + r < W ? W/2 - r : l - W/2) - 22, e.offsetTop + e.offsetHeight + 16]); }
   return sides;
 }
+function stageSafeInsets() {
+  const cs = getComputedStyle(document.documentElement);
+  const n = k => Math.max(0, parseFloat(cs.getPropertyValue(k)) || 0);
+  const top = n('--sat'), right = n('--sar'), bot = n('--sab'), left = n('--sal');
+  return rot ? { t: right, r: bot, b: left, l: top } : { t: top, r: right, b: bot, l: left };
+}
+function posePlayCam(el, th, dist, fov, oy) {
+  cam.fov = fov; cam.aspect = W / H;
+  cam.position.set(Math.sin(th) * Math.cos(el) * dist, Math.sin(el) * dist, Math.cos(th) * Math.cos(el) * dist);
+  cam.up.set(-Math.sin(th) * .001, 1, -Math.cos(th) * .001);
+  cam.lookAt(0, 0, 0); cam.setViewOffset(W, H, 0, oy, W, H);
+  cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+}
+function projectPlayCam(x, y, z) {
+  const v = new THREE.Vector3(x, y, z).project(cam);
+  return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H];
+}
+function mobilePlayCamera(seat) { // 手機橫式打牌：鏡頭拉近讓桌面佔滿，但仍露出四面牌牆與牌河
+  const th = seat * Math.PI / 2, fov = 50, el = 0.545;
+  const safe = stageSafeInsets();
+  const topKeep = Math.max(52, safe.t + 46);
+  const nameKeep = Math.max(64, safe.b + 52);
+  const handBotTarget = H - nameKeep - 14;
+  const sideKeep = Math.max(8, safe.l + 4, safe.r + 4);
+  const c = Math.cos(th), n = Math.sin(th);
+  const at = (u, o, y) => [u * c + o * n, y, -u * n + o * c];
+  const farWall = at(0, -17.4, 2.5), farRim = at(0, -38.2, 0.45);
+  const nearL = at(-15.8, 17.4, 2.5), nearR = at(15.8, 17.4, 2.5);
+  const leftW = at(-17.4, 0, 2.5), rightW = at(17.4, 0, 2.5), mid = at(0, 0, 0.8);
+  const handL = at(-24.2, 34.4, 0.55), handR = at(24.2, 34.4, 0.55), handTop = at(0, 33.0, 4.35);
+  let best = null;
+  for (let dist = 52; dist <= 92; dist += 0.4) {
+    posePlayCam(el, th, dist, fov, 0);
+    const handBot0 = Math.max(projectPlayCam(...handL)[1], projectPlayCam(...handR)[1]);
+    let oy = Math.round(handBot0 - handBotTarget);
+    posePlayCam(el, th, dist, fov, oy);
+    let fw = projectPlayCam(...farWall);
+    if (fw[1] < topKeep) {
+      oy -= Math.round(topKeep - fw[1]);
+      posePlayCam(el, th, dist, fov, oy);
+      fw = projectPlayCam(...farWall);
+    }
+    const nl = projectPlayCam(...nearL), nr = projectPlayCam(...nearR);
+    const lw = projectPlayCam(...leftW), rw = projectPlayCam(...rightW), m = projectPlayCam(...mid);
+    const hb = Math.max(projectPlayCam(...handL)[1], projectPlayCam(...handR)[1]);
+    const ht = projectPlayCam(...handTop)[1];
+    const hl = projectPlayCam(...handL)[0], hr = projectPlayCam(...handR)[0];
+    const nearY = Math.max(nl[1], nr[1]);
+    const rimY = projectPlayCam(...farRim)[1];
+    const ok = fw[1] >= topKeep && fw[1] <= H * 0.42
+      && nearY <= ht - 8 && nearY >= topKeep + 20
+      && lw[0] >= sideKeep && rw[0] <= W - sideKeep
+      && m[0] > W * 0.28 && m[0] < W * 0.72
+      && m[1] > topKeep && m[1] < ht - 6
+      && hb <= H - nameKeep - 6 && hb >= H - nameKeep - 36
+      && ht >= topKeep + 36
+      && hl >= safe.l + 6 && hr <= W - safe.r - 6
+      && rimY <= topKeep + 22;
+    if (ok) { best = { el, th, dist, fov, oy, ly: 0 }; break; }
+  }
+  return best;
+}
 function shuffleFrame(dist, el, th, fov, oy) { // 洗牌時整張桌子留在畫面內，且不碰到兩側按鈕
   cam.fov = fov; cam.aspect = W/H; cam.position.set(Math.sin(th)*Math.cos(el)*dist, Math.sin(el)*dist, Math.cos(th)*Math.cos(el)*dist);
   cam.up.set(-Math.sin(th)*.001, 1, -Math.cos(th)*.001); cam.lookAt(0, 0, 0); cam.setViewOffset(W, H, 0, oy, W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
@@ -1545,9 +1709,11 @@ function aim(now, dt) {
     const hits = d => keys.some(([x, y]) => { const v = y - H/2 + shift(d), z = Math.min(37, v*d/(s*sn + v*cs)); return z > -37 && s*37/(d - z*cs) > x; }); // 按鈕底部那一列，桌緣有沒有碰到按鈕
     for (dist = 50; dist < 420 && (near(dist) + far(dist) > H-top-bot || hits(dist) || u/(dist - 35*cs) > kx || 36.5/(dist + 37*cs) > kx); dist += .5);
     if (shuffleCam) { dist *= 1.10; while (dist < 420 && (hits(dist) || !shuffleFrame(dist, el, th, fov, shift(dist)))) dist += .5; }
-    if (playMobileLand && !shuffleCam) dist = Math.max(58, dist * 1.06);
     oy = shift(dist);
-    if (playMobileLand && !shuffleCam) oy += Math.max(6, Math.round(H * 0.016));
+    if (playMobileLand && !shuffleCam) {
+      const shot = mobilePlayCamera(mySeat());
+      if (shot) { el = shot.el; th = shot.th; dist = shot.dist; fov = shot.fov; oy = shot.oy; ly = shot.ly; }
+    }
   } else dist = W < 760 ? 62 : 84;
   let tx = 0, tz = 0; if (peek && inRoom) { el = 1.36; fov = 32; dist = 58; ox = oy = 0; const a = Math.cos(th), b = Math.sin(th); tx = peek.u*a + peek.o*b; tz = -peek.u*b + peek.o*a; }
   document.body.classList.toggle('peek', !!peek);
@@ -1611,11 +1777,26 @@ function lockHandFitScale() {
   if (!handPlayAt) handPlayAt = now;
   if (now - handPlayAt < 480) return handBoostNow();
   if (handCamDist && Math.abs((camPos.dist || 0) - handCamDist) > 0.35) return handBoostNow();
-  const want = Math.min(handWantScale(), stableHandScale(handWantScale(), handULimNow()));
   const span1 = measureHandSpanPx(1);
   handFitSpan1 = span1;
-  const margin = isMobile() ? Math.max(14, Math.round(W * 0.028)) : 18;
-  handBoostLock = fitHandScaleToView(want, span1, W, margin);
+  if (land && isMobile()) {
+    const safe = stageSafeInsets();
+    const margin = Math.max(84, safe.l + 40, safe.r + 40, Math.round(W * 0.11));
+    const target = Math.max(120, Math.min(W * 0.72, W - margin * 2));
+    let scale = target / Math.max(1, span1);
+    scale = Math.max(scale, 1.16);
+    scale = Math.max(1.08, Math.min(1.72, scale));
+    const fit = (W - margin * 2) / Math.max(1, span1);
+    scale = Math.min(scale, Math.max(1.08, fit));
+    const spanCap = (W * 0.73) / Math.max(1, span1);
+    scale = Math.min(scale, Math.max(1.08, spanCap));
+    handULimLock = Math.max(34.15, handSpan17(scale) / 2 + 0.6);
+    handBoostLock = scale;
+  } else {
+    const want = Math.min(handWantScale(), stableHandScale(handWantScale(), handULimNow()));
+    const margin = isMobile() ? Math.max(14, Math.round(W * 0.028)) : 18;
+    handBoostLock = fitHandScaleToView(want, span1, W, margin);
+  }
   handFitKey = key;
   return handBoostLock;
 }
@@ -2228,6 +2409,7 @@ function paintDecisionBars() {
   }
 }
 function placeSeats() {
+  if (!THREE || !cam || !table) return;
   document.body.classList.toggle('top', topView);
   if (table.G.ph === 0) { const a = mySeat()*Math.PI/2, v = new THREE.Vector3(Math.sin(a)*24.5, 0, Math.cos(a)*24.5).project(cam), ph = $('panel').offsetHeight; // 四家同一個高度；等待畫面，壓到牌沒關係
     $('panel').style.transform = `translate(-50%,0) translate(${(v.x+1)/2*W}px,${Math.min((1-v.y)/2*H - ph/2, H-ph-4)}px)`; return; }
@@ -2249,12 +2431,50 @@ function placeSeats() {
       const maxX = (rights.length ? Math.min(...rights.map(b => b.l)) : W) - w - 8;
       if (minX <= maxX) x = num(x, minX, maxX);
       else x = num(W / 2, w + 6, W - w - 6);
+      if (land && isMobile() && P5(table.G.ph) && !topView && cam && shown) { // 對家名牌讓開對面牌牆，能放右側就放右側
+        const th2 = mySeat() * Math.PI / 2, c = Math.cos(th2), n = Math.sin(th2);
+        let wallL = W, wallR = 0, wallT = H, wallB = 0, hits = 0;
+        let riverL = W, riverR = 0, riverT = H, riverB = 0, rivers = 0;
+        for (let i = 0; i < shown.length / 7; i++) {
+          const px = shown[i * 7], py = shown[i * 7 + 1], pz = shown[i * 7 + 2];
+          if (!Number.isFinite(px)) continue;
+          const o = px * n + pz * c, u = px * c - pz * n;
+          const far = o <= -28, river = o > -24 && o < -6 && Math.abs(u) < 18;
+          if (!far && !river) continue;
+          for (const dx of [-1.8, 1.8]) for (const dy of [-2.2, 2.6]) for (const dz of [-1.8, 1.8]) {
+            const v = new THREE.Vector3(px + dx, py + dy, pz + dz).project(cam);
+            const sx = (v.x + 1) / 2 * W, sy = (1 - v.y) / 2 * H;
+            if (far) { wallL = Math.min(wallL, sx); wallR = Math.max(wallR, sx); wallT = Math.min(wallT, sy); wallB = Math.max(wallB, sy); }
+            else { riverL = Math.min(riverL, sx); riverR = Math.max(riverR, sx); riverT = Math.min(riverT, sy); riverB = Math.max(riverB, sy); }
+          }
+          if (far) hits++; else rivers++;
+        }
+        const hitsBox = (cx, cy, L, R, T, B, nHit) => nHit && !(cx + w < L - 3 || cx - w > R + 3 || cy + h < T - 2 || cy - h > B + 2);
+        const covers = (cx, cy) => hitsBox(cx, cy, wallL, wallR, wallT, wallB, hits) || hitsBox(cx, cy, riverL, riverR, riverT, riverB, rivers);
+        if (hits) {
+          y = Math.max(y, wallB + 22 + h, 76 + h);
+          x = W / 2;
+          if (minX <= maxX) x = num(x, minX, maxX);
+          if (covers(x, y)) {
+            let sideL = W;
+            for (let i = 0; i < shown.length / 7; i++) {
+              const px = shown[i * 7], pz = shown[i * 7 + 2];
+              if (!Number.isFinite(px) || px * c - pz * n < 28) continue;
+              const v = new THREE.Vector3(px, shown[i * 7 + 1], pz).project(cam);
+              sideL = Math.min(sideL, (v.x + 1) / 2 * W);
+            }
+            const rightX = wallR + 8 + w;
+            if (rightX + w <= sideL - 8) { x = rightX; y = Math.max(barB + 6 + h, wallB + 5 + h); }
+          }
+        }
+      }
     } else {
       if (x > minX - 2 && x < maxX + 2 && y > minY - 2 && y < maxY + 2) { const dx = x - cx, dy = y - cy, L = Math.hypot(dx, dy) || 1; x = cx + dx / L * ((maxX - minX) / 2 + w + 10); y = cy + dy / L * ((maxY - minY) / 2 + h + 10); }
       if (rel === 0 && topView && land) { x = w + 8; y = H - h - 6; }
       const topMin = land ? (P5(table.G.ph) ? 62 : 54) + h : 58;
       const botMax = H - (land ? h + 10 : W < 760 ? 200 : 136);
-      x = num(x, w, W - w - (rel === 1 && land && !P5(table.G.ph) ? 124 : 0)); y = num(y, topMin, botMax);
+      const safe = stageSafeInsets();
+      x = num(x, Math.max(w, safe.l + w), W - Math.max(w, safe.r + w) - (rel === 1 && land && !P5(table.G.ph) ? 124 : 0)); y = num(y, topMin, botMax);
       if (land && (rel === 1 || rel === 3) && (prac || hot(table.G.ph) || P5(table.G.ph))) { // 洗牌與擲骰／打牌時名牌讓開兩側按鈕
         const pads = (prac ? [rel === 3 ? 'pslots' : 'pacts'] : hot(table.G.ph) ? (rel === 3 ? ['tools'] : ['ready', 'meter']) : (rel === 3 ? ['tingbtn'] : ['tingdock'])).filter(id => $(id) && !$(id).hidden && $(id).offsetWidth).map(btnBox);
         const hit = () => pads.some(b => x + w > b.l - 6 && x - w < b.r + 6 && y + h > b.t - 6 && y - h < b.b + 6);
@@ -2273,18 +2493,110 @@ function placeSeats() {
     const hand = typeof handScreenBox === 'function' ? handScreenBox() : null;
     const leftEl = $('seat' + left), rightEl = $('seat' + right);
     const lh = (leftEl?.offsetHeight || 64) / 2, rh = (rightEl?.offsetHeight || 64) / 2;
-    let y = Math.min(seatXY[left][1], seatXY[right][1]);
+    const safe = stageSafeInsets();
+    if (typeof placeQuickHud === 'function') placeQuickHud(hand ? H - hand.top + 8 : 86);
+    const hud = $('quickhud');
+    const hudH = hud && !hud.hidden ? (hud.offsetHeight || 70) : 0;
+    const bar = $('bar'), barB = bar && !bar.hidden ? stageRect(bar).b : 50;
+    const hudBot = hudH ? Math.max(barB + 6, safe.t + 4) + hudH : 0;
+    let y = Math.round(H * 0.40);
+    if (hudBot) y = Math.max(y, hudBot + Math.max(lh, rh) + 8);
     if (hand) y = Math.min(y, hand.top - Math.max(lh, rh) - 10);
-    y = Math.max(58 + Math.max(lh, rh), y);
-    const lx = Math.max((leftEl?.offsetWidth || 52) / 2 + 6, seatXY[left][0]);
-    const rx = Math.min(W - (rightEl?.offsetWidth || 52) / 2 - 6, seatXY[right][0]);
+    y = Math.max(Math.max(58, safe.t + 50) + Math.max(lh, rh), y);
+    const lx = Math.max((leftEl?.offsetWidth || 52) / 2 + 10, safe.l + (leftEl?.offsetWidth || 52) / 2 + 6);
+    const rx = Math.min(W - (rightEl?.offsetWidth || 52) / 2 - 10, W - safe.r - (rightEl?.offsetWidth || 52) / 2 - 6);
     seatXY[left] = [lx, y]; seatXY[right] = [rx, y];
     leftEl.style.transform = `translate(-50%,-50%) translate(${lx}px,${y}px)`;
     rightEl.style.transform = `translate(-50%,-50%) translate(${rx}px,${y}px)`;
+    if (typeof placeQuickHud === 'function') placeQuickHud(hand ? H - hand.top + 8 : 86);
   }
   placeBadge();
+  if (typeof placeClock === 'function') placeClock();
+  if (typeof placeDiscardHint === 'function') placeDiscardHint();
   if (typeof placeScorePop === 'function') placeScorePop();
   placeToast();
+}
+function handBoxRect(box) {
+  return box ? { l: box.left, t: box.top, r: box.right, b: box.bot } : null;
+}
+function placeClock() {
+  const el = $('clock');
+  if (!el || el.hidden) return;
+  const box = typeof handScreenBox === 'function' ? handScreenBox() : null;
+  const safe = stageSafeInsets();
+  const me = mySeat();
+  const seat = $('seat' + me);
+  const seatR = seat && !seat.hidden && seat.offsetWidth ? stageRect(seat) : null;
+  const h = el.offsetHeight || 6;
+  const span = box ? Math.max(96, Math.min(220, (box.right - box.left) * 0.46)) : 180;
+  el.style.width = Math.round(span) + 'px';
+  const w = el.offsetWidth || span;
+  let left = (box ? (box.left + box.right) / 2 : W / 2) - w / 2;
+  left = num(left, safe.l + 4, W - safe.r - w - 4);
+  let top = box ? box.bot + 4 : (seatR ? seatR.t - h - 4 : H - safe.b - h - 8);
+  if (box && seatR && seatR.t - box.bot >= h + 4) top = box.bot + (seatR.t - box.bot - h) / 2;
+  else if (seatR) top = seatR.t + Math.max(2, (seatR.b - seatR.t - h) / 2);
+  if (box && top < box.bot + 2) top = seatR ? seatR.t + 2 : box.bot + 3;
+  top = num(top, safe.t + 2, H - safe.b - h - 2);
+  if (box && hudHits({ l: left, t: top, r: left + w, b: top + h }, handBoxRect(box), 1)) {
+    top = seatR ? Math.min(H - safe.b - h - 2, Math.max(box.bot + 3, seatR.t + 2)) : box.bot + 3;
+    if (hudHits({ l: left, t: top, r: left + w, b: top + h }, handBoxRect(box), 1) && seatR) top = seatR.t + 2;
+  }
+  el.style.left = left + 'px';
+  el.style.top = top + 'px';
+  el.style.right = 'auto';
+  el.style.bottom = 'auto';
+}
+function placeDiscardHint() {
+  const el = $('discardhint');
+  if (!el || el.hidden) return;
+  const box = typeof handScreenBox === 'function' ? handScreenBox() : null;
+  const safe = stageSafeInsets();
+  const w = el.offsetWidth || 88, h = el.offsetHeight || 28;
+  let left = (box ? (box.left + box.right) / 2 : W / 2) - w / 2;
+  let top = box ? box.top - h - 10 : H * 0.42;
+  const blockers = ['bar', 'seat0', 'seat1', 'seat2', 'seat3', 'acts', 'sayb', 'quickhud', 'clock', 'tingbtn', 'tingdock']
+    .map(id => $(id)).filter(s => s && !s.hidden && s.offsetWidth);
+  const clear = (x, y) => {
+    const r = { l: x, t: y, r: x + w, b: y + h };
+    if (x < safe.l + 4 || x + w > W - safe.r - 4 || y < safe.t + 4 || y + h > H - safe.b - 4) return false;
+    if (box && hudHits(r, handBoxRect(box), 2)) return false;
+    return !blockers.some(s => hudHits(r, stageRect(s), 3));
+  };
+  left = num(left, safe.l + 4, W - safe.r - w - 4);
+  top = num(top, safe.t + 4, H - safe.b - h - 4);
+  if (!clear(left, top)) {
+    let placed = false;
+    const sayb = $('sayb');
+    const sayR = sayb && !sayb.hidden && sayb.offsetWidth ? stageRect(sayb) : null;
+    const xs = [left];
+    if (sayR) {
+      xs.push(sayR.l - w - 8, sayR.r + 8);
+    }
+    xs.push(Math.max(safe.l + 4, W * 0.18), Math.min(W - safe.r - w - 4, W * 0.64));
+    const yStart = sayR ? Math.min(top, sayR.t - h - 6) : (box ? box.top - h - 8 : top);
+    for (const x0 of xs) {
+      const x = num(x0, safe.l + 4, W - safe.r - w - 4);
+      for (let y = yStart; y >= safe.t + 4; y -= 6) {
+        if (!clear(x, y)) continue;
+        left = x; top = y; placed = true; break;
+      }
+      if (placed) break;
+      if (sayR) {
+        const ySide = num(sayR.t, safe.t + 4, (box ? box.top - h - 6 : H - safe.b - h - 4));
+        if (clear(x, ySide)) { left = x; top = ySide; placed = true; break; }
+      }
+    }
+    if (!placed && sayR) {
+      top = num(sayR.t - h - 6, safe.t + 4, H - safe.b - h - 4);
+      left = num((W - w) / 2, safe.l + 4, W - safe.r - w - 4);
+    }
+  }
+  el.style.left = left + 'px';
+  el.style.top = top + 'px';
+  el.style.right = 'auto';
+  el.style.bottom = 'auto';
+  el.style.transform = 'none';
 }
 const set = (el, s) => { if (el.textContent !== s) el.textContent = s; };
 let infoOpen = false;
@@ -2345,19 +2657,30 @@ function hudKickDrawer(who, amHost) {
 }
 function hudSetPlay() {
   const box = $('setplay'); if (!box) return;
-  const any = ['sortb', 'playauto', 'autowait', 'auto', 'endroom'].some(id => $(id) && !$(id).hidden);
+  const any = ['sortb', 'playautoSet', 'autowaitSet', 'auto', 'endroom'].some(id => $(id) && !$(id).hidden);
   box.hidden = !any;
 }
-function hudAutoPlay() {
-  const btn = $('playauto'); if (!btn) return;
-  const t = table, G = t?.G, seated = !!(G && G.seats.includes(t.me));
-  const show = seated && G && (G.ph === PH.play || G.ph === PH.deal || G.ph === PH.dice);
+function paintAutoPlayBtn(btn, show, on) {
+  if (!btn) return;
   btn.hidden = !show;
-  const on = autopilotOn(G, localSeat());
   btn.setAttribute('aria-pressed', on);
   set(btn, on ? '自動代打on' : '自動代打off');
 }
-if ($('playauto')) $('playauto').onclick = () => { audio(); if (!table || localSeat() < 0) return; const on = !(table.G.au && table.G.au[localSeat()]); say({ k: 'autoplay', on: on ? 1 : 0 }); };
+function hudAutoPlay() {
+  const t = table, G = t?.G, seated = !!(G && G.seats.includes(t.me));
+  const show = seated && G && (G.ph === PH.play || G.ph === PH.deal || G.ph === PH.dice);
+  const on = autopilotOn(G, localSeat());
+  paintAutoPlayBtn($('playauto'), show, on);
+  paintAutoPlayBtn($('playautoSet'), show, on);
+  const hud = $('quickhud'); if (hud) hud.hidden = !show;
+}
+function toggleAutoPlay() {
+  audio(); if (!table || localSeat() < 0) return;
+  const on = !(table.G.au && table.G.au[localSeat()]);
+  say({ k: 'autoplay', on: on ? 1 : 0 });
+}
+if ($('playauto')) $('playauto').onclick = toggleAutoPlay;
+if ($('playautoSet')) $('playautoSet').onclick = toggleAutoPlay;
 let kickTarget = null;
 const askKick = (on, seat) => {
   const box = $('kickask'); if (!box) return;
@@ -2459,13 +2782,23 @@ paintRejoin();
 
 /* 改版重新載入時，回到原本那一桌 */
 window.claude?.hot?.snapshot?.(() => table ? { code: table.code, G: table.G, s: pack(target), name: table.name } : {});
-const boot = d => { const h = /^#table-(\d{4})$/.exec(location.hash)?.[1]; if (window.MJ_SELF_HOSTED && h) try { const k = JSON.parse(sessionStorage.getItem('mj-keep')); sessionStorage.removeItem('mj-keep'); if (k?.code === h && Date.now()-k.at < 60000) d = k; } catch {} if (d?.name) $('name').value = d.name;
+const bootNow = d => { const h = /^#table-(\d{4})$/.exec(location.hash)?.[1]; if (window.MJ_SELF_HOSTED && h) try { const k = JSON.parse(sessionStorage.getItem('mj-keep')); sessionStorage.removeItem('mj-keep'); if (k?.code === h && Date.now()-k.at < 60000) d = k; } catch {} if (d?.name) $('name').value = d.name;
   const sess = readPlaySession();
   const nav = performance.getEntriesByType?.('navigation')?.[0]?.type;
   const reload = nav === 'reload' || !!h;
   if (!d?.code && reload && sess?.roomCode) d = { ...(d || {}), code: sess.roomCode, name: sess.nickname || d?.name };
   if (d?.name) $('name').value = d.name;
   if (d?.code) { enter.kept = d; enter(d.code, false); } else if (h) { $('code').value = h; enter(h, false); } else paintRejoin(); };
+const boot = d => {
+  if (window.mjTutorial?.shouldHold?.()) {
+    const code = window.mjTutorial.readInvite?.();
+    if (code && $('code') && !$('code').value) $('code').value = code;
+    paintRejoin();
+    window.mjTutorial.whenPlay(() => bootNow(d));
+    return;
+  }
+  bootNow(d);
+};
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);
 
 fit(); addEventListener('resize', fit);
@@ -2490,5 +2823,5 @@ import(CDN + 'three@0.170.0/build/three.module.min.js').then(m => { THREE = m; s
   return import(CDN + '@dimforge/rapier3d-compat@0.14.0/rapier.es.js'); })
   .then(async m => { R = m.default?.init ? m.default : m; await R.init(); sim = makeSim(R); hud(); })
   .catch(e => { console.error(e); $('net').textContent = '3D 牌桌載入失敗，請重新整理再試一次。'; if (table) { table.note = '3D 牌桌載入失敗，請重新整理再試一次。'; table.noteT = performance.now() + 1e9; hud(); } });
-window.mj = { faces: () => { const E = table.E, F = face.instanceMatrix.array; return E.h.map(h => h.filter(i => F[i*16] || F[i*16+5] || F[i*16+9]).length); }, tileFaceUp: i => body ? body.instanceMatrix.array[i * 16 + 5] : 0, options, bot, ting: () => typeof tingDebugState === 'function' ? tingDebugState() : null, setTingPreview: p => typeof setTingPreview === 'function' ? setTingPreview(p) : null, get mic() { return micSys; }, get table() { return table; }, decisionBarView: (timer, now) => decisionBarView(timer, now), paintDecisionBars, get sim() { return sim; }, get target() { return target; }, shown, get peers() { return peers; }, get poseBin() { return poseBin; }, get poseDelay() { return poseDelay; }, get poseCount() { return poseCount; }, get predOn() { return predOn; }, get pred() { return pred; }, get washOn() { return washOn; }, get washSim() { return washView; }, get washView() { return washView; }, get washFace() { return washView?.face; }, get washInterp() { return washInterp; }, get washRollbackWork() { return washRollbackWork; }, get idAt() { return idAt; }, get washKind() { return washKind; }, get washFlip() { return washFlip; }, get washServerTick() { return washServerTick; }, washRenderKind: i => washRenderKind(i, washView, washFlip, washKind, kindAt), get hands() { return mine.hands; }, get handOrder() { return handOrder.slice(); }, get autoSort() { return autoSort; }, setAutoSort, sortHand: sortHandNow, huTier, huVoiceKey, huTags, hud, ico, paintCry, handLim, get diceCam() { return diceCamNow; }, get diceShown() { return diceShown; }, get diceInterpDelay() { return diceInterp?.delay || 0; }, get cam() { return cam ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, dist: camPos.dist, fov: cam.fov } : null; }, get handView() { return { scale: handBoostNow(), span1: handFitSpan1, W, H, slots: handSlotU.slice(), vis: [...handVisU.entries()] }; }, handScreen() { const me = mySeat(), hid = refreshHandOrder(false), out = []; for (const id of hid) { const i = instOf.get(id); if (i === undefined) continue; const x = visPos[i*3], y = visPos[i*3+1], z = visPos[i*3+2]; const [sx, sy] = this.at([x, y, z]); out.push({ id, x, y, z, sx, sy, scale: handVisS.get(id) || handBoostNow() }); } return out; }, handBox() { return typeof handScreenBox === 'function' ? handScreenBox() : null; }, placeSortBtn() { if (typeof placeSortBtn === 'function') placeSortBtn(); }, at: p => { const v = new THREE.Vector3(...p).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; }, client: p => { const [x, y] = mj.at(p); return rot ? [H-y, x] : [x, y]; } };
+window.mj = { faces: () => { const E = table.E, F = face.instanceMatrix.array; return E.h.map(h => h.filter(i => F[i*16] || F[i*16+5] || F[i*16+9]).length); }, tileFaceUp: i => body ? body.instanceMatrix.array[i * 16 + 5] : 0, options, bot, ting: () => typeof tingDebugState === 'function' ? tingDebugState() : null, setTingPreview: p => typeof setTingPreview === 'function' ? setTingPreview(p) : null, get mic() { return micSys; }, get table() { return table; }, decisionBarView: (timer, now) => decisionBarView(timer, now), paintDecisionBars, get sim() { return sim; }, get target() { return target; }, shown, get peers() { return peers; }, get poseBin() { return poseBin; }, get poseDelay() { return poseDelay; }, get poseCount() { return poseCount; }, get predOn() { return predOn; }, get pred() { return pred; }, get washOn() { return washOn; }, get washSim() { return washView; }, get washView() { return washView; }, get washFace() { return washView?.face; }, get washInterp() { return washInterp; }, get washRollbackWork() { return washRollbackWork; }, get idAt() { return idAt; }, get washKind() { return washKind; }, get washFlip() { return washFlip; }, get washServerTick() { return washServerTick; }, washRenderKind: i => washRenderKind(i, washView, washFlip, washKind, kindAt), get hands() { return mine.hands; }, get handOrder() { return handOrder.slice(); }, get autoSort() { return autoSort; }, setAutoSort, sortHand: sortHandNow, huTier, huVoiceKey, huTags, hud, ico, paintCry, handLim, get diceCam() { return diceCamNow; }, get diceShown() { return diceShown; }, get diceInterpDelay() { return diceInterp?.delay || 0; }, get cam() { return cam ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, dist: camPos.dist, fov: cam.fov } : null; }, get handView() { return { scale: handBoostNow(), span1: handFitSpan1, W, H, slots: handSlotU.slice(), vis: [...handVisU.entries()] }; }, handScreen() { const me = mySeat(), hid = refreshHandOrder(false), out = []; for (const id of hid) { const i = instOf.get(id); if (i === undefined) continue; const x = visPos[i*3], y = visPos[i*3+1], z = visPos[i*3+2]; const [sx, sy] = this.at([x, y, z]); out.push({ id, x, y, z, sx, sy, scale: handVisS.get(id) || handBoostNow() }); } return out; }, handBox() { return typeof handScreenBox === 'function' ? handScreenBox() : null; }, placeSortBtn() { if (typeof placeSortBtn === 'function') placeSortBtn(); }, placeBadge() { if (typeof placeBadge === 'function') placeBadge(); }, placeSeats() { if (typeof placeSeats === 'function') placeSeats(); }, placeClock() { if (typeof placeClock === 'function') placeClock(); }, placeDiscardHint() { if (typeof placeDiscardHint === 'function') placeDiscardHint(); }, at: p => { const v = new THREE.Vector3(...p).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; }, client: p => { const [x, y] = mj.at(p); return rot ? [H-y, x] : [x, y]; } };
 }

@@ -1,9 +1,9 @@
 /* 骰子投擲、手中搖動、桌心圍欄。點數仍只由物理靜止後朝上的面決定。 */
-export const DICE_ARENA = 11.6;
+export const DICE_ARENA = 13.8;
 export const DICE_THROW_MIN = 52;
 export const DICE_THROW_MAX = 96;
 export const DICE_POS_LIM = 9.0;
-const DICE_WALL_YAW = 27 * Math.PI / 180;
+const DICE_WALL_YAW = 12 * Math.PI / 180;
 export const DICE_REST = 0.46;
 export const DICE_SPIN_DAMP = 0.72;
 export const DICE_HOLD_Y = 4.15;
