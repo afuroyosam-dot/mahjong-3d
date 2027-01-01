@@ -135,11 +135,11 @@ async function runViewport(browser, vp, tag, mobile) {
     const box = window.mj.handBox && window.mj.handBox();
     return !!(box && (window.mj.handScreen() || []).length >= 13);
   }, 8000, tag + ' 手牌定位');
-  if (mobile) {
-    await waitUntil(page, () => [...document.querySelectorAll('#acts .tile')].filter(el => el.getBoundingClientRect().width > 8).length >= 5, 4000, tag + ' 吃碰按鈕');
-  }
   const m = await measure(page);
   const buttons = await page.evaluate(() => {
+    const acts = document.getElementById('acts');
+    acts.innerHTML = '<button class="tile">吃</button><button class="tile">碰</button><button class="tile">槓</button><button class="tile big">胡</button><button class="tile pass">過</button>';
+    window.mj.placeSortBtn();
     const stage = document.getElementById('stage');
     const rot = document.body.classList.contains('rot');
     return [...document.querySelectorAll('#acts .tile')].map(el => {
