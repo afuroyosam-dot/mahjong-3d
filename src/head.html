@@ -66,7 +66,7 @@ html.tut-boot #tut{display:flex!important}
 <style>
 #room{position:absolute;inset:0;pointer-events:none}
 #room>*{pointer-events:auto}
-#room>#dock,#room>#play,#room>#tingui,#room>#tingdock,#room>#meter,#room>#prac,#room>#sayb,#room>#cry,#room>#da,#room>#hua,#room>#dtip,#room>#washcd{pointer-events:none}
+#room>#dock,#room>#play,#room>#clock,#room>#discardhint,#room>#tingui,#room>#tingdock,#room>#meter,#room>#prac,#room>#sayb,#room>#cry,#room>#da,#room>#hua,#room>#dtip,#room>#washcd{pointer-events:none}
 #dock>*,#play #acts,#tingbtn,#tingpanel,#autowait,#prac button{pointer-events:auto}
 #bar{position:absolute;top:max(10px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));display:flex;gap:8px;align-items:center;flex-wrap:nowrap;z-index:4}
 #bar .flat{min-width:44px;padding:8px 12px}
@@ -236,7 +236,12 @@ i{font-style:normal}#acts i,#res i{display:inline-block;width:27px;height:36px;b
 #big{display:grid;justify-items:center;gap:5px;margin-right:6px;pointer-events:none}
 #acts #big i{width:72px;height:96px;border-radius:9px;box-shadow:0 5px 0 var(--jade),0 8px 0 var(--jade2),0 0 0 3px #ffd86b,0 14px 22px #0009}
 #big span{margin-top:9px;font-size:14px;font-weight:700;background:#240b13d9;border-radius:6px;padding:1px 9px;white-space:nowrap}
-#clock{width:220px;height:6px;border-radius:3px;background:#240b13c0;overflow:hidden}#clock span{display:block;height:100%;background:#ffd86b}
+#clock{position:absolute;left:0;top:0;width:220px;height:6px;border-radius:3px;background:#240b13c0;overflow:hidden;z-index:6;pointer-events:none}#clock span{display:block;height:100%;background:#ffd86b}
+#clock[hidden]{display:none!important}
+#discardhint{position:absolute;left:0;top:0;margin:0;padding:5px 14px;border-radius:999px;background:#240b13f0;color:#fff6e6;font:800 18px/1.2 var(--serif);z-index:7;pointer-events:none;white-space:nowrap;box-shadow:0 6px 14px #0007}
+#discardhint[hidden]{display:none!important}
+.land #discardhint{font-size:16px;padding:4px 12px}
+.cine #clock,.cine #discardhint{opacity:0}
 .land.top #play,.land.peek #play{left:auto;right:10px;bottom:16px;width:150px}.land.top #clock,.land.peek #clock{width:120px}
 .peek #seats,.peek #info,.peek #bar,.peek #panel,.peek #res,.peek #dock,.peek #meter,.peek #back,.peek #sortb,.peek #washcd,.peek #sndpanel{opacity:0;pointer-events:none}#seats,#info,#bar,#panel,#res,#dock,#meter{transition:opacity .2s}#panel,#res{touch-action:none}
 #sortb{min-width:52px;min-height:36px;padding:5px 12px;font:700 15px/1.2 var(--sans)}
@@ -491,7 +496,9 @@ body.shake #stage{animation:shake .42s ease-in-out}
   <div id="kickask" role="alertdialog" aria-labelledby="kickh" aria-describedby="kickt" hidden><div><h2 id="kickh">要踢出這位玩家嗎？</h2><p id="kickt"></p><div><button class="tile" id="kickgo">踢出</button><button class="tile" id="kickstay">取消</button></div></div></div>
   <div id="rules" role="dialog" aria-label="這桌的規則" hidden></div>
   <p id="dtip" role="status" hidden></p>
-  <div id="play"><div id="acts"></div><div id="clock" hidden><span></span></div></div>
+  <div id="play"><div id="acts"></div></div>
+  <div id="clock" hidden><span></span></div>
+  <p id="discardhint" role="status" hidden>請打牌</p>
   <div id="winhint" role="status" hidden>自摸</div>
   <div id="quickhud" hidden>
     <button class="tile" id="playauto" hidden aria-pressed="false">自動代打off</button>

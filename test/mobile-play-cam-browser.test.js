@@ -165,7 +165,36 @@ async function runViewport(browser, vp, tag, mobile) {
         : { l: r.left - st.left, r: r.right - st.left, t: r.top - st.top, b: r.bottom - st.top, hidden: el.hidden };
     });
     assert.ok(call && !call.hidden && call.l >= 4 && call.r <= m.W - 4 && call.t >= 4 && call.b <= m.H - 4, tag + ' 左側碰！應完整留在畫面內 ' + JSON.stringify(call));
+    const clockHit = await page.evaluate(() => {
+      const clock = document.getElementById('clock');
+      clock.hidden = false;
+      window.mj.placeSeats();
+      window.mj.placeClock();
+      const st = document.getElementById('stage').getBoundingClientRect();
+      const rot = document.body.classList.contains('rot');
+      const r = clock.getBoundingClientRect();
+      const box = rot
+        ? { l: r.top - st.top, r: r.bottom - st.top, t: st.right - r.right, b: st.right - r.left }
+        : { l: r.left - st.left, r: r.right - st.left, t: r.top - st.top, b: r.bottom - st.top };
+      const hand = window.mj.handBox();
+      const hit = hand && !(box.r <= hand.left + 1 || box.l >= hand.right - 1 || box.b <= hand.top + 1 || box.t >= hand.bot - 1);
+      return { hit: !!hit, box, hand };
+    });
+    assert.equal(clockHit.hit, false, tag + ' 倒數條不可重疊手牌 ' + JSON.stringify(clockHit));
   } else {
+    const clockHit = await page.evaluate(() => {
+      const clock = document.getElementById('clock');
+      clock.hidden = false;
+      window.mj.placeSeats();
+      window.mj.placeClock();
+      const r = clock.getBoundingClientRect();
+      const st = document.getElementById('stage').getBoundingClientRect();
+      const box = { l: r.left - st.left, r: r.right - st.left, t: r.top - st.top, b: r.bottom - st.top };
+      const hand = window.mj.handBox();
+      const hit = hand && !(box.r <= hand.left + 1 || box.l >= hand.right - 1 || box.b <= hand.top + 1 || box.t >= hand.bot - 1);
+      return { hit: !!hit, box, hand };
+    });
+    assert.equal(clockHit.hit, false, tag + ' 倒數條不可重疊手牌 ' + JSON.stringify(clockHit));
     assert.ok(m.cam.dist > 72 && m.cam.dist < 82, tag + ' 桌機鏡頭應維持原距離 dist=' + m.cam.dist);
     assert.ok(Math.abs(m.scale - 1.29) < 0.03, tag + ' 桌機手牌倍率應維持 1.29，實際 ' + m.scale);
   }
