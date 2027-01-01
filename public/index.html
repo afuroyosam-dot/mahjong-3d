@@ -36,7 +36,7 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 <style>
 #room{position:absolute;inset:0;pointer-events:none}
 #room>*{pointer-events:auto}
-#room>#dock,#room>#play,#room>#tingui,#room>#tingdock,#room>#meter,#room>#prac,#room>#sayb,#room>#cry,#room>#da,#room>#hua,#room>#dtip{pointer-events:none}
+#room>#dock,#room>#play,#room>#tingui,#room>#tingdock,#room>#meter,#room>#prac,#room>#sayb,#room>#cry,#room>#da,#room>#hua,#room>#dtip,#room>#washcd{pointer-events:none}
 #dock>*,#play #acts,#tingbtn,#tingpanel,#autowait,#prac button{pointer-events:auto}
 #bar{position:absolute;top:10px;left:12px;right:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;z-index:4}
 #bar .flat{min-width:44px;padding:8px 12px}
@@ -45,6 +45,11 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 #lobby select{width:100%;height:48px;max-width:none;font-size:16px;padding:10px 12px;background:#3a0f1a}
 .land #bar select.flat{min-width:5.1em;max-width:7.4em;min-height:40px;padding:6px 8px;font-size:13px}
 #bar i{flex:1}
+#washcd{display:inline-flex;align-items:center;justify-content:center;min-width:52px;height:28px;padding:0 10px;border-radius:999px;background:#240b13d9;color:#ffe7b0;font:700 14px/1 var(--sans);letter-spacing:.04em;box-shadow:inset 0 0 0 1px #ffd86b55;pointer-events:none;white-space:nowrap}
+#washcd[hidden]{display:none!important}
+#washcd.urgent{color:#ffd0c4;box-shadow:inset 0 0 0 1px #ff6a5a88}
+.land #washcd{min-width:46px;height:26px;padding:0 8px;font-size:13px}
+.rot #washcd{height:26px;font-size:13px}
 #copy b{font:900 19px/1 var(--serif);letter-spacing:.05em}
 #meter{position:absolute;top:64px;left:50%;transform:translateX(-50%);width:min(340px,calc(100% - 32px));pointer-events:none;text-align:center;font-size:14px}
 #meter div{height:10px;border-radius:5px;background:#3a0f1a;overflow:hidden;margin-bottom:4px}
@@ -179,7 +184,7 @@ i{font-style:normal}#acts i,#res i{display:inline-block;width:27px;height:36px;b
 #big span{margin-top:9px;font-size:14px;font-weight:700;background:#240b13d9;border-radius:6px;padding:1px 9px;white-space:nowrap}
 #clock{width:220px;height:6px;border-radius:3px;background:#240b13c0;overflow:hidden}#clock span{display:block;height:100%;background:#ffd86b}
 .land.top #play,.land.peek #play{left:auto;right:10px;bottom:16px;width:150px}.land.top #clock,.land.peek #clock{width:120px}
-.peek #seats,.peek #info,.peek #bar,.peek #panel,.peek #res,.peek #dock,.peek #meter,.peek #back,.peek #sortb{opacity:0;pointer-events:none}#seats,#info,#bar,#panel,#res,#dock,#meter{transition:opacity .2s}#panel,#res{touch-action:none}
+.peek #seats,.peek #info,.peek #bar,.peek #panel,.peek #res,.peek #dock,.peek #meter,.peek #back,.peek #sortb,.peek #washcd{opacity:0;pointer-events:none}#seats,#info,#bar,#panel,#res,#dock,#meter{transition:opacity .2s}#panel,#res{touch-action:none}
 #sortb{position:absolute;left:12px;bottom:168px;z-index:5;min-width:52px;min-height:36px;padding:5px 12px;font:700 15px/1.2 var(--sans);box-shadow:0 4px 0 var(--jade),0 6px 0 var(--jade2),0 8px 12px #0006}
 #sortb[aria-pressed=true]{background:var(--jade2);color:var(--ink)}
 .land #sortb{left:8px;bottom:118px;min-height:34px;padding:4px 10px;font-size:14px}
@@ -354,6 +359,7 @@ body.shake #stage{animation:shake .42s ease-in-out}
   <div id="bar">
     <button class="tile key" id="leave">離桌</button>
     <button class="tile key" id="copy" aria-label="複製桌號">桌號 <b id="rc"></b></button><i></i>
+    <div id="washcd" hidden role="timer" aria-live="off" aria-label="洗牌剩餘時間">30</div>
     <button class="flat" id="cam">俯視</button>
     <button class="tile" id="playauto" hidden aria-pressed="false">自動代打off</button>
     <select class="flat" id="voice2" aria-label="語音"></select>
@@ -6243,6 +6249,7 @@ function applyState(st) {
   const was = t.G.ph; t.me = st.me || t.me; t.G = st.g || t.G; t.view = st.view; t.hash = st.hash; t.proof = st.proof; t.bh = st.bh; t.hh = st.hh;
   t.E = inflateView(st.view, t.G.rule);
   t.decisionTimer = st.decisionTimer || null;
+  t.washTimer = st.washTimer || null;
   t.hist = st.hist || t.hist; t.roomEnded = !!st.roomEnded;
   if (Number.isFinite(st.serverNow)) { t.serverNow = st.serverNow; t.serverAt = performance.now(); }
   if (st.wash) applyWashNet({ t: 'st', wash: st.wash });
@@ -7656,7 +7663,7 @@ function frame(now) {
   if (t?.G.ph === PH.dice && diceInterp) diceShown = diceInterp.sample(now);
   else if (!t || t.G.ph !== PH.dice) diceShown = null;
   washTick();
-  if (t) paintCallout(calloutTick(callClock, now));
+  if (t) { paintWashCountdown(); paintCallout(calloutTick(callClock, now)); }
   voiceWatchdog(now);
   const hw = !!t && (!!prac || hot(t.G.ph)); document.body.classList.toggle('hotw', hw); document.body.classList.toggle('rub', hw && !prac && ptr.size > 0); // 手還在牌上時，另一隻手碰到按鈕不算
   if (gatherAnim && (t?.G.ph === PH.build || diceHold)) {
@@ -8049,6 +8056,23 @@ const send = () => {
 /* ---------- 介面 ---------- */
 $('pseats').innerHTML = [0,1,2,3].map(i => `<div class="ps" id="ps${i}" style="--c:${COL[i]}"><button type="button" class="psmain"><b></b><span></span></button><span class="bub" hidden></span><button type="button" class="kick" hidden>×</button></div>`).join('');
 $('seats').innerHTML = [0,1,2,3].map(i => `<div class="seat" id="seat${i}"><span class="n"></span><div><b></b><em></em><u>莊</u></div><i class="spk" aria-hidden="true"></i><span class="dai" hidden>代打中</span><span class="bub" hidden></span><button type="button" class="kick" hidden>×</button><i class="dtbar" hidden aria-hidden="true"><b></b></i></div>`).join('');
+function washRemainMs() {
+  const t = table, timer = t?.washTimer;
+  if (!timer || t?.G?.ph !== PH.wash) return 0;
+  const now = estimateServerNow(t.serverNow, t.serverAt, performance.now());
+  return remainingMs(timer, now);
+}
+function paintWashCountdown() {
+  const el = $('washcd'); if (!el) return;
+  const on = !!(table && table.G?.ph === PH.wash && table.washTimer);
+  el.hidden = !on;
+  if (!on) return;
+  const sec = Math.max(0, Math.ceil(washRemainMs() / 1000));
+  const text = String(sec);
+  if (el.textContent !== text) el.textContent = text;
+  el.setAttribute('aria-label', '洗牌剩餘 ' + sec + ' 秒');
+  el.classList.toggle('urgent', sec <= 5);
+}
 function paintDecisionBars() {
   const t = table, timer = t?.decisionTimer;
   const now = estimateServerNow(t?.serverNow, t?.serverAt, performance.now());
@@ -8136,7 +8160,7 @@ function hud() {
     const kb = el.querySelector('.kick'); if (kb) { kb.hidden = !kickable; kb.dataset.seat = String(i); kb.dataset.id = id || ''; } }
   hudKickDrawer(who, amHost);
   $('bot').hidden = !amHost; $('bot').disabled = !amHost || !seated || ids.length > 3; b.disabled = G.ph === 0 && ids.length < 4 && !pressed;
-  hudPlay(who); hudWash(); hudAutoPlay(); if (typeof hudTing === 'function') hudTing(); if (G.ph === PH.stir || G.ph === PH.pick) { $('mixbar').style.width = G.ph === PH.stir ? G.sr*100 + '%' : '100%'; set($('mixt'), G.ph === PH.stir ? '搓亂四張風牌' : !seated || picker(G) !== mySeat() ? (picker(G) < 0 ? '抽完了' : '輪到 ' + who(G.seats[picker(G)])) : '點一張抽位'); }
+  hudPlay(who); hudWash(); hudAutoPlay(); paintWashCountdown(); if (typeof hudTing === 'function') hudTing(); if (G.ph === PH.stir || G.ph === PH.pick) { $('mixbar').style.width = G.ph === PH.stir ? G.sr*100 + '%' : '100%'; set($('mixt'), G.ph === PH.stir ? '搓亂四張風牌' : !seated || picker(G) !== mySeat() ? (picker(G) < 0 ? '抽完了' : '輪到 ' + who(G.seats[picker(G)])) : '點一張抽位'); }
   if (typeof maybeShowRoomEnd === 'function') maybeShowRoomEnd();
 }
 const askBot = i => { if (!table || (table.G.host || table.G.owner) !== table.me) return; mine.ab = [mine.ab[0]+1, i]; say({ k: 'ab', i }); sync(); };
