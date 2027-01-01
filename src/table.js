@@ -9,6 +9,8 @@ import {
   makeStirSim
 } from '../shared/wash-physics.js';
 import { clampDiceThrow } from './dice-physics.js';
+import { randomBytes } from 'node:crypto';
+import { tokensEqual, serializeHistory, restoreHistory } from '../server/roomStore.js';
 import {
   makeHistory, startRoundCapture, captureKeyframe, noteDeal, noteHands, noteWall,
   finishRound, endRoomHistory, publicHistMeta, publicArchive, publicReplay, canRevealRound
@@ -71,14 +73,74 @@ export class Table {
     this.stir = null; this.stirAcc = 0; this.stirPrevH = [null, null, null, null];
     this.chatEvents = []; this.chatPrev = null; this.flowerRun = { seat: -1, n: 0 }; this.micOn = [0, 0, 0, 0];
     this.hist = makeHistory(); this.roomEnded = false; this.roomEndWhy = '';
+    this.seatAuth = [null, null, null, null];
+    this.timersFrozen = false; this.frozenAt = 0; this.lastActiveAt = this.now();
+    this.persistKey = true; this.persistSoft = false;
   }
-  t() { return this.now(); }
+  t() { return this.timersFrozen ? this.frozenAt : this.now(); }
+  touch() { this.lastActiveAt = this.now(); }
+  markPersist(key = true) { if (key) this.persistKey = true; else this.persistSoft = true; this.touch(); }
+  newPlayerToken() { return randomBytes(24).toString('hex'); }
+  freezeTimers(at = this.now()) { this.timersFrozen = true; this.frozenAt = at || this.now(); }
+  resumeTimers() {
+    if (!this.timersFrozen) return;
+    const delta = Math.max(0, this.now() - (this.frozenAt || this.now()));
+    const bump = v => (v ? v + delta : v);
+    this.washT = bump(this.washT); this.rollT = bump(this.rollT); this.askT = bump(this.askT);
+    this.gotT = bump(this.gotT); this.dealT = bump(this.dealT); this.stepT = bump(this.stepT);
+    this.pickT = bump(this.pickT); this.openT = bump(this.openT); this.claimT = bump(this.claimT);
+    this.autoT0 = bump(this.autoT0); this.endT = bump(this.endT); this.poseKeyAt = bump(this.poseKeyAt);
+    for (const p of this.players.values()) { if (p.disc) p.disc += delta; if (p.lastHT) p.lastHT += delta; if (p.slT) p.slT += delta; }
+    for (const k of Object.keys(this.loose || {})) this.loose[k] += delta;
+    this.timersFrozen = false; this.frozenAt = 0; this.dirty = true;
+  }
+  findAuthByPlayerToken(token) {
+    if (!token || this.kicked.has(token)) return null;
+    let found = null;
+    for (let s = 0; s < 4; s++) {
+      const a = this.seatAuth[s];
+      if (a?.playerToken && tokensEqual(a.playerToken, token)) found = { ...a, seat: s };
+    }
+    const live = [...this.players.values()].find(p => p.playerToken && tokensEqual(p.playerToken, token));
+    if (live) {
+      const seat = live.seat >= 0 ? live.seat : (found?.seat ?? -1);
+      found = { ...(found || {}), playerToken: live.playerToken, name: live.name, voice: live.voice, ord: live.ord, id: live.id, token: live.token, seat };
+    }
+    const ghost = [...this.ghosts.values()].find(g => g.playerToken && tokensEqual(g.playerToken, token));
+    if (ghost && ghost.seat >= 0) found = { ...(found || {}), ...ghost, seat: ghost.seat };
+    return found && found.seat >= 0 ? found : found;
+  }
+  remapSeatAuth(pk) {
+    const next = [null, null, null, null];
+    for (let i = 0; i < 4; i++) {
+      const w = pk?.[i];
+      if (w >= 0 && w < 4) next[w] = this.seatAuth[i];
+    }
+    this.seatAuth = next;
+    for (const p of this.players.values()) {
+      if (p.seat >= 0 && p.playerToken) this.bindSeatAuth(p);
+    }
+  }
+  hasPlayerToken(token) { return !!this.findAuthByPlayerToken(token); }
+  bindSeatAuth(p) {
+    if (!p || p.seat < 0 || p.seat > 3) return;
+    const cur = this.seatAuth[p.seat];
+    if (!p.playerToken) {
+      if (cur?.playerToken && !this.kicked.has(cur.playerToken) && (!cur.id || cur.id === p.id)) p.playerToken = cur.playerToken;
+      else p.playerToken = this.newPlayerToken();
+    }
+    this.seatAuth[p.seat] = { playerToken: p.playerToken, name: p.name, voice: p.voice, ord: p.ord, id: p.id, token: p.token };
+  }
+  clearSeatAuth(seat, token) {
+    if (seat >= 0 && seat < 4) this.seatAuth[seat] = null;
+    if (token) this.kicked.add(token);
+  }
   get owner() { return this.host; }
   set owner(v) { this.host = v; }
   humanCount() { return [...this.players.values()].filter(p => p.seat >= 0 && !p.gone).length; }
   seatedPlayers() { return this.G.seats.map(id => isCpu(id) ? null : this.players.get(id)).filter(Boolean); }
   playerByToken(token) { return [...this.players.values()].find(p => p.token === token) || null; }
-  isKicked(user) { return !!(user && (this.kicked.has(user.token) || this.kicked.has(user.id))); }
+  isKicked(user) { return !!(user && (this.kicked.has(user.token) || this.kicked.has(user.id) || (user.playerToken && this.kicked.has(user.playerToken)))); }
   connectedHumans() {
     return [...this.players.values()].filter(p => !p.gone && p.ws).sort((a, b) => (a.ord || 0) - (b.ord || 0));
   }
@@ -95,17 +157,31 @@ export class Table {
   }
 
   findGhost(user, name) {
+    if (user?.playerToken) {
+      const auth = this.findAuthByPlayerToken(user.playerToken);
+      if (auth) {
+        const live = [...this.players.values()].find(p => p.seat === auth.seat && !p.gone && p.ws && p.id !== user.id);
+        if (live) return null;
+        const g = [...this.ghosts.values()].find(x => x.seat === auth.seat) || { id: auth.id, token: auth.token, playerToken: auth.playerToken, seat: auth.seat, name: auth.name, bot: isAuto(this.G.seats[auth.seat]) ? this.G.seats[auth.seat] : null, ord: auth.ord, voice: auth.voice };
+        return g;
+      }
+    }
     if (user?.token && this.ghosts.has(user.token)) return this.ghosts.get(user.token);
+    if (user?.playerToken && this.ghosts.has(user.playerToken)) return this.ghosts.get(user.playerToken);
     if (user?.id) {
       const byId = [...this.ghosts.values()].find(g => g.id === user.id);
       if (byId) return byId;
     }
     const want = nick(name);
     if (!want || want === '牌友') return null;
+    const seen = new Set();
     const matches = [...this.ghosts.values()].filter(g => {
+      const key = g.id || g.playerToken || g.token;
+      if (seen.has(key)) return false;
+      seen.add(key);
       if (g.seat < 0 || !isAuto(this.G.seats[g.seat])) return false;
       if (nick(g.name) !== want) return false;
-      if (this.kicked.has(g.id) || (g.token && this.kicked.has(g.token))) return false;
+      if (this.kicked.has(g.id) || (g.token && this.kicked.has(g.token)) || (g.playerToken && this.kicked.has(g.playerToken))) return false;
       const live = [...this.players.values()].find(p => p.seat === g.seat && !p.gone && p.ws);
       if (live) return false;
       return true;
@@ -114,6 +190,7 @@ export class Table {
   }
   join(user, name, voice) {
     if (this.isKicked(user)) return null;
+    if (user?.playerToken && !this.findAuthByPlayerToken(user.playerToken) && (this.seatAuth.some(Boolean) || this.kicked.has(user.playerToken))) return null;
     const now = this.t();
     const ghost = this.findGhost(user, name);
     if (ghost) {
@@ -121,18 +198,22 @@ export class Table {
       const p = this.reclaim(user, name, ghost);
       if (p && voice) p.voice = cleanVoice(voice);
       if (p) { if (user.memoryId) p.memoryId = user.memoryId; if (user.memoryEnabled != null) p.memoryEnabled = user.memoryEnabled !== false; }
+      if (p) { this.resumeTimers(); this.markPersist(true); }
       return p;
     }
     let p = this.players.get(user.id);
     if (!p) {
-      p = { id: user.id, token: user.token, name: nick(name), seat: -1, away: false, gone: false, rd: 0, hands: [0, 0], fl: [0, 0], sl: [0, 0, 0], pt: [0, 0], ab: [0, -1], act: [0], lastH: [null, null], lastHT: now, disc: 0, ws: user.ws, ord: ++this.ord, voice: cleanVoice(voice), autoplay: false, memoryId: user.memoryId || '', memoryEnabled: user.memoryEnabled !== false };
+      p = { id: user.id, token: user.token, playerToken: user.playerToken || '', name: nick(name), seat: -1, away: false, gone: false, rd: 0, hands: [0, 0], fl: [0, 0], sl: [0, 0, 0], pt: [0, 0], ab: [0, -1], act: [0], lastH: [null, null], lastHT: now, disc: 0, ws: user.ws, ord: ++this.ord, voice: cleanVoice(voice), autoplay: false, memoryId: user.memoryId || '', memoryEnabled: user.memoryEnabled !== false };
       this.players.set(user.id, p);
-    } else { p.gone = false; p.away = false; p.ws = user.ws; p.disc = 0; if (name) p.name = nick(name); if (!p.ord) p.ord = ++this.ord; if (voice) p.voice = cleanVoice(voice); if (p.autoplay == null) p.autoplay = false; if (user.memoryId) p.memoryId = user.memoryId; if (user.memoryEnabled != null) p.memoryEnabled = user.memoryEnabled !== false; }
+    } else { p.gone = false; p.away = false; p.ws = user.ws; p.disc = 0; if (name) p.name = nick(name); if (!p.ord) p.ord = ++this.ord; if (voice) p.voice = cleanVoice(voice); if (p.autoplay == null) p.autoplay = false; if (user.memoryId) p.memoryId = user.memoryId; if (user.memoryEnabled != null) p.memoryEnabled = user.memoryEnabled !== false; if (user.playerToken) p.playerToken = user.playerToken; }
     if (!this.host) this.host = user.id;
     else if (this.hostGonePastGrace() || !this.players.has(this.host)) this.transferHost();
     this.seatHuman(p);
+    if (p.seat >= 0) this.bindSeatAuth(p);
     this.poseReady.delete(p.id);
     this.dirty = true;
+    this.resumeTimers();
+    this.markPersist(true);
     return p;
   }
   seatHuman(p) {
@@ -144,17 +225,20 @@ export class Table {
       const g = this.findGhost(p, p.name);
       if (g && g.seat >= 0 && isAuto(this.G.seats[g.seat])) f = g.seat;
     }
-    if (f >= 0) { this.G.seats[f] = p.id; p.seat = f; }
+    if (f >= 0) { this.G.seats[f] = p.id; p.seat = f; this.bindSeatAuth(p); }
   }
   reclaim(user, name, ghost) {
     if (this.isKicked(user) || this.kicked.has(ghost.id)) return null;
     const now = this.t();
     let p = this.players.get(ghost.id) || this.players.get(user.id);
     if (!p) {
-      p = { id: user.id, token: user.token, name: nick(name || ghost.name), seat: -1, away: false, gone: false, rd: 0, hands: [0, 0], fl: [0, 0], sl: [0, 0, 0], pt: [0, 0], ab: [0, -1], act: [0], lastH: [null, null], lastHT: now, disc: 0, ws: user.ws, ord: ghost.ord || ++this.ord, voice: cleanVoice(ghost.voice), autoplay: false, memoryId: user.memoryId || '', memoryEnabled: user.memoryEnabled !== false };
+      p = { id: user.id, token: user.token, playerToken: user.playerToken || ghost.playerToken || '', name: nick(name || ghost.name), seat: -1, away: false, gone: false, rd: 0, hands: [0, 0], fl: [0, 0], sl: [0, 0, 0], pt: [0, 0], ab: [0, -1], act: [0], lastH: [null, null], lastHT: now, disc: 0, ws: user.ws, ord: ghost.ord || ++this.ord, voice: cleanVoice(ghost.voice), autoplay: false, memoryId: user.memoryId || '', memoryEnabled: user.memoryEnabled !== false };
       this.players.set(user.id, p);
     }
     p.id = user.id; p.token = user.token; p.ws = user.ws; p.gone = false; p.away = false; p.disc = 0;
+    p.autoplay = false;
+    if (ghost.playerToken) p.playerToken = ghost.playerToken;
+    else if (user.playerToken) p.playerToken = user.playerToken;
     if (user.memoryId) p.memoryId = user.memoryId;
     if (user.memoryEnabled != null) p.memoryEnabled = user.memoryEnabled !== false;
     if (!p.ord) p.ord = ghost.ord || ++this.ord;
@@ -167,34 +251,50 @@ export class Table {
         this.G.seats[seat] = user.id; p.seat = seat;
       }
     }
+    if (p.seat >= 0) this.bindSeatAuth(p);
     this.players.delete(ghost.id); this.players.set(user.id, p);
-    for (const [tok, g] of [...this.ghosts]) if (g === ghost || g.id === ghost.id || tok === user.token) this.ghosts.delete(tok);
+    for (const [tok, g] of [...this.ghosts]) if (g === ghost || g.id === ghost.id || tok === user.token || (p.playerToken && tok === p.playerToken)) this.ghosts.delete(tok);
     if (this.host === ghost.id) this.host = user.id;
     else if (!this.host || this.hostGonePastGrace() || !this.players.has(this.host)) this.transferHost();
     this.poseReady.delete(user.id); this.poseReady.delete(ghost.id);
     this.dirty = true;
     return p;
   }
-  leave(id, explicit) {
+  rememberGhost(p) {
+    if (!p) return;
+    const g = { id: p.id, token: p.token, playerToken: p.playerToken || '', seat: p.seat, name: p.name, bot: null, ord: p.ord, voice: p.voice };
+    if (p.token) this.ghosts.set(p.token, g);
+    if (p.playerToken) this.ghosts.set(p.playerToken, g);
+  }
+  leave(id, explicit, opts = {}) {
     const p = this.players.get(id); if (!p) return;
     p.hands = [0, 0]; p.ws = null;
+    const abandon = !!opts.abandon;
     if (explicit) {
       const seat = p.seat;
       if (seat >= 0) {
-        if (this.G.ph === 0) this.G.seats[seat] = 0;
-        else {
-          this.ghosts.set(p.token, { id: p.id, token: p.token, seat, name: p.name, bot: null, ord: p.ord, voice: p.voice });
+        if (this.G.ph === 0 || abandon) {
+          if (this.G.ph === 0) this.G.seats[seat] = 0;
+          else this.replaceWithAuto(p);
+          this.clearSeatAuth(seat, p.playerToken);
+        } else {
+          this.rememberGhost(p);
           this.replaceWithAuto(p);
         }
       }
-      if (this.G.ph === 0 || seat < 0) { this.players.delete(id); this.ghosts.delete(p.token); }
-      else { p.gone = true; p.away = true; p.disc = this.t(); }
+      if (this.G.ph === 0 || seat < 0 || abandon) {
+        this.players.delete(id);
+        if (p.token) this.ghosts.delete(p.token);
+        if (p.playerToken) this.ghosts.delete(p.playerToken);
+      } else { p.gone = true; p.away = true; p.disc = this.t(); }
       if (this.host === id) this.transferHost();
     } else {
       p.away = true; p.disc = this.t(); p.gone = true;
-      this.ghosts.set(p.token, { id: p.id, token: p.token, seat: p.seat, name: p.name, bot: null, ord: p.ord, voice: p.voice });
+      this.rememberGhost(p);
+      if (this.G.ph !== 0 && p.seat >= 0) this.replaceWithAuto(p);
     }
     this.dirty = true;
+    this.markPersist(true);
   }
   resolveKickTarget(m) {
     const G = this.G;
@@ -238,15 +338,20 @@ export class Table {
     const kid = p?.id || ghost.id, token = p?.token || [...this.ghosts.entries()].find(([, g]) => g === ghost)?.[0];
     if (kid === hostId) return { ok: false, why: '不能踢自己' };
     this.kicked.add(kid); if (token) this.kicked.add(token);
+    const ptok = p?.playerToken || ghost?.playerToken || (target.seat >= 0 ? this.seatAuth[target.seat]?.playerToken : '');
+    if (ptok) this.kicked.add(ptok);
     if (p?.seat >= 0) {
       if (this.G.ph === 0) this.G.seats[p.seat] = 0;
       else this.replaceWithAuto(p);
-    }
+      this.clearSeatAuth(p.seat, ptok);
+    } else if (target.seat >= 0) this.clearSeatAuth(target.seat, ptok);
     if (p) this.players.delete(p.id);
     if (token) this.ghosts.delete(token);
+    if (ptok) this.ghosts.delete(ptok);
     if (this.host === kid) this.transferHost();
     if (this.G.ph === 0) { this.G.k++; this.clearReady(); }
     this.dirty = true;
+    this.markPersist(true);
     return { ok: true, id: kid, token, name: p?.name || ghost?.name, seat: target.seat };
   }
   replaceWithAuto(p) {
@@ -255,7 +360,8 @@ export class Table {
     if (!n) return;
     const id = 'ap' + n;
     this.G.seats[p.seat] = id;
-    const g = this.ghosts.get(p.token); if (g) g.bot = id;
+    const g = (p.token && this.ghosts.get(p.token)) || (p.playerToken && this.ghosts.get(p.playerToken));
+    if (g) g.bot = id;
     p.seat = -1;
   }
   replaceWithBot(p) { this.replaceWithAuto(p); }
@@ -421,7 +527,7 @@ export class Table {
       const i = m.i | 0;
       if (i < 0) { const f = G.seats.indexOf(0), n = [1, 2, 3, 4].find(n => !G.seats.includes('bot' + n)); if (f >= 0 && n) G.seats[f] = 'bot' + n; }
       else if (i < 4 && isBot(G.seats[i])) G.seats[i] = 0;
-      G.k++; this.clearReady(); this.dirty = true; return { ok: true };
+      G.k++; this.clearReady(); this.dirty = true; this.markPersist(true); return { ok: true };
     }
     if (k === 'rd') {
       if (p.seat < 0) return { ok: false, why: '還沒入座' };
@@ -434,7 +540,7 @@ export class Table {
     }
     if (k === 'rule') {
       if (p.id !== this.owner || G.ph !== 0) return { ok: false, why: '只有桌主能改規則' };
-      G.rule = cleanRule(m.rule); G.k++; this.clearReady(); this.dirty = true; return { ok: true };
+      G.rule = cleanRule(m.rule); G.k++; this.clearReady(); this.dirty = true; this.markPersist(true); return { ok: true };
     }
     if (k === 'dh') {
       if (G.ph !== PH.dice || p.seat !== G.ds || this.rollT || G.dv || !Array.isArray(m.v)) return { ok: false, why: '現在不能搖骰' };
@@ -499,6 +605,7 @@ export class Table {
     this.dirty = true;
     this.forcePush = true;
     this.forceJson = true;
+    this.markPersist(true);
   }
   archivePayload() {
     return publicArchive(this.hist, this.roomEnded);
@@ -582,7 +689,7 @@ export class Table {
     else if (was === PH.seated) { G.ph = PH.turn; this.sim.turnOver(); this.fog.remapAll(); }
     else if (was === 2) { this.stats(); this.endWash(); G.ph = PH.build; this.sim.buildWalls(); this.gathering = true; this.fog.remapAll(); }
     else this.nextHand();
-    G.k++; this.clearReady(); this.phase(was); this.dirty = true;
+    G.k++; this.clearReady(); this.phase(was); this.dirty = true; this.markPersist(true);
   }
   startSim() { this.simOn = true; }
   setAutoStir(on, now = this.t()) {
@@ -624,7 +731,7 @@ export class Table {
     noteDeal(this.hist, E, this.X.kindOf);
     this.captureNow(PH.deal);
     this.spread(E, i => { const a = at[i]; return a ? a[0] * .17 : 0; }, .4);
-    this.dealT = this.t() + (this.fast ? 400 : seq.length * 170 + 1100); this.dirty = true; this.phase(PH.dice); this.noteChat();
+    this.dealT = this.t() + (this.fast ? 400 : seq.length * 170 + 1100); this.dirty = true; this.phase(PH.dice); this.noteChat(); this.markPersist(true);
   }
   rowOf(E, s) {
     const X = this.X, w = E.r?.w.find(x => x.s === s), show = !!w || (E.r && this.G.sh?.[s]);
@@ -678,7 +785,7 @@ export class Table {
       this.sim.go(i, [b[0], this.X.TH / 2, b[1]], this.X.qy(yaw), { d: .3, h: 2.2, then: () => this.sim.B[i].setBodyType(0, true) });
     }
   }
-  perform(s, a, v, extra) { const E = this.E; if (!this.X.act(E, s, a, v)) return false; if (a === 'd') this.throwOut(s, v, extra); this.after(); return true; }
+  perform(s, a, v, extra) { const E = this.E; if (!this.X.act(E, s, a, v)) return false; if (a === 'd') this.throwOut(s, v, extra); this.after(); this.markPersist(true); return true; }
   after() { const E = this.E; if (E.s === 'claim' || E.s === 'rob') { const all = [0, 1, 2, 3].every(p => !this.X.options(E, p)); if (!all || Object.keys(E.rs).length) this.X.resolve(E, false); } if (E.r) this.finishHand(); this.changed(); this.noteChat(); }
   finishHand() {
     const G = this.G; if (G.ph !== PH.play) return;
@@ -689,11 +796,12 @@ export class Table {
     finishRound(this.hist, { E: this.E, G, names: this.namesNow(), kindOf: this.X.kindOf, now: this.t() });
     G.histN = this.hist.rounds.length;
     this.clearReady();
+    this.markPersist(true);
   }
   bloom(now, wait) {
     const G = this.G, E = this.E, ev = this.X.flowerStep(E);
     if (ev?.[0] === 'show') { G.fx = [(G.fx?.[0] || 0) + 1, ev[1], ...ev[2].map(this.X.kindOf)]; this.sim.S.hits += 3; this.sim.S.loud = .7; }
-    if (E.r && G.ph === PH.play) this.finishHand(); this.changed(); this.noteChat();
+    if (E.r && G.ph === PH.play) this.finishHand(); this.changed(); this.noteChat(); this.markPersist(true);
     this.dealT = now + (this.fast ? 80 : (ev ? (ev[0] === 'show' ? wait + 250 : wait - 150) : 100));
   }
   nextHand() {
@@ -788,7 +896,7 @@ export class Table {
       const claimAge = now - this.claimT;
       if (claimAge < (this.fast ? 20 : 850)) return; let ch = false;
       for (let s = 0; s < 4; s++) if (robot(s) && !this.mindlessSeat(s)) { const b = X.bot(E, s); if (b) ch = X.act(E, s, ...b) || ch; }
-      if (X.resolve(E, claimAge > this.claimLimitMs())) { this.claimKey = ''; if (E.r) this.finishHand(); this.changed(); } else if (ch) this.dirty = true;
+      if (X.resolve(E, claimAge > this.claimLimitMs())) { this.claimKey = ''; if (E.r) this.finishHand(); this.changed(); this.markPersist(true); } else if (ch) this.dirty = true;
     }
   }
   needsSim() {
@@ -1007,6 +1115,12 @@ export class Table {
     if (n) this.dirty = true;
   }
   tick(dt = 1 / 60) {
+    if (this.timersFrozen) {
+      if (this.G.ph !== PH.look && this.G.ph !== PH.done) {
+        try { this.sim.read(this.P); } catch {}
+      }
+      return false;
+    }
     const now = this.t(), G = this.G, X = this.X;
     if (this.roomEnded) return false;
     for (const p of this.players.values()) {
@@ -1064,15 +1178,17 @@ export class Table {
             this.sim.read(this.P); this.snapWalls(); this.sim.load(this.P); this.sim.table(); this.goal = {}; this.loose = {}; this.gathering = false;
             const { order } = wallSlots(X, this.P); this.wallOrder = order; const c = commitWall(order); this.hash = c.hash; this.salt = c.salt; this.proof = null;
             noteWall(this.hist, this.hash); this.captureNow(PH.build);
-            this.fog.remapAll();
+            this.fog.remapAll(); this.markPersist(true);
             if (G.m && !G.m.re) this.askDice('open', G.m.dl); else this.askDice('boss', 0);
           } else if (G.ph === PH.clear) { G.ph = PH.stir; this.washT = now; this.idle = {}; G.st = [0, 0, 0]; this.sim.release(X.WINDS); this.beginStir(); this.fog.remapAll(); }
           else if (G.ph === PH.line) { this.sim.table(); this.askDice('pos', this.nextHuman(0)); }
           else if (G.ph === PH.open) {
             const n = [0, 0, 0, 0]; G.pk.forEach((w, i) => { if (w >= 0 && G.seats[i]) n[w] = G.seats[i]; });
             for (const p of this.players.values()) { const ns = n.indexOf(p.id); p.seat = ns; }
+            this.remapSeatAuth(G.pk);
+            for (const g of this.ghosts.values()) { const ns = n.indexOf(g.id); if (ns >= 0) g.seat = ns; }
             if (G.m) { const c = [0, 0, 0, 0]; G.pk.forEach((w, i) => { if (w >= 0) c[w] = G.m.sc[i]; }); G.m = { ...G.m, sc: c, dl: -1 }; }
-            G.seats = n; G.ph = PH.seated; G.k++; this.sim.seatWinds(G.pk); this.clearReady();
+            G.seats = n; G.ph = PH.seated; G.k++; this.sim.seatWinds(G.pk); this.clearReady(); this.markPersist(true);
           }
           if (G.ph === PH.wash) { G.st = [0, 0, 0]; }
           this.dirty = true;
@@ -1214,7 +1330,9 @@ export class Table {
       decisionTimer: this.decisionTimer(),
       serverNow: this.t(),
       hist: publicHistMeta(this.hist, this.roomEnded),
-      roomEnded: this.roomEnded ? 1 : 0
+      roomEnded: this.roomEnded ? 1 : 0,
+      playerToken: p?.playerToken || '',
+      ended: this.roomEnded ? 1 : 0
     };
   }
   snapshots(lite) {
@@ -1236,14 +1354,133 @@ export class Table {
     return this.roomEnded && this.hist.endedAt && now - this.hist.endedAt > ttl;
   }
   closeIfDeserted() {
+    if (this.roomEnded) {
+      const humans = [...this.players.values()].filter(p => !p.gone);
+      return humans.length === 0;
+    }
     const humans = [...this.players.values()].filter(p => !p.gone);
     const pending = [...this.ghosts.values()];
+    if (this.timersFrozen && (pending.length || this.seatAuth.some(Boolean))) return false;
     if (humans.length === 0 && pending.length === 0) return true;
     if (humans.length === 0 && pending.every(g => {
       const p = this.players.get(g.id); return !p || (p.disc && this.t() - p.disc > this.graceT + 5000);
     }) && this.G.ph === 0) return true;
+    if (humans.length === 0 && this.lastActiveAt && this.now() - this.lastActiveAt > 24 * 60 * 60 * 1000) return true;
     return false;
   }
+  exportState() {
+    const players = [...this.players.values()].map(p => ({
+      id: p.id, token: p.token, playerToken: p.playerToken || '', name: p.name, seat: p.seat,
+      away: !!p.away, gone: !!p.gone, rd: p.rd || 0, disc: p.disc || 0, ord: p.ord || 0,
+      voice: p.voice, autoplay: !!p.autoplay, memoryId: p.memoryId || '', memoryEnabled: p.memoryEnabled !== false
+    }));
+    const ghosts = [...this.ghosts.entries()].map(([tok, g]) => [tok, { ...g }]);
+    return {
+      v: 1,
+      code: this.code,
+      savedAt: this.now(),
+      lastActiveAt: this.lastActiveAt || this.now(),
+      ended: !!this.roomEnded,
+      roomEnded: !!this.roomEnded,
+      roomEndWhy: this.roomEndWhy || '',
+      G: this.G,
+      E: this.E,
+      P: Array.from(this.P),
+      players, ghosts,
+      seatAuth: this.seatAuth,
+      host: this.host,
+      ord: this.ord,
+      kicked: [...this.kicked],
+      hash: this.hash, salt: this.salt, wallOrder: this.wallOrder, proof: this.proof,
+      gathering: !!this.gathering,
+      timers: {
+        washT: this.washT, rollT: this.rollT, askT: this.askT, gotT: this.gotT, dealT: this.dealT,
+        stepT: this.stepT, pickT: this.pickT, openT: this.openT, claimT: this.claimT, claimKey: this.claimKey,
+        autoT0: this.autoT0, endT: this.endT || 0, autoStir: !!this.autoStir
+      },
+      washFace: Array.from(this.washFace || []),
+      goal: this.goal, loose: this.loose,
+      hist: serializeHistory(this.hist)
+    };
+  }
+  applySnapshot(data) {
+    if (!data || typeof data !== 'object') return false;
+    this.G = data.G || this.G;
+    this.E = data.E || null;
+    if (Array.isArray(data.P) && data.P.length === this.P.length) this.P.set(data.P);
+    this.host = data.host || null;
+    this.ord = data.ord || 0;
+    this.kicked = new Set(data.kicked || []);
+    this.seatAuth = Array.isArray(data.seatAuth) ? data.seatAuth.slice(0, 4) : [null, null, null, null];
+    while (this.seatAuth.length < 4) this.seatAuth.push(null);
+    this.hash = data.hash || null; this.salt = data.salt || null; this.wallOrder = data.wallOrder || null; this.proof = data.proof || null;
+    this.gathering = !!data.gathering;
+    this.goal = data.goal || {}; this.loose = data.loose || {};
+    const tm = data.timers || {};
+    this.washT = tm.washT || 0; this.rollT = tm.rollT || 0; this.askT = tm.askT || 0; this.gotT = tm.gotT || 0;
+    this.dealT = tm.dealT || 0; this.stepT = tm.stepT || 0; this.pickT = tm.pickT || 0; this.openT = tm.openT || 0;
+    this.claimT = tm.claimT || 0; this.claimKey = tm.claimKey || ''; this.autoT0 = tm.autoT0 || 0; this.endT = tm.endT || 0;
+    this.autoStir = !!tm.autoStir;
+    if (Array.isArray(data.washFace) && data.washFace.length === 144) this.washFace.set(data.washFace);
+    this.hist = restoreHistory(data.hist, makeHistory);
+    this.roomEnded = !!data.roomEnded; this.roomEndWhy = data.roomEndWhy || '';
+    this.lastActiveAt = data.lastActiveAt || data.savedAt || this.now();
+    this.players = new Map();
+    this.ghosts = new Map();
+    const now = this.t();
+    for (const raw of data.players || []) {
+      const p = {
+        id: raw.id, token: raw.token, playerToken: raw.playerToken || '', name: raw.name, seat: raw.seat,
+        away: true, gone: true, rd: raw.rd || 0, hands: [0, 0], fl: [0, 0], sl: [0, 0, 0], pt: [0, 0], ab: [0, -1], act: [0],
+        lastH: [null, null], lastHT: now, disc: raw.disc || now, ws: null, ord: raw.ord || 0, voice: raw.voice,
+        autoplay: false, memoryId: raw.memoryId || '', memoryEnabled: raw.memoryEnabled !== false
+      };
+      this.players.set(p.id, p);
+    }
+    for (const [tok, g] of data.ghosts || []) this.ghosts.set(tok, { ...g });
+    for (let s = 0; s < 4; s++) {
+      const auth = this.seatAuth[s];
+      if (!auth?.playerToken) continue;
+      if (this.kicked.has(auth.playerToken)) continue;
+      const id = this.G.seats[s];
+      let p = [...this.players.values()].find(x => x.playerToken && tokensEqual(x.playerToken, auth.playerToken))
+        || (id && !isCpu(id) ? this.players.get(id) : null);
+      if (!p) {
+        p = {
+          id: auth.id || ('ghost' + s), token: auth.token || auth.playerToken, playerToken: auth.playerToken,
+          name: auth.name || '牌友', seat: s, away: true, gone: true, rd: 0, hands: [0, 0], fl: [0, 0], sl: [0, 0, 0],
+          pt: [0, 0], ab: [0, -1], act: [0], lastH: [null, null], lastHT: now, disc: now, ws: null, ord: auth.ord || ++this.ord,
+          voice: auth.voice, autoplay: false, memoryId: '', memoryEnabled: true
+        };
+        this.players.set(p.id, p);
+      }
+      p.gone = true; p.away = true; p.ws = null; p.disc = p.disc || now; p.playerToken = auth.playerToken;
+      if (p.seat !== s) p.seat = isAuto(this.G.seats[s]) ? -1 : s;
+      this.rememberGhost(p);
+      if (this.G.ph !== 0 && !isCpu(this.G.seats[s]) && this.G.seats[s]) this.replaceWithAuto(p);
+    }
+    try { this.sim.load(this.P); } catch {}
+    const ph = this.G.ph;
+    if (ph === PH.wash) this.beginWash();
+    else if (ph === PH.stir) this.beginStir();
+    else if (ph === PH.play || ph === PH.deal || ph === PH.end) {
+      try { this.sim.table(this.E?.d || []); } catch {}
+    } else {
+      try { this.sim.release(); } catch {}
+    }
+    try { this.sim.read(this.P); } catch {}
+    this.fog.remapAll();
+    this.freezeTimers(data.savedAt || this.now());
+    this.dirty = true; this.forcePush = true; this.forceJson = true;
+    this.persistKey = false; this.persistSoft = false;
+    return true;
+  }
+}
+
+export function restoreTable(X, data, opts = {}) {
+  const tb = new Table(X, data.code, opts);
+  tb.applySnapshot(data);
+  return tb;
 }
 
 export { isBot, isAuto, isCpu, nick, synthId };
