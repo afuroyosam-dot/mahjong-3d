@@ -1,6 +1,6 @@
 /* 報牌播放：喚醒 AudioContext、卡住的片段不可永遠堵住佇列，結束後還原音量。 */
 export const VOICE_WATCHDOG_MS = 2800;
-export const VOICE_LOAD_TIMEOUT_MS = 1800;
+export const VOICE_LOAD_TIMEOUT_MS = 4000;
 
 export function audioNeedsResume(state) {
   return state === 'suspended' || state === 'interrupted';

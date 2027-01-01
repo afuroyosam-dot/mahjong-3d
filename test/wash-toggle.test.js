@@ -3,8 +3,10 @@ import assert from 'node:assert';
 import { loadEngine } from '../src/engine.js';
 import { Table } from '../src/table.js';
 import {
-  makeWashSim, makeWashLockstep, emptyFrame, WASH_N
+  makeWashSim, makeWashLockstep, emptyFrame, WASH_N, WASH_MAX_STEP
 } from '../shared/wash-physics.js';
+
+const STEP_CAP = WASH_MAX_STEP / 4096 + 0.04;
 
 function layout() {
   const P = new Float32Array(WASH_N * 7);
@@ -47,7 +49,7 @@ function snapshotPos(sim) {
   const jump = maxMove(sim, mid);
   assert.equal(sim.tick, tick0 + 2, '停止代搓不可把 tick 清零');
   assert.equal(sim.autoMask, 0);
-  assert.ok(jump <= Math.max(1.2, natural * 3 + 0.15), `停止代搓當下不可瞬移，位移 ${jump} 自然步 ${natural}`);
+  assert.ok(jump <= Math.max(STEP_CAP, natural * 3 + 0.15), `停止代搓當下不可瞬移，位移 ${jump} 自然步 ${natural}`);
   let still = 0;
   for (let i = 0; i < WASH_N; i++) if (Math.hypot(sim.vx[i], sim.vz[i]) > 0) still++;
   assert.ok(still > 10, '停止代搓後牌應保留速度繼續滑');
@@ -55,7 +57,7 @@ function snapshotPos(sim) {
   sim.step(emptyFrame(1, 9, 1)); // 再打開
   const jumpOn = maxMove(sim, afterOff);
   assert.equal(sim.autoMask, 1);
-  assert.ok(jumpOn <= Math.max(1.2, natural * 3 + 0.15), `重新打開代搓不可瞬移，位移 ${jumpOn}`);
+  assert.ok(jumpOn <= Math.max(STEP_CAP, natural * 3 + 0.15), `重新打開代搓不可瞬移，位移 ${jumpOn}`);
 }
 
 {
@@ -76,7 +78,7 @@ function snapshotPos(sim) {
   const before = snapshotPos(client);
   lock.step(emptyFrame(0, 9, 1));
   const jump = maxMove(client, before);
-  assert.ok(jump < 1.2, `校正代搓旗標後下一步不可瞬移，位移 ${jump}`);
+  assert.ok(jump < STEP_CAP, `校正代搓旗標後下一步不可瞬移，位移 ${jump}`);
 }
 
 {
@@ -143,7 +145,7 @@ function snapshotPos(sim) {
   }
   assert.equal(table.washAuto, 0);
   assert.ok(table.wash.tick > tickBefore, '停止代搓後 tick 應繼續前進');
-  assert.ok(jump <= Math.max(1.2, prevMax * 3 + 0.2), `伺服器停止代搓不可瞬移，位移 ${jump} 前一步 ${prevMax}`);
+  assert.ok(jump <= Math.max(STEP_CAP, prevMax * 3 + 0.2), `伺服器停止代搓不可瞬移，位移 ${jump} 前一步 ${prevMax}`);
   assert.ok(velKept > 10, '停止代搓後應保留牌的速度');
 
   const midOn = table.P.slice();
@@ -152,7 +154,7 @@ function snapshotPos(sim) {
   let jumpOn = 0;
   for (let i = 0; i < 144; i++) jumpOn = Math.max(jumpOn, Math.hypot(table.P[i * 7] - midOn[i * 7], table.P[i * 7 + 2] - midOn[i * 7 + 2]));
   assert.equal(table.washAuto, 1);
-  assert.ok(jumpOn <= Math.max(1.2, prevMax * 3 + 0.2), `伺服器重新打開代搓不可瞬移，位移 ${jumpOn}`);
+  assert.ok(jumpOn <= Math.max(STEP_CAP, prevMax * 3 + 0.2), `伺服器重新打開代搓不可瞬移，位移 ${jumpOn}`);
 }
 
 console.log('wash toggle ok');

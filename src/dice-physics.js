@@ -1,8 +1,9 @@
 /* 骰子投擲、手中搖動、桌心圍欄。點數仍只由物理靜止後朝上的面決定。 */
-export const DICE_ARENA = 16.5;
+export const DICE_ARENA = 11.6;
 export const DICE_THROW_MIN = 52;
 export const DICE_THROW_MAX = 96;
-export const DICE_POS_LIM = 13;
+export const DICE_POS_LIM = 9.0;
+const DICE_WALL_YAW = 27 * Math.PI / 180;
 export const DICE_REST = 0.46;
 export const DICE_SPIN_DAMP = 0.72;
 export const DICE_HOLD_Y = 4.15;
@@ -25,7 +26,12 @@ export function clampDiceThrow(x, z, vx, vz) {
 }
 
 export function diceInArena(x, z, pad = 0) {
-  return Math.abs(x) <= DICE_ARENA + pad && Math.abs(z) <= DICE_ARENA + pad;
+  const lim = DICE_ARENA + pad;
+  for (let s = 0; s < 4; s++) {
+    const th = s * Math.PI / 2 + DICE_WALL_YAW, n = Math.sin(th), c = Math.cos(th);
+    if (x * n + z * c > lim) return false;
+  }
+  return true;
 }
 
 export function containDiceState(t, v, w) {
@@ -34,10 +40,25 @@ export function containDiceState(t, v, w) {
   let vx = v.x, vy = v.y, vz = v.z;
   let wx = w.x, wy = w.y, wz = w.z;
   let hit = 0;
-  if (x > lim) { x = lim; if (vx > 0) vx = -Math.abs(vx) * DICE_REST; hit = 1; }
-  else if (x < -lim) { x = -lim; if (vx < 0) vx = Math.abs(vx) * DICE_REST; hit = 1; }
-  if (z > lim) { z = lim; if (vz > 0) vz = -Math.abs(vz) * DICE_REST; hit = 1; }
-  else if (z < -lim) { z = -lim; if (vz < 0) vz = Math.abs(vz) * DICE_REST; hit = 1; }
+  for (let k = 0; k < 3; k++) {
+    for (let s = 0; s < 4; s++) {
+      const th = s * Math.PI / 2 + DICE_WALL_YAW, n = Math.sin(th), c = Math.cos(th);
+      const o = x * n + z * c;
+      if (o > lim) {
+        const over = o - lim;
+        x -= over * n; z -= over * c;
+        const vn = vx * n + vz * c;
+        if (vn > 0) { vx -= (1 + DICE_REST) * vn * n; vz -= (1 + DICE_REST) * vn * c; }
+        hit = 1;
+      } else if (o < -lim) {
+        const over = -lim - o;
+        x += over * n; z += over * c;
+        const vn = vx * n + vz * c;
+        if (vn < 0) { vx -= (1 + DICE_REST) * vn * n; vz -= (1 + DICE_REST) * vn * c; }
+        hit = 1;
+      }
+    }
+  }
   if (y < 0.55) { y = 0.72; if (vy < 0) vy = -vy * 0.28; }
   if (y > 14) { y = 14; if (vy > 0) vy = -Math.abs(vy) * 0.22; }
   if (hit) { wx *= DICE_SPIN_DAMP; wy *= DICE_SPIN_DAMP; wz *= DICE_SPIN_DAMP; }

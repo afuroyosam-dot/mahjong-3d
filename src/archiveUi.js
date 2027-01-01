@@ -232,7 +232,10 @@ function maybeShowRoomEnd() {
   if (btn) btn.hidden = !(table && table.G && (table.G.host === table.me || table.G.owner === table.me) && !ended && table.G.ph !== 0);
   const recb = $('openrec');
   if (recb) recb.hidden = !(table?.hist?.ready?.length);
-  if (ended && !sumOpen && !maybeShowRoomEnd.seen) { maybeShowRoomEnd.seen = true; openSummary('rec'); }
+  if (ended) {
+    const res = $('res'); if (res) res.hidden = true;
+    if (!sumOpen && !maybeShowRoomEnd.seen) { maybeShowRoomEnd.seen = true; openSummary('rec'); }
+  }
   if (!ended) maybeShowRoomEnd.seen = false;
 }
 function bindSummaryUi() {

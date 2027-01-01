@@ -91,6 +91,8 @@ async function runTo(table, users, pred, max = 4000) {
   const liveArch = table.archivePayload();
   assert.equal(liveArch.rounds.length, 0, '局中總結不可含未結束的局');
   assert.equal((snap.hist.ready || []).length, 0);
+  assert.equal((snap.hist.rounds || []).length, 0, '局中快照不可含未結束局的分數差');
+  assert.ok(Array.isArray(snap.hist.stats) && snap.hist.stats.length === 4);
 
   await runTo(table, users, tb => tb.G.ph === PH.end, 5000);
   assert.equal(table.G.ph, PH.end, '應打完第一局');
@@ -105,6 +107,11 @@ async function runTo(table, users, pred, max = 4000) {
   const after = table.snapshot(users[0].id);
   assert.equal(JSON.stringify(after).includes('"blob"'), false, '快照仍不直接塞回放，改走專用接口');
   assert.deepEqual(after.hist.ready, [1]);
+  assert.equal(after.hist.rounds.length, 1, '局末快照應帶該局正負點數');
+  assert.deepEqual(after.hist.rounds[0].deltas, rec.deltas);
+  assert.equal(after.hist.stats[0].win + after.hist.stats[1].win + after.hist.stats[2].win + after.hist.stats[3].win >= 0, true);
+  assert.equal(leakScan(after.hist).hasKinds, false);
+  assert.equal(leakScan(after.hist).hasBlob, false);
 
   const host = users[0].id;
   assert.equal(table.intent(host, { k: 'endroom' }).ok, true);

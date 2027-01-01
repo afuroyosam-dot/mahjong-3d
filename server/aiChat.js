@@ -465,12 +465,16 @@ export function selectLlmProvider(env = process.env) {
 }
 
 export function aiPublicStatus(env = process.env) {
+  const tts = ttsProvider({ env });
   return {
     llmProvider: selectLlmProvider(env).provider,
-    ttsProvider: ttsProvider({ env }),
+    ttsProvider: tts,
+    ttsReady: tts !== 'none',
+    sttReady: !!env.ELEVENLABS_API_KEY,
     memoryEnabled: true,
     readyState,
-    readyAt
+    readyAt,
+    why: readyState === 'error' ? '對話模型啟動失敗，請稍後再試' : ''
   };
 }
 

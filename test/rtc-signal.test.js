@@ -40,6 +40,7 @@ try {
   assert.equal(ice.status, 200);
   const iceJson = await ice.json();
   assert.ok(Array.isArray(iceJson.iceServers) && iceJson.iceServers.length >= 2);
+  assert.equal(typeof iceJson.hasTurn, 'boolean');
 
   const a = await client(), b = await client(), c = await client();
   a.send({ t: 'join', r: 'table-1111', n: 'A' });

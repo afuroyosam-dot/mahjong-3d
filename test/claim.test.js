@@ -100,7 +100,14 @@ const payload = { k: 'a', q: table.E.q, a: action, v: action === 'chi' ? 0 : und
 const result = table.intent(claimerId, payload);
 assert.equal(result.ok, true, '真人喊牌應被接受: ' + (result.why || ''));
 assert.ok(table.E.rs[found.p], '應記下真人的喊牌');
-clock += 700;
+for (let p = 0; p < 4; p++) {
+  if (p === found.p) continue;
+  const other = X.options(table.E, p);
+  if (!other) continue;
+  const uid = table.G.seats[p];
+  if (uid && !String(uid).startsWith('bot')) table.intent(uid, { k: 'a', q: table.E.q, a: 'pass' });
+}
+clock += 900;
 table.tick(1 / 40);
 if (action === 'pon') assert.ok(table.E.m[found.p].some(m => m.t === 'p'), '碰之後應出現明刻');
 if (action === 'chi') assert.ok(table.E.m[found.p].some(m => m.t === 'c'), '吃之後應出現順子');

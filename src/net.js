@@ -21,6 +21,35 @@ window.claude = (() => {
     try { sessionStorage.setItem('mj-token', t); localStorage.setItem('mj-token', t); localStorage.setItem('mj-token-tab', tabId); } catch { try { sessionStorage.setItem('mj-token', t); } catch {} }
   };
   token = readToken();
+  const SESSION_KEY = 'mj-session';
+  const readSession = () => {
+    try {
+      const s = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+      if (s && /^\d{4}$/.test(String(s.roomCode || '')) && s.playerToken) return s;
+    } catch {}
+    return null;
+  };
+  const writeSession = s => {
+    try {
+      if (!s) { localStorage.removeItem(SESSION_KEY); return; }
+      localStorage.setItem(SESSION_KEY, JSON.stringify({
+        roomCode: String(s.roomCode || '').replace(/^table-/, ''),
+        playerToken: s.playerToken || '',
+        seat: Number.isInteger(s.seat) ? s.seat : -1,
+        nickname: s.nickname || '',
+        savedAt: s.savedAt || Date.now()
+      }));
+    } catch {}
+  };
+  const clearSession = () => { try { localStorage.removeItem(SESSION_KEY); localStorage.removeItem('mj-room'); } catch {} };
+  const sessionJoin = code => {
+    const s = readSession();
+    if (!(s && String(s.roomCode) === String(code).replace(/^table-/, '') && s.playerToken)) return {};
+    const mine = String(window.__mjName || '').trim();
+    const saved = String(s.nickname || '').trim();
+    if (mine && saved && mine !== saved) return {};
+    return { playerToken: s.playerToken };
+  };
   const post = m => { if (up) ws.send(JSON.stringify(m)); };
   const memJoin = () => {
     let mem = window.__mjMemoryId || '';
@@ -43,16 +72,23 @@ window.claude = (() => {
         me = m.id; token = m.token; writeToken(token);
         up = true; wait = 500; conn.forEach(f => f(true)); ready(true);
         post({ t: 'join', r: 'lobby' });
-        if (tableCode) post({ t: 'join', r: 'table-' + tableCode, n: window.__mjName || '', v: window.__mjVoice || '', ...memJoin() });
+        if (tableCode) post({ t: 'join', r: 'table-' + tableCode, n: window.__mjName || '', v: window.__mjVoice || '', ...memJoin(), ...sessionJoin(tableCode) });
         return;
       }
       if (m.t === 'lb') { lobbyTables = m.tables || []; lobbySubs.forEach(f => f(lobbyTables)); return; }
-      if (m.t === 'st') { lastSt = m; tableHandler?.(m); return; }
+      if (m.t === 'st') {
+        lastSt = m;
+        if (m.ended || m.roomEnded) clearSession();
+        else if (m.playerToken && (m.code || tableCode)) {
+          writeSession({ roomCode: String(m.code || tableCode).replace(/^table-/, ''), playerToken: m.playerToken, seat: m.seat, nickname: window.__mjName || '', savedAt: Date.now() });
+        }
+        tableHandler?.(m); return;
+      }
       if (m.t === 'arch' || m.t === 'replay') { archHandler?.(m); return; }
       if (m.t === 'wi' || m.t === 'wc' || m.t === 'w0' || m.t === 'wp') { washHandler?.(m); return; }
       if (m.t === 'pong') return;
-      if (m.t === 'no') { rejectHandler?.(m); return; }
-      if (m.t === 'kick') { tableCode = ''; tableHandler = null; kickHandler?.(m); post({ t: 'join', r: 'lobby' }); return; }
+      if (m.t === 'no') { if (/重連憑證/.test(m.why || '')) { clearSession(); tableCode = ''; } rejectHandler?.(m); return; }
+      if (m.t === 'kick') { tableCode = ''; tableHandler = null; clearSession(); kickHandler?.(m); post({ t: 'join', r: 'lobby' }); return; }
       if (String(m.t || '').startsWith('ai_') || String(m.t || '').startsWith('rtc_')) { rtcHandler?.(m); return; }
     };
     ws.onclose = e => {
@@ -73,7 +109,7 @@ window.claude = (() => {
     async join(n) {
       const code = String(n).replace(/^table-/, '');
       tableCode = code; lastSt = null; lastPose = null;
-      post({ t: 'join', r: 'table-' + code, n: window.__mjName || '', v: window.__mjVoice || '', ...memJoin() });
+      post({ t: 'join', r: 'table-' + code, n: window.__mjName || '', v: window.__mjVoice || '', ...memJoin(), ...sessionJoin(code) });
       return tableApi;
     }
   };
@@ -83,7 +119,7 @@ window.claude = (() => {
     async presence() {},
     onPeers() { return () => {}; },
     onConnection(f) { conn.add(f); setTimeout(() => f(up)); return () => conn.delete(f); },
-    async leave() { post({ t: 'leave' }); tableCode = ''; tableHandler = null; },
+    async leave(abandon) { post({ t: 'leave', abandon: !!abandon }); tableCode = ''; tableHandler = null; },
     send(intent) { post({ t: 'in', ...intent }); },
     kick(target) { post({ t: 'kick', ...(target && typeof target === 'object' ? target : { id: target }) }); },
     onState(f) { tableHandler = f; if (f && lastSt) f(lastSt); },
@@ -113,6 +149,7 @@ window.claude = (() => {
   };
   return {
     use: async n => n === 'room' ? (await Promise.race([first, new Promise(r => setTimeout(() => r(false), 8000))])) && lobbyApi : null,
-    me: () => me, token: () => token, table: tableApi
+    me: () => me, token: () => token, table: tableApi,
+    session: readSession, saveSession: writeSession, clearSession
   };
 })();

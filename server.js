@@ -6,8 +6,11 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { loadEngine } from './src/engine.js';
-import { Table, nick } from './src/table.js';
-import { iceServersFromEnv, relayRtc, micSnapshot, dropSeat, humanSeatOf } from './server/rtc.js';
+import { Table, nick, restoreTable } from './src/table.js';
+import {
+  roomDataDir, loadRoomSnapshots, saveRoomSnapshot, deleteRoomSnapshot, pruneRoomSnapshots, ROOM_TTL_MS
+} from './server/roomStore.js';
+import { iceServersFromEnv, resolveIceServers, hasTurnServer, relayRtc, micSnapshot, dropSeat, humanSeatOf } from './server/rtc.js';
 import { makeDirector, warmupLlm, aiPublicStatus, requestAiWarmup, setAiChatDemand } from './server/aiChat.js';
 import { transcribeScribe } from './server/tts.js';
 import {
@@ -18,14 +21,17 @@ import { publicTemplateCatalog, defaultRoster, BANTER_LEVELS, validateRoster } f
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const PORT = process.env.PORT || 3000;
 const ORIGIN = (process.env.ORIGIN || '').split(',').filter(Boolean);
-const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.mp3': 'audio/mpeg' };
+const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.mp3': 'audio/mpeg', '.ico': 'image/png' };
 const MAX_MSG = 64 * 1024, ROOM = /^(lobby|table-\d{4})$/;
 const FAST = process.env.MJ_FAST === '1';
 const director = makeDirector();
 const STT_MAX = 1500 * 1024;
 
-const X = await loadEngine();
+let X = null;
+let resolveEngine;
+const engineReady = new Promise(r => { resolveEngine = r; });
 const tables = new Map();
+const ROOM_DIR = roomDataDir();
 const archives = new Map();
 const ARCHIVE_TTL = 45 * 60 * 1000;
 const users = new Map();
@@ -68,7 +74,8 @@ const server = http.createServer(async (q, s) => {
     return;
   }
   if (p === '/api/rtc-config') {
-    s.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' }).end(JSON.stringify({ iceServers: iceServersFromEnv() }));
+    const iceServers = await resolveIceServers();
+    s.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' }).end(JSON.stringify({ iceServers, hasTurn: hasTurnServer(iceServers) }));
     return;
   }
   if (p === '/api/ai-status') {
@@ -150,13 +157,17 @@ const server = http.createServer(async (q, s) => {
   if (p === '/api/stt') {
     if (q.method !== 'POST') { s.writeHead(405).end(); return; }
     try {
+      if (!process.env.ELEVENLABS_API_KEY) {
+        s.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' }).end(JSON.stringify({ text: '', ok: false, why: '語音辨識尚未設定' }));
+        return;
+      }
       const buf = await readBody(q, STT_MAX);
       const mime = q.headers['content-type'] || 'audio/webm';
       console.log('[aiChat] stt recv', { mime, bytes: buf.length });
       const text = await transcribeScribe(buf, mime);
-      s.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' }).end(JSON.stringify({ text: text || '' }));
+      s.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' }).end(JSON.stringify({ text: text || '', ok: true }));
     } catch {
-      s.writeHead(400, { 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify({ text: '' }));
+      s.writeHead(400, { 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify({ text: '', ok: false, why: '語音辨識失敗' }));
     }
     return;
   }
@@ -165,12 +176,19 @@ const server = http.createServer(async (q, s) => {
   fs.readFile(f, (e, b) => {
     if (e) { s.writeHead(404).end('Not found'); return; }
     const ext = path.extname(f), voice = p === '/voices' || p.startsWith('/voices/');
-    const cache = voice ? (voiceV ? 'public, max-age=31536000, immutable' : 'public, max-age=0, must-revalidate') : 'no-cache';
-    s.writeHead(200, { 'content-type': TYPE[ext] || (ext === '.mp3' ? 'audio/mpeg' : 'application/octet-stream'), 'cache-control': cache, 'x-content-type-options': 'nosniff' }).end(b);
+    const cache = p === '/sw.js' || p === '/manifest.webmanifest' ? 'no-cache' : voice ? (voiceV ? 'public, max-age=31536000, immutable' : 'public, max-age=0, must-revalidate') : 'no-cache';
+    const headers = { 'content-type': TYPE[ext] || (ext === '.mp3' ? 'audio/mpeg' : 'application/octet-stream'), 'cache-control': cache, 'x-content-type-options': 'nosniff' };
+    if (p === '/sw.js') headers['service-worker-allowed'] = '/';
+    s.writeHead(200, headers).end(b);
   });
 });
 
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_MSG, verifyClient: ({ origin }) => !ORIGIN.length || ORIGIN.includes(origin) });
+const earlySockets = [];
+let attachSocket = null;
+wss.on('connection', ws => { if (attachSocket) attachSocket(ws); else earlySockets.push(ws); });
+server.listen(PORT, '0.0.0.0', () => console.log(`手洗麻將：http://localhost:${PORT}`));
+X = await loadEngine();
 
 function send(u, obj) { if (u?.ws?.readyState === 1) try { if (u.ws.bufferedAmount > 512000 && obj?.t === 'st') return; u.ws.send(JSON.stringify(obj)); } catch {} }
 function sendBin(u, buf) { if (u?.ws?.readyState === 1 && buf) try { if (u.ws.bufferedAmount > 512000) return; u.ws.send(buf); } catch {} }
@@ -265,17 +283,47 @@ function sweepArchives() {
   const now = Date.now();
   for (const [code, a] of archives) if (now - a.at > ARCHIVE_TTL) archives.delete(code);
 }
+function persistTable(tb, force = false) {
+  if (!ROOM_DIR || !tb) return;
+  if (tb.roomEnded) { deleteRoomSnapshot(ROOM_DIR, tb.code); tb.persistKey = false; tb.persistSoft = false; return; }
+  const now = Date.now();
+  if (!force && !tb.persistKey && !(tb.persistSoft && now - (tb.lastPersist || 0) >= 600)) return;
+  if (!force && tb.persistKey && now - (tb.lastPersist || 0) < 40 && tb.lastPersist) {
+    tb.persistSoft = true;
+    return;
+  }
+  try {
+    saveRoomSnapshot(ROOM_DIR, tb.exportState());
+    tb.lastPersist = now; tb.persistKey = false; tb.persistSoft = false;
+  } catch (e) { console.error('[rooms] persist failed', e?.message || e); }
+}
+function persistAll() { for (const tb of tables.values()) persistTable(tb, true); }
+function restoreRooms() {
+  if (!ROOM_DIR) return;
+  pruneRoomSnapshots(ROOM_DIR);
+  for (const snap of loadRoomSnapshots(ROOM_DIR)) {
+    try {
+      const tb = restoreTable(X, snap, { fast: FAST });
+      const code = String(tb.code).startsWith('table-') ? tb.code : ('table-' + String(tb.code).replace(/^table-/, ''));
+      tb.code = code;
+      tables.set(code, tb);
+    } catch (e) { console.error('[rooms] restore failed', snap?.code, e?.message || e); }
+  }
+}
 function ensureTable(code) {
   let tb = tables.get(code);
-  if (!tb) { tb = new Table(X, code, { fast: FAST }); tables.set(code, tb); }
+  if (!tb) { tb = new Table(X, code, { fast: FAST }); tables.set(code, tb); persistTable(tb, true); }
   return tb;
 }
+restoreRooms();
+resolveEngine();
 
-wss.on('connection', ws => {
+attachSocket = ws => {
   let u = null, bucket = 120, last = Date.now();
   ws.alive = true; ws.on('pong', () => ws.alive = true); ws.on('error', () => {});
   const early = setTimeout(() => u || ws.terminate(), 5000);
-  ws.on('message', raw => {
+  ws.on('message', async raw => {
+    await engineReady;
     const now = Date.now(); bucket = Math.min(120, bucket + (now - last) * .08); last = now;
     let m; try { m = JSON.parse(raw); } catch { return; } if (!m || typeof m !== 'object') return;
     const flood = m.t === 'in' && (m.k === 'h' || m.k === 'wi');
@@ -289,17 +337,18 @@ wss.on('connection', ws => {
       send(u, { t: 'hi', id: u.id, token: u.token });
       if (u.table && tables.has(u.table)) {
         const tb = tables.get(u.table);
-        if (tb.isKicked(u)) {
+      if (tb.isKicked(u)) {
+        u.table = null; lobby.add(u.id);
+        send(u, { t: 'kick', why: '你已被房主移出牌桌' });
+        send(u, lobbyState());
+      } else {
+        if (!tb.join(u, u.name, u.voice)) {
           u.table = null; lobby.add(u.id);
-          send(u, { t: 'kick', why: '你已被房主移出牌桌' });
+          if (u.playerToken && !tb.hasPlayerToken(u.playerToken)) send(u, { t: 'no', why: '重連憑證無效' });
+          else send(u, { t: 'kick', why: '你已被房主移出牌桌' });
           send(u, lobbyState());
-        } else {
-          if (!tb.join(u, u.name, u.voice)) {
-            u.table = null; lobby.add(u.id);
-            send(u, { t: 'kick', why: '你已被房主移出牌桌' });
-            send(u, lobbyState());
-          } else { send(u, tb.snapshot(u.id)); send(u, micSnapshot(tb)); bumpTable(tb); }
-        }
+        } else { send(u, tb.snapshot(u.id)); send(u, micSnapshot(tb)); bumpTable(tb); persistTable(tb, true); }
+      }
       }
       return;
     }
@@ -317,6 +366,8 @@ wss.on('connection', ws => {
       if (memId) u.memoryId = memId;
       if (m.memOn !== undefined) u.memoryEnabled = !(m.memOn === false || m.memOn === 0 || m.memOn === '0');
       else if (u.memoryEnabled == null) u.memoryEnabled = true;
+      const ptok = typeof m.playerToken === 'string' ? m.playerToken : (typeof m.ptok === 'string' ? m.ptok : '');
+      if (ptok) u.playerToken = ptok;
       if (tb.isKicked(u)) {
         u.table = null; lobby.add(u.id);
         send(u, { t: 'kick', why: '你已被房主移出牌桌', code });
@@ -326,14 +377,18 @@ wss.on('connection', ws => {
       u.table = code;
       if (!tb.join(u, u.name, m.v || m.voice || u.voice)) {
         u.table = null; lobby.add(u.id);
-        send(u, { t: 'kick', why: '你已被房主移出牌桌', code });
+        if (u.playerToken && !tb.hasPlayerToken(u.playerToken)) send(u, { t: 'no', why: '重連憑證無效', code });
+        else send(u, { t: 'kick', why: '你已被房主移出牌桌', code });
         send(u, lobbyState());
         return;
       }
+      const seated = tb.players.get(u.id);
+      if (seated?.playerToken) u.playerToken = seated.playerToken;
       lobby.delete(u.id);
       send(u, tb.snapshot(u.id));
       send(u, micSnapshot(tb));
       bumpTable(tb);
+      persistTable(tb, true);
       castLobby();
       if (u.aiChatOn && !u.aiChatCounted) { setAiChatDemand(true); u.aiChatCounted = true; }
       if (u.aiChatOn) warmupLlm().catch(() => {});
@@ -343,8 +398,9 @@ wss.on('connection', ws => {
       if (u.table) {
         const tb = tables.get(u.table);
         dropVoice(tb, u.id);
-        tb?.leave(u.id, true);
+        tb?.leave(u.id, true, { abandon: !!m.abandon });
         bumpTable(tb);
+        persistTable(tb, true);
         u.table = null; castLobby();
       }
       if (u.aiChatCounted) { setAiChatDemand(false); u.aiChatCounted = false; }
@@ -366,7 +422,7 @@ wss.on('connection', ws => {
           }
           if (r.seat >= 0) castTable(tb, dropSeat(tb, r.seat));
         }
-        bumpTable(tb); castLobby();
+        bumpTable(tb); persistTable(tb, true); castLobby();
         if (u.table) send(u, tb.snapshot(u.id));
       }
       return;
@@ -442,6 +498,7 @@ wss.on('connection', ws => {
           tb.prepareFog();
           send(u, tb.snapshot(u.id, tb._hide, tb.poseStreaming()));
           bumpTable(tb);
+          persistTable(tb, m.k !== 'h' && m.k !== 'wi');
         }
       }
     }
@@ -452,7 +509,7 @@ wss.on('connection', ws => {
     u.ws = null; lobby.delete(u.id);
     if (u.aiChatCounted) { setAiChatDemand(false); u.aiChatCounted = false; }
     u.aiChatOn = false;
-    if (u.table) { const tb = tables.get(u.table); dropVoice(tb, u.id); tb?.leave(u.id, false); bumpTable(tb); }
+    if (u.table) { const tb = tables.get(u.table); dropVoice(tb, u.id); tb?.leave(u.id, false); bumpTable(tb); persistTable(tb, true); }
     u.bye = setTimeout(() => {
       const tb = u.table && tables.get(u.table);
       if (tb) {
@@ -463,7 +520,9 @@ wss.on('connection', ws => {
       }
     }, 1000);
   });
-});
+};
+for (const ws of earlySockets) attachSocket(ws);
+earlySockets.length = 0;
 
 setInterval(() => {
   const dt = FAST ? 1 / 20 : 1 / 40;
@@ -477,8 +536,11 @@ setInterval(() => {
     });
     if (aiOn) for (const ev of evs) director.onGameEvent(tb, ev, payload => castTable(tb, payload)).catch(() => {});
     if (tb.archiveExpired?.()) { archives.delete(code); }
+    persistTable(tb);
     if (tb.closeIfDeserted()) {
       if (tb.roomEnded) stashArchive(tb);
+      persistTable(tb, true);
+      if (ROOM_DIR && (tb.roomEnded || tb.G.ph === 0)) deleteRoomSnapshot(ROOM_DIR, tb.code);
       director.drop(code); tables.delete(code); castLobby(); continue;
     }
     const sim = tb.needsSim();
@@ -492,7 +554,7 @@ setInterval(() => {
 
 setInterval(() => { for (const ws of wss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.ping(); } }, 10000);
 setInterval(sweepArchives, 60 * 1000);
-
-server.listen(PORT, '0.0.0.0', () => console.log(`手洗麻將：http://localhost:${PORT}`));
+setInterval(() => { if (ROOM_DIR) pruneRoomSnapshots(ROOM_DIR, Date.now(), ROOM_TTL_MS); persistAll(); }, 15 * 1000);
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { persistAll(); process.exit(0); });
 
 export { tables, users, archives };

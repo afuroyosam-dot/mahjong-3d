@@ -6,7 +6,8 @@ const LAY_FLAT_O = 26.55;
 const LAY_FLAT_O1 = 24.55;
 const LAY_FLAT_O2 = 28.55;
 const LAY_FLAT_U = 16.15;
-const LAY_WALL_O = 20;
+const LAY_FLAT_U_SHIFT = 8;
+const LAY_WALL_O = 14.5;
 const LAY_WALL_HALF_O = 1.86;
 const LAY_SIDE_INNER = 18.14;
 const LAY_HAND_PITCH = 2.78;
@@ -119,7 +120,7 @@ function layoutRow(E, s, opt) {
     const list = rows[r];
     if (!list.length) continue;
     const u0 = Math.min(...list.map(t => t.u)), u1 = Math.max(...list.map(t => t.u));
-    const shift = -((u0 + u1) / 2);
+    const shift = -((u0 + u1) / 2) + LAY_FLAT_U_SHIFT;
     const o = usedRows === 1 ? LAY_FLAT_O : (r === 0 ? LAY_FLAT_O1 : LAY_FLAT_O2);
     for (const t of list) put(t.id, t.u + shift, t.y, t.q, o, t.kind, t.stack);
   }
@@ -167,16 +168,12 @@ function stackedPair(a, b) {
 
 function wallTilesForSeat(seat) {
   const tiles = [];
-  const th = seat * Math.PI / 2, c = Math.cos(th), n = Math.sin(th);
-  const q = layQmul(layQy(th), LAY_DOWN);
   for (let j = 0; j < 18; j++) {
-    const u = (j - 8.5) * 2.72 + 6.5;
     for (const up of [0, 1]) {
-      const o = LAY_WALL_O;
+      const w = wallPose(seat, j, up);
       tiles.push({
         i: seat * 36 + j * 2 + up,
-        p: [u * c + o * n, up ? LAY_TH * 1.5 : LAY_TH / 2, -u * n + o * c],
-        q, u, o, y: up ? LAY_TH * 1.5 : LAY_TH / 2, kind: 'wall', stack: !!up, seat
+        p: w.p, q: w.q, u: w.u, o: w.o, y: w.p[1], kind: 'wall', stack: !!up, seat
       });
     }
   }
@@ -197,17 +194,17 @@ function layoutHits(tiles, scaleOf) {
 
 function railHits(tiles) {
   const bad = [];
+  const walls = [0, 1, 2, 3].flatMap(s => wallTilesForSeat(s));
   for (const t of tiles) {
     const reach = Math.max(Math.abs(t.p[0]), Math.abs(t.p[2])) + LAY_TW / 2;
-    if (Math.abs(t.u) > LAY_U_LIM + 0.02) bad.push(t);
+    if (t.kind !== 'wall' && Math.abs(t.u) > LAY_U_LIM + 0.02) bad.push(t);
     const standing = (t.kind === 'hand' || t.kind === 'drawn') && t.y > 1.6;
     const outer = standing ? 1.22 : LAY_TL / 2;
-    const inner = standing ? 1.22 : LAY_TL / 2;
     if (t.kind !== 'wall' && t.o + outer > 34.92) bad.push(t);
-    if (t.kind !== 'wall' && t.o - inner < LAY_WALL_O + LAY_WALL_HALF_O + 0.35) bad.push(t);
-    if ((t.kind === 'flower' || t.kind === 'meld' || t.kind === 'ankong') && Math.abs(t.u) + LAY_TW / 2 > LAY_SIDE_INNER - 0.28) bad.push(t);
-    if ((t.kind === 'flower' || t.kind === 'meld' || t.kind === 'ankong') && t.o + LAY_TL / 2 > 29.62 - 0.15 && Math.abs(t.u) + LAY_TW / 2 > LAY_SIDE_INNER - 0.28) bad.push(t);
-    void reach;
+    if (t.kind !== 'wall') {
+      for (const w of walls) if (layoutHits([t, w]).length) { bad.push(t); break; }
+    }
+    if (reach > 34.92 && t.kind === 'wall') bad.push(t);
   }
   return bad;
 }

@@ -4,13 +4,13 @@ export const WASH_HZ = 60;
 export const WASH_Q = 12;
 export const WASH_ONE = 1 << WASH_Q;
 export const WASH_TW = 2.7, WASH_TL = 3.6, WASH_TH = 2.0, WASH_HALF = 35;
-export const WASH_RP = 7.6;
+export const WASH_RP = 11.4;
 export const WASH_RING = 120;
 export const WASH_CHECK_EVERY = 45;
 export const WASH_FACE_UP = 420, WASH_FACE_DOWN = -420; // 千分之一，遲滯避免翻面閃爍
 export const ACT_NONE = 0, ACT_SLAP = 1, ACT_FLIP = 2, ACT_PINCH = 3;
-export const WASH_MAX_STEP = Math.round(1.42 * WASH_ONE); // 單 tick 位移上限，避免擠牆／重疊時瞬移
-export const WASH_MAX_SEP = Math.round(0.38 * WASH_ONE);
+export const WASH_MAX_STEP = Math.round(1.52 * WASH_ONE); // 單 tick 位移上限，避免擠牆／重疊時瞬移
+export const WASH_MAX_SEP = Math.round(0.42 * WASH_ONE);
 
 const N = WASH_N, Q = WASH_Q, ONE = WASH_ONE;
 const REST_Y = Math.round((WASH_TH / 2) * ONE);
@@ -21,20 +21,23 @@ const RAD = Math.round(1.62 * ONE);
 const MIN_D = RAD * 2;
 const RP_Q = Math.round(WASH_RP * ONE);
 const RP2 = RP_Q * RP_Q;
-const VMAX = 78 * ONE;
-const PALM_VMAX = 68 * ONE;
+const VMAX = 86 * ONE;
+const PALM_VMAX = 82 * ONE;
 const VR_MAX = 48; // 對應約 2.2 rad/s
 const ANG = 1024, ANG_MASK = 1023;
 const YAW_ONE = ANG; // 1024 = 2π
 const DT_NUM = 1, DT_DEN = 60;
 const CELL = Math.round(4.4 * ONE), GW = 20, GH = 20, G0 = -44 * ONE;
-const DAMP_NUM = 942, DAMP_DEN = 1000; // ~ exp(-3.55/60)
+const DAMP_NUM = 958, DAMP_DEN = 1000; // 降低滑動摩擦，讓搓過的牌繼續散開
 const ADAMP_NUM = 869, ADAMP_DEN = 1000; // ~ exp(-8.4/60)
-const SLEEP_V = Math.round(0.42 * ONE);
+const SLEEP_V = Math.round(0.28 * ONE);
 const SLEEP_VR = 2;
 const REST_VN = Math.round(1.6 * ONE);
 const EDGE_K = 54; // 桌緣回推，避免牌堆黏在木框
-const PALM_K = 410; // 掌推係數 /1000
+const PALM_K = 820; // 掌推係數 /1000
+const PALM_K_AUTO = 430;
+const PALM_HOLD = 5; // 輸入取樣較疏時，仍保持剛才的掌速
+const PALM_MIN_SP = Math.round(0.22 * ONE);
 const RESTITUTION = 120; // /1000
 const FLIP_TICKS = 22;
 const FLIP_AMP = Math.round(2.35 * ONE);
@@ -171,6 +174,10 @@ export function stirAutoHandTick(seat, seed, tick) {
   return clampHand(fromQ(qmul(COS[a], Math.round(r * ONE))), fromQ(qmul(SIN[a], Math.round(r * ONE * 0.92))));
 }
 
+export function handSlotActive(h) {
+  return Array.isArray(h) && h.length >= 2 && Number.isFinite(+h[0]) && Number.isFinite(+h[1]);
+}
+
 export function emptyInput() {
   return { active: 0, x: 0, z: 0, vx: 0, vz: 0, x2: 0, z2: 0, vx2: 0, vz2: 0, active2: 0, action: 0, ax: 0, az: 0, aid: 0, pinch: 0, pid: 0 };
 }
@@ -228,7 +235,7 @@ export function makeWashSim() {
   const flipT = new Uint8Array(N);
   const head = new Int16Array(GW * GH), next = new Int16Array(N);
   const stepX = new Int32Array(N), stepZ = new Int32Array(N);
-  const palms = Array.from({ length: 16 }, () => ({ on: 0, x: 0, z: 0, vx: 0, vz: 0, sp: 0, pinch: 0, pid: 0, cd: 0, auto: 0 }));
+  const palms = Array.from({ length: 16 }, () => ({ on: 0, x: 0, z: 0, vx: 0, vz: 0, sp: 0, pinch: 0, pid: 0, cd: 0, auto: 0, hold: 0 }));
   let tick = 0, hits = 0, flips = 0, seed = 1, gen = 0, autoMask = 0, flipUpAt = -999;
   const holdUp = new Uint8Array(N);
 
@@ -308,7 +315,10 @@ export function makeWashSim() {
     yaw.set(s.yaw); vr.set(s.vr);
     face.set(s.face); live.set(s.live); air.set(s.air); pinchBy.set(s.pinchBy);
     if (s.flipT) flipT.set(s.flipT); else flipT.fill(0);
-    for (let i = 0; i < palms.length; i++) Object.assign(palms[i], s.palms[i]);
+    for (let i = 0; i < palms.length; i++) {
+      Object.assign(palms[i], s.palms[i]);
+      if (palms[i].hold == null) palms[i].hold = 0;
+    }
   }
 
   function checksum() {
@@ -343,6 +353,17 @@ export function makeWashSim() {
     }
   }
 
+  function underMovingHuman(i) {
+    for (let p = 0; p < 8; p++) {
+      const h = palms[p];
+      if (!h.on) continue;
+      if (hypotQSafe(h.vx, h.vz) < Math.round(0.8 * ONE)) continue;
+      const dx = x[i] - h.x, dz = z[i] - h.z;
+      if (dx * dx + dz * dz <= RP2) return 1;
+    }
+    return 0;
+  }
+
   function applyPalm(p) {
     if (!p.on) return;
     const sp = hypotQSafe(p.vx, p.vz);
@@ -353,33 +374,49 @@ export function makeWashSim() {
       vx[i] = p.vx; vz[i] = p.vz; vy[i] = 0; vr[i] = 0; air[i] = 1; pinchBy[i] = 1;
       return;
     }
-    if (sp < Math.round(1.5 * ONE)) return;
-    const kBase = PALM_K;
+    const moving = sp >= PALM_MIN_SP;
+    if (!moving && p.auto) return;
+    const kBase = p.auto ? PALM_K_AUTO : PALM_K;
     for (let i = 0; i < N; i++) {
       if (!live[i] || pinchBy[i] >= 0) continue;
       if (y[i] > Math.round(7 * ONE)) continue;
+      if (p.auto && underMovingHuman(i)) continue;
       const dx = x[i] - p.x, dz = z[i] - p.z;
       const d2 = dx * dx + dz * dz;
       if (d2 > RP2) continue;
       const w = ONE - Math.trunc(d2 * ONE / RP2);
-      const k = Math.min(1000, Math.trunc(kBase * (350 + Math.trunc(w * 650 / ONE)) / 1000));
+      if (!moving) {
+        // 手指按住牌堆時仍把掌下的牌輕輕擠開，避免按著卻搓不動
+        const l = hypotQSafe(dx, dz) || 1;
+        const shove = Math.trunc((18 + Math.trunc(w * 22 / ONE)) * ONE / 60);
+        vx[i] += Math.trunc(dx * shove / l);
+        vz[i] += Math.trunc(dz * shove / l);
+        continue;
+      }
+      const k = Math.min(1000, Math.trunc(kBase * (420 + Math.trunc(w * 580 / ONE)) / 1000));
       let ix = Math.trunc(((p.vx - vx[i]) * k) / 1000);
       let iz = Math.trunc(((p.vz - vz[i]) * k) / 1000);
       const nx = vx[i] + ix, nz = vz[i] + iz, hs = hypotQSafe(nx, nz);
       if (hs > PALM_VMAX) { const s = Math.trunc(PALM_VMAX * ONE / hs); ix = Math.trunc(nx * s / ONE) - vx[i]; iz = Math.trunc(nz * s / ONE) - vz[i]; }
       vx[i] += ix; vz[i] += iz;
+      if (!p.auto) {
+        const l = hypotQSafe(dx, dz) || 1;
+        const sweep = Math.trunc(sp * (180 + Math.trunc(w * 220 / ONE)) / 1000);
+        vx[i] += Math.trunc(dx * sweep / l);
+        vz[i] += Math.trunc(dz * sweep / l);
+      }
       const torque = Math.trunc((dx * p.vz - dz * p.vx) / (ONE * 80));
       vr[i] = clamp(vr[i] + torque, -VR_MAX, VR_MAX);
       // 代搓往桌心移動時，把靠緣的牌一起帶回來
       if (p.auto) {
         const r = hypotQSafe(x[i], z[i]);
-        if (r > Math.round(18 * ONE)) {
-          vx[i] -= Math.trunc(x[i] * 36 / 60);
-          vz[i] -= Math.trunc(z[i] * 36 / 60);
+        if (r > Math.round(16 * ONE)) {
+          vx[i] -= Math.trunc(x[i] * 52 / 60);
+          vz[i] -= Math.trunc(z[i] * 52 / 60);
         }
       }
       // 掌下正面朝上的牌順手蓋過去；剛翻開的牌先留一會兒再蓋回
-      const minSp = p.auto ? Math.round(2.4 * ONE) : Math.round(12 * ONE);
+      const minSp = p.auto ? Math.round(2.4 * ONE) : Math.round(8 * ONE);
       if (face[i] > 0 && !holdUp[i] && sp > minSp && p.cd <= 0 && y[i] < Math.round(4 * ONE)) {
         face[i] = -1; flips++; p.cd = p.auto ? 3 : 9;
       }
@@ -469,10 +506,10 @@ export function makeWashSim() {
       if (z[i] > LIM_Q) vz[i] -= Math.trunc((z[i] - LIM_Q) * EDGE_K / 60);
       else if (z[i] < -LIM_Q) vz[i] += Math.trunc((-LIM_Q - z[i]) * EDGE_K / 60);
       if (autoMask) {
-        if (x[i] > Math.round(26 * ONE)) vx[i] -= Math.round(22 * ONE / 60);
-        else if (x[i] < -Math.round(26 * ONE)) vx[i] += Math.round(22 * ONE / 60);
-        if (z[i] > Math.round(26 * ONE)) vz[i] -= Math.round(22 * ONE / 60);
-        else if (z[i] < -Math.round(26 * ONE)) vz[i] += Math.round(22 * ONE / 60);
+        if (x[i] > Math.round(24 * ONE)) vx[i] -= Math.round(38 * ONE / 60);
+        else if (x[i] < -Math.round(24 * ONE)) vx[i] += Math.round(38 * ONE / 60);
+        if (z[i] > Math.round(24 * ONE)) vz[i] -= Math.round(38 * ONE / 60);
+        else if (z[i] < -Math.round(24 * ONE)) vz[i] += Math.round(38 * ONE / 60);
       }
       vx[i] = Math.trunc(vx[i] * DAMP_NUM / DAMP_DEN);
       vz[i] = Math.trunc(vz[i] * DAMP_NUM / DAMP_DEN);
@@ -504,21 +541,17 @@ export function makeWashSim() {
         y[i] = REST_Y; vy[i] = 0;
       }
       if (x[i] > WALL_Q) {
-        const over = x[i] - WALL_Q;
-        x[i] -= over > WASH_MAX_SEP ? WASH_MAX_SEP : over;
+        x[i] = WALL_Q;
         if (vx[i] > 0) vx[i] = -Math.trunc(vx[i] * 28 / 100);
       } else if (x[i] < -WALL_Q) {
-        const over = -WALL_Q - x[i];
-        x[i] += over > WASH_MAX_SEP ? WASH_MAX_SEP : over;
+        x[i] = -WALL_Q;
         if (vx[i] < 0) vx[i] = -Math.trunc(vx[i] * 28 / 100);
       }
       if (z[i] > WALL_Q) {
-        const over = z[i] - WALL_Q;
-        z[i] -= over > WASH_MAX_SEP ? WASH_MAX_SEP : over;
+        z[i] = WALL_Q;
         if (vz[i] > 0) vz[i] = -Math.trunc(vz[i] * 28 / 100);
       } else if (z[i] < -WALL_Q) {
-        const over = -WALL_Q - z[i];
-        z[i] += over > WASH_MAX_SEP ? WASH_MAX_SEP : over;
+        z[i] = -WALL_Q;
         if (vz[i] < 0) vz[i] = -Math.trunc(vz[i] * 28 / 100);
       }
       if (x[i] > HALF_Q + ONE) { x[i] -= Math.min(x[i] - 32 * ONE, WASH_MAX_STEP); vx[i] = Math.min(vx[i], 0); }
@@ -528,16 +561,31 @@ export function makeWashSim() {
     }
   }
 
+  function drivePalm(p, on, x, z, vx, vz) {
+    if (!on) { p.on = 0; p.pinch = 0; p.hold = 0; p.vx = 0; p.vz = 0; p.sp = 0; return; }
+    let nvx = vx | 0, nvz = vz | 0;
+    if (p.on) {
+      const dx = (x | 0) - p.x, dz = (z | 0) - p.z;
+      if (!nvx && !nvz && (dx || dz)) { nvx = Math.trunc(dx * 60); nvz = Math.trunc(dz * 60); }
+      if (!nvx && !nvz && !dx && !dz && (p.hold | 0) > 0) {
+        nvx = p.vx; nvz = p.vz; p.hold = (p.hold | 0) - 1;
+      } else if (nvx || nvz || dx || dz) p.hold = PALM_HOLD;
+      else p.hold = 0;
+    } else p.hold = (nvx || nvz) ? PALM_HOLD : 0;
+    p.on = 1; p.x = x | 0; p.z = z | 0; p.vx = nvx; p.vz = nvz;
+  }
+
   function applySeat(seat, inp) {
     const base = seat * 2;
     const h0 = palms[base], h1 = palms[base + 1];
     if (inp && inp.active) {
-      h0.on = 1; h0.x = inp.x; h0.z = inp.z; h0.vx = inp.vx; h0.vz = inp.vz;
+      drivePalm(h0, 1, inp.x, inp.z, inp.vx, inp.vz);
       h0.pinch = inp.pinch ? 1 : 0; h0.pid = inp.pid | 0;
-    } else { h0.on = 0; h0.pinch = 0; }
+    } else drivePalm(h0, 0);
     if (inp && inp.active2) {
-      h1.on = 1; h1.x = inp.x2; h1.z = inp.z2; h1.vx = inp.vx2; h1.vz = inp.vz2; h1.pinch = 0;
-    } else { h1.on = 0; }
+      drivePalm(h1, 1, inp.x2, inp.z2, inp.vx2, inp.vz2);
+      h1.pinch = 0;
+    } else drivePalm(h1, 0);
     if (inp && inp.action === ACT_SLAP) slapAt(inp.ax, inp.az);
     if (inp && inp.action === ACT_FLIP) flipTile(inp.aid);
   }
@@ -547,12 +595,13 @@ export function makeWashSim() {
     for (let p = 10; p < 16; p++) { palms[p].on = 0; palms[p].auto = 0; }
     if (autoMask) {
       const hs = washAutoHandsTick(0, washSeed(seed, 0, gen), tick);
+      const nxt = washAutoHandsTick(0, washSeed(seed, 0, gen), tick + 1);
       const p0 = quantizeHand(hs[0][0], hs[0][1], 0, 0);
       const p1 = quantizeHand(hs[1][0], hs[1][1], 0, 0);
-      if (a0.on) { a0.vx = Math.trunc((p0.x - a0.x) * 60); a0.vz = Math.trunc((p0.z - a0.z) * 60); }
-      else { a0.vx = 0; a0.vz = 0; }
-      if (a1.on) { a1.vx = Math.trunc((p1.x - a1.x) * 60); a1.vz = Math.trunc((p1.z - a1.z) * 60); }
-      else { a1.vx = 0; a1.vz = 0; }
+      const n0 = quantizeHand(nxt[0][0], nxt[0][1], 0, 0);
+      const n1 = quantizeHand(nxt[1][0], nxt[1][1], 0, 0);
+      a0.vx = Math.trunc((n0.x - p0.x) * 60); a0.vz = Math.trunc((n0.z - p0.z) * 60);
+      a1.vx = Math.trunc((n1.x - p1.x) * 60); a1.vz = Math.trunc((n1.z - p1.z) * 60);
       a0.on = 1; a0.x = p0.x; a0.z = p0.z; a0.auto = 1;
       a1.on = 1; a1.x = p1.x; a1.z = p1.z; a1.auto = 1;
     } else { a0.on = 0; a1.on = 0; a0.auto = 0; a1.auto = 0; }
@@ -595,6 +644,16 @@ export function makeWashSim() {
     }
   }
 
+  function containWalls() {
+    for (let i = 0; i < N; i++) {
+      if (!live[i] || pinchBy[i] >= 0) continue;
+      if (x[i] > WALL_Q) { x[i] = WALL_Q; if (vx[i] > 0) vx[i] = -Math.trunc(vx[i] * 28 / 100); }
+      else if (x[i] < -WALL_Q) { x[i] = -WALL_Q; if (vx[i] < 0) vx[i] = -Math.trunc(vx[i] * 28 / 100); }
+      if (z[i] > WALL_Q) { z[i] = WALL_Q; if (vz[i] > 0) vz[i] = -Math.trunc(vz[i] * 28 / 100); }
+      else if (z[i] < -WALL_Q) { z[i] = -WALL_Q; if (vz[i] < 0) vz[i] = -Math.trunc(vz[i] * 28 / 100); }
+    }
+  }
+
   function step(frame) {
     const seats = frame && frame.seats ? frame.seats : frame;
     autoMask = (frame && frame.autoMask != null) ? frame.autoMask | 0 : autoMask;
@@ -610,6 +669,7 @@ export function makeWashSim() {
     collide();
     collide();
     capTickMotion(stepX, stepZ);
+    containWalls();
     settle();
     pinchBy.fill(-1);
     tick++;
@@ -743,14 +803,15 @@ export function frameFromHands(handsBySeat, actionsBySeat) {
     const inp = emptyInput();
     const hs = handsBySeat && handsBySeat[s];
     if (Array.isArray(hs)) {
-      const a = Array.isArray(hs[0]) ? hs[0] : hs;
-      const b = Array.isArray(hs[0]) ? hs[1] : null;
-      if (Array.isArray(a) && a.length >= 2) {
+      const slotted = hs.length <= 2 && (hs[0] == null || hs[0] === 0 || Array.isArray(hs[0]) || hs[1] == null || hs[1] === 0 || Array.isArray(hs[1]));
+      const a = slotted ? (handSlotActive(hs[0]) ? hs[0] : null) : (handSlotActive(hs) && !Array.isArray(hs[0]) ? hs : null);
+      const b = slotted && handSlotActive(hs[1]) ? hs[1] : null;
+      if (a) {
         const q = quantizeHand(a[0], a[1], a[4] || 0, a[5] || 0);
         inp.active = 1; inp.x = q.x; inp.z = q.z; inp.vx = q.vx; inp.vz = q.vz;
         if (a[2] === 1) { inp.pinch = 1; inp.pid = a[3] | 0; }
       }
-      if (Array.isArray(b) && b.length >= 2) {
+      if (b) {
         const q = quantizeHand(b[0], b[1], b[4] || 0, b[5] || 0);
         inp.active2 = 1; inp.x2 = q.x; inp.z2 = q.z; inp.vx2 = q.vx; inp.vz2 = q.vz;
       }
@@ -783,7 +844,7 @@ export function benchWash(steps = 180) {
 
 export const STIR_WINDS = [108, 112, 116, 120];
 export const STIR_BOUND_CM = 8.2;
-export const STIR_RP_CM = 9.0;
+export const STIR_RP_CM = 11.6;
 const STIR_RP = Math.round(STIR_RP_CM * ONE);
 const STIR_RP2 = STIR_RP * STIR_RP;
 const STIR_BOUND = Math.round(STIR_BOUND_CM * ONE);
@@ -805,8 +866,8 @@ export function makeStirSim(windIds) {
   const vx = new Int32Array(N), vz = new Int32Array(N);
   const yaw = new Int32Array(N), face = new Int8Array(N);
   const frozenX = new Int32Array(N), frozenZ = new Int32Array(N), frozenY = new Int32Array(N), frozenYaw = new Int32Array(N);
-  const palms = Array.from({ length: 16 }, () => ({ on: 0, x: 0, z: 0, vx: 0, vz: 0 }));
-  let tick = 0;
+  const palms = Array.from({ length: 16 }, () => ({ on: 0, x: 0, z: 0, vx: 0, vz: 0, hold: 0 }));
+  let tick = 0, poseFull = true;
 
   function pinFrozen() {
     for (let i = 0; i < N; i++) {
@@ -825,54 +886,96 @@ export function makeStirSim(windIds) {
       face[i] = STIR_SET.has(i) ? -1 : (upFromQuat(P[o + 3], P[o + 5]) >= 0 ? 1 : -1);
       vx[i] = 0; vz[i] = 0;
     }
-    tick = 0;
+    tick = 0; poseFull = true;
+  }
+  function writeTile(P, i) {
+    const o = i * 7;
+    P[o] = fromQ(x[i]); P[o + 1] = WASH_TH / 2; P[o + 2] = fromQ(z[i]);
+    const half = yawToIdx(Math.trunc(yaw[i] / 2));
+    const s = SIN[half] / ONE, c = COS[half] / ONE;
+    if (face[i] >= 0) { P[o + 3] = 0; P[o + 4] = s; P[o + 5] = 0; P[o + 6] = c; }
+    else { P[o + 3] = s; P[o + 4] = 0; P[o + 5] = c; P[o + 6] = 0; }
   }
   function writePose(P) {
     pinFrozen();
-    for (let i = 0; i < N; i++) {
-      const o = i * 7;
-      P[o] = fromQ(x[i]); P[o + 1] = WASH_TH / 2; P[o + 2] = fromQ(z[i]);
-      const half = yawToIdx(Math.trunc(yaw[i] / 2));
-      const s = SIN[half] / ONE, c = COS[half] / ONE;
-      if (face[i] >= 0) { P[o + 3] = 0; P[o + 4] = s; P[o + 5] = 0; P[o + 6] = c; }
-      else { P[o + 3] = s; P[o + 4] = 0; P[o + 5] = c; P[o + 6] = 0; }
+    if (poseFull) {
+      for (let i = 0; i < N; i++) writeTile(P, i);
+      poseFull = false;
+    } else {
+      for (let k = 0; k < WINDS.length; k++) writeTile(P, WINDS[k]);
     }
     return P;
+  }
+  function drivePalm(p, on, x, z, vx, vz) {
+    if (!on) { p.on = 0; p.hold = 0; p.vx = 0; p.vz = 0; return; }
+    let nvx = vx | 0, nvz = vz | 0;
+    if (p.on) {
+      const dx = (x | 0) - p.x, dz = (z | 0) - p.z;
+      if (!nvx && !nvz && (dx || dz)) { nvx = Math.trunc(dx * 60); nvz = Math.trunc(dz * 60); }
+      if (!nvx && !nvz && !dx && !dz && (p.hold | 0) > 0) {
+        nvx = p.vx; nvz = p.vz; p.hold = (p.hold | 0) - 1;
+      } else if (nvx || nvz || dx || dz) p.hold = 5;
+      else p.hold = 0;
+    } else p.hold = (nvx || nvz) ? 5 : 0;
+    p.on = 1; p.x = x | 0; p.z = z | 0; p.vx = nvx; p.vz = nvz;
   }
   function applySeat(seat, inp) {
     const base = seat * 2;
     const h0 = palms[base], h1 = palms[base + 1];
-    if (inp && inp.active) { h0.on = 1; h0.x = inp.x; h0.z = inp.z; h0.vx = inp.vx; h0.vz = inp.vz; }
-    else h0.on = 0;
-    if (inp && inp.active2) { h1.on = 1; h1.x = inp.x2; h1.z = inp.z2; h1.vx = inp.vx2; h1.vz = inp.vz2; }
-    else h1.on = 0;
+    if (inp && inp.active) drivePalm(h0, 1, inp.x, inp.z, inp.vx, inp.vz);
+    else drivePalm(h0, 0);
+    if (inp && inp.active2) drivePalm(h1, 1, inp.x2, inp.z2, inp.vx2, inp.vz2);
+    else drivePalm(h1, 0);
   }
   function applyTableAuto() {
     const a0 = palms[8];
     for (let p = 9; p < 16; p++) palms[p].on = 0;
     if (autoMask) {
       const hs = stirAutoHandTick(0, washSeed(seed0, 0, 1), tick);
+      const nxt = stirAutoHandTick(0, washSeed(seed0, 0, 1), tick + 1);
       const p0 = quantizeHand(hs[0], hs[1], 0, 0);
-      if (a0.on) { a0.vx = Math.trunc((p0.x - a0.x) * 60); a0.vz = Math.trunc((p0.z - a0.z) * 60); }
-      else { a0.vx = 0; a0.vz = 0; }
+      const n0 = quantizeHand(nxt[0], nxt[1], 0, 0);
+      a0.vx = Math.trunc((n0.x - p0.x) * 60); a0.vz = Math.trunc((n0.z - p0.z) * 60);
       a0.on = 1; a0.x = p0.x; a0.z = p0.z;
     } else a0.on = 0;
   }
   let seed0 = 1, autoMask = 0;
-  function applyPalm(p) {
+  function underMovingHuman(i) {
+    for (let p = 0; p < 8; p++) {
+      const h = palms[p];
+      if (!h.on) continue;
+      if (hypotQSafe(h.vx, h.vz) < Math.round(0.6 * ONE)) continue;
+      const dx = x[i] - h.x, dz = z[i] - h.z;
+      if (dx * dx + dz * dz <= STIR_RP2) return 1;
+    }
+    return 0;
+  }
+  function applyPalm(p, auto) {
     if (!p.on) return;
     const sp = hypotQSafe(p.vx, p.vz);
-    if (sp < Math.round(0.6 * ONE)) return;
+    const moving = sp >= Math.round(0.18 * ONE);
+    if (!moving && auto) return;
     for (const i of WINDS) {
+      if (auto && underMovingHuman(i)) continue;
       const dx = x[i] - p.x, dz = z[i] - p.z;
       const d2 = dx * dx + dz * dz;
       if (d2 > STIR_RP2) continue;
       const w = ONE - Math.trunc(d2 * ONE / STIR_RP2);
-      const k = Math.min(1000, 520 + Math.trunc(w * 400 / ONE));
+      if (!moving) {
+        const l = hypotQSafe(dx, dz) || 1;
+        const shove = Math.trunc((16 + Math.trunc(w * 18 / ONE)) * ONE / 60);
+        vx[i] += Math.trunc(dx * shove / l);
+        vz[i] += Math.trunc(dz * shove / l);
+        continue;
+      }
+      const k = Math.min(1000, 900 + Math.trunc(w * 100 / ONE));
       vx[i] += Math.trunc(((p.vx - vx[i]) * k) / 1000);
       vz[i] += Math.trunc(((p.vz - vz[i]) * k) / 1000);
       const l = hypotQSafe(dx, dz) || 1;
-      const swirl = Math.trunc(sp * 55 / 100);
+      const sweep = Math.trunc(sp * (220 + Math.trunc(w * 180 / ONE)) / 1000);
+      vx[i] += Math.trunc(dx * sweep / l);
+      vz[i] += Math.trunc(dz * sweep / l);
+      const swirl = Math.trunc(sp * 88 / 100);
       vx[i] += Math.trunc((-dz * swirl) / l);
       vz[i] += Math.trunc((dx * swirl) / l);
     }
@@ -906,10 +1009,10 @@ export function makeStirSim(windIds) {
         vx[i] = 0; vz[i] = 0;
         continue;
       }
-      vx[i] = Math.trunc(vx[i] * 900 / 1000);
-      vz[i] = Math.trunc(vz[i] * 900 / 1000);
+      vx[i] = Math.trunc(vx[i] * 962 / 1000);
+      vz[i] = Math.trunc(vz[i] * 962 / 1000);
       const hs = hypotQSafe(vx[i], vz[i]);
-      const vmax = 92 * ONE;
+      const vmax = 108 * ONE;
       if (hs > vmax) { vx[i] = Math.trunc(vx[i] * vmax / hs); vz[i] = Math.trunc(vz[i] * vmax / hs); }
       x[i] += Math.trunc(vx[i] / 60);
       z[i] += Math.trunc(vz[i] / 60);
@@ -932,7 +1035,8 @@ export function makeStirSim(windIds) {
     if (frame && frame.seed != null) seed0 = frame.seed >>> 0;
     for (let s = 0; s < 4; s++) applySeat(s, seats ? seats[s] : null);
     applyTableAuto();
-    for (let p = 0; p < palms.length; p++) applyPalm(palms[p]);
+    for (let p = 0; p < 8; p++) applyPalm(palms[p], 0);
+    for (let p = 8; p < palms.length; p++) applyPalm(palms[p], 1);
     integrate();
     collideWinds();
     collideWinds();

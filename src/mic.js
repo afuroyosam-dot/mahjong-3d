@@ -27,11 +27,15 @@ export function makeMicSystem(hooks = {}) {
   const chat = makeVoiceChat({
     send: m => hooks.sendRtc?.(m),
     onRemoteLevel: (seat, lv) => { remoteLv[seat] = lv; paintSpeak(); },
-    getAudioContext: () => hooks.getAudioContext?.()
+    getAudioContext: () => hooks.getAudioContext?.(),
+    onStatus: msg => hooks.note?.(msg)
   });
   let stream = null, rec = null, recOn = false, vadTimer = 0, mediaRec = null, chunks = [];
   let micOn = false, ptt = storeGet('mj-ptt', '0') === '1', holding = false;
-  let humanCall = false, captureGen = 0, meterSrc = null;
+  let humanCall = false, captureGen = 0, meterSrc = null, captureWanted = false;
+  let lastHumans = [];
+  let lastRtcNote = '';
+  let sttWarned = false;
   let chatVol = +storeGet('mj-chat-vol', '1') || 1;
   let callVol = +storeGet('mj-call-vol', '1') || 1;
   let aiChat = storeGet('mj-ai-chat', '0') === '1';
@@ -68,6 +72,7 @@ export function makeMicSystem(hooks = {}) {
     btn.classList.toggle('live', micOn && !g);
     btn.classList.toggle('gated', g);
     btn.classList.toggle('off', !micOn);
+    btn.classList.toggle('err', !!lastRtcNote && !micOn);
   }
 
   function paintSpeak() {
@@ -133,11 +138,38 @@ export function makeMicSystem(hooks = {}) {
     const ac = hooks.getAudioContext?.();
     if (ac && typeof recoverAudioContext === 'function') recoverAudioContext(ac);
     else if (ac && (ac.state === 'suspended' || ac.state === 'interrupted')) try { ac.resume?.(); } catch {}
+    chat.unlockRemoteAudio?.();
+    if (stream && liveTrackCount(stream) && !localAn) startLocalMeter(stream);
+  }
+
+  function micIssueNow() {
+    return micEnvironmentIssue({
+      ua: navigator.userAgent,
+      mediaDevices: navigator.mediaDevices,
+      secureContext: window.isSecureContext
+    });
+  }
+
+  function paintRtcStat() {
+    const el = $('rtcstat'); if (!el) return;
+    const issue = micIssueNow();
+    if (issue === 'in-app') { el.textContent = '這個 App 內建瀏覽器不能用語音，請改用 Safari 開啟。'; return; }
+    if (issue) { el.textContent = micErrorMessage(null, issue); return; }
+    el.textContent = chat.hasTurn ? '語音中繼已設定，行動網路也可以通話。' : '目前沒有 TURN 中繼。同一 Wi-Fi 通常可用，行動網路可能聽不到對方。';
   }
 
   async function ensureStream() {
     if (stream && liveTrackCount(stream)) return stream;
+    const issue = micIssueNow();
+    if (issue) {
+      const msg = micErrorMessage(null, issue);
+      lastRtcNote = msg;
+      hooks.note?.(msg);
+      throw new Error(issue);
+    }
+    captureWanted = true;
     applyAudioSession(AUDIO_SESSION_CAPTURE);
+    recoverPlayback();
     const gen = ++captureGen;
     const next = await navigator.mediaDevices.getUserMedia(micConstraints(humanCall));
     if (gen !== captureGen || !capturingNow()) {
@@ -147,10 +179,13 @@ export function makeMicSystem(hooks = {}) {
       return null;
     }
     stream = next;
+    lastRtcNote = '';
     recoverPlayback();
     if (pcmGain) try { pcmGain.gain.value = aiSpeakGain(chatVol) * capturePlaybackGain(true); } catch {}
     startLocalMeter(stream);
     await chat.setLocalStream(stream);
+    chat.syncHumans(lastHumans);
+    if (humanCall && !chat.hasTurn) hooks.note?.('目前沒有 TURN 中繼，行動網路可能聽不到對方。');
     return stream;
   }
 
@@ -158,6 +193,10 @@ export function makeMicSystem(hooks = {}) {
     try {
       const ac = hooks.getAudioContext?.();
       if (!ac) return;
+      if (ac.state !== 'running') {
+        recoverAudioContext(ac).then(ok => { if (ok && stream === st) startLocalMeter(st); }).catch(() => {});
+        return;
+      }
       try { meterSrc?.disconnect(); } catch {}
       meterSrc = ac.createMediaStreamSource(st);
       localAn = ac.createAnalyser(); localAn.fftSize = 512; meterSrc.connect(localAn);
@@ -182,6 +221,7 @@ export function makeMicSystem(hooks = {}) {
   }
 
   function stopStream() {
+    captureWanted = false;
     captureGen++;
     stopMediaTracks(stream);
     stream = null; localLv = 0; localAn = null;
@@ -292,6 +332,10 @@ export function makeMicSystem(hooks = {}) {
 
   function beginChunk() {
     if (mediaRec || !stream) return;
+    if (typeof MediaRecorder === 'undefined') {
+      if (!sttWarned) { sttWarned = true; hooks.note?.('這個瀏覽器不能錄音辨識，請改用 Safari 開啟。'); }
+      return;
+    }
     chunks = [];
     try {
       const mime = typeof recorderMime === 'function' ? recorderMime(t => window.MediaRecorder?.isTypeSupported?.(t)) : '';
@@ -305,8 +349,11 @@ export function makeMicSystem(hooks = {}) {
         try {
           const r = await fetch('/api/stt', { method: 'POST', headers: { 'content-type': blob.type || type }, body: blob });
           const j = await r.json();
+          if (j?.why && !sttWarned) { sttWarned = true; hooks.note?.(j.why); }
           if (j?.text) { lastTranscriptAt = performance.now(); acceptText(j.text); }
-        } catch {}
+        } catch {
+          if (!sttWarned) { sttWarned = true; hooks.note?.('語音辨識失敗，請再說一次。'); }
+        }
       };
       mediaRec.start();
     } catch { mediaRec = null; }
@@ -320,10 +367,12 @@ export function makeMicSystem(hooks = {}) {
     micOn = !!on;
     if (micOn && capturingNow()) {
       try { await ensureStream(); }
-      catch {
+      catch (err) {
         micOn = false;
         stopStream();
-        hooks.note?.('無法開啟麥克風，請允許權限後再試。');
+        const msg = lastRtcNote || micErrorMessage(err, micIssueNow());
+        lastRtcNote = msg;
+        hooks.note?.(msg);
       }
     } else {
       pauseListen(); endChunk(); stopStream(); holding = false;
@@ -370,8 +419,12 @@ export function makeMicSystem(hooks = {}) {
         e.preventDefault();
         holding = true;
         if (aiSpeaking) bargeInNow();
-        ensureStream().then(() => { if (capturingNow()) resumeListen(); paintMicBtn(); }).catch(() => {
-          holding = false; stopStream(); hooks.note?.('無法開啟麥克風，請允許權限後再試。'); paintMicBtn();
+        ensureStream().then(() => { if (capturingNow()) resumeListen(); paintMicBtn(); }).catch(err => {
+          holding = false; stopStream();
+          const msg = lastRtcNote || micErrorMessage(err, micIssueNow());
+          lastRtcNote = msg;
+          hooks.note?.(msg);
+          paintMicBtn();
         });
         paintMicBtn();
       };
@@ -391,7 +444,16 @@ export function makeMicSystem(hooks = {}) {
     $('snd')?.addEventListener('click', e => {
       e.preventDefault();
       const p = $('sndpanel'); if (!p) return;
-      p.hidden = !p.hidden;
+      const on = p.hidden;
+      p.hidden = !on;
+      $('snd')?.setAttribute('aria-expanded', on ? 'true' : 'false');
+      $('snd')?.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    $('setclose')?.addEventListener('click', () => {
+      const p = $('sndpanel'); if (!p) return;
+      p.hidden = true;
+      $('snd')?.setAttribute('aria-expanded', 'false');
+      $('snd')?.setAttribute('aria-pressed', 'false');
     });
     $('sndmaster')?.addEventListener('click', () => hooks.toggleSound?.());
     $('micmode')?.addEventListener('click', () => setPtt(!ptt));
@@ -431,15 +493,18 @@ export function makeMicSystem(hooks = {}) {
     $('callvol')?.addEventListener('input', e => { callVol = (+e.target.value || 0) / 100; storeSet('mj-call-vol', String(callVol)); hooks.setCallVol?.(callVol); });
     document.addEventListener('pointerdown', e => {
       const p = $('sndpanel'); if (!p || p.hidden) return;
-      if (p.contains(e.target) || e.target.id === 'snd') return;
+      if (p.contains(e.target) || e.target.id === 'snd' || e.target.closest?.('#snd')) return;
       p.hidden = true;
+      $('snd')?.setAttribute('aria-expanded', 'false');
+      $('snd')?.setAttribute('aria-pressed', 'false');
     });
     $('snd')?.addEventListener('click', () => { if (!$('sndpanel')?.hidden) refreshMemoryUi(); });
     $('roster')?.addEventListener('change', onRosterEdit);
     $('roster')?.addEventListener('input', onRosterEdit);
     $('memview')?.addEventListener('click', onMemoryDelete);
     $('memview')?.addEventListener('toggle', e => { if (e.target?.open) refreshMemoryUi(); }, true);
-    paintPanel(); paintMicBtn(); paintAiPower();
+    paintPanel(); paintMicBtn(); paintAiPower(); paintRtcStat();
+    chat.loadIce?.().then(() => paintRtcStat()).catch(() => paintRtcStat());
     chat.setVolume(chatVol);
     hooks.setChatVol?.(chatVol);
     hooks.setCallVol?.(callVol);
@@ -590,8 +655,19 @@ export function makeMicSystem(hooks = {}) {
     try {
       const st = await fetch('/api/ai-status').then(r => r.json());
       if (!aiChat) return;
-      if (st.readyState === 'ready') { aiState = 'ready'; paintAiPower(); greetReady(); return; }
-      if (st.readyState === 'error') { aiState = 'error'; paintAiPower(); return; }
+      if (st.readyState === 'ready') {
+        aiState = 'ready'; paintAiPower(); greetReady();
+        if (st.ttsReady === false) hooks.note?.('AI 可以聊天，但語音合成未設定，只會顯示對話泡泡。');
+        else if (st.sttReady === false && preferVadStt(navigator.userAgent, navigator.platform, navigator.maxTouchPoints)) {
+          hooks.note?.('這支手機要用伺服器語音辨識，但尚未設定，AI 可能聽不到你說話。');
+        }
+        return;
+      }
+      if (st.readyState === 'error') {
+        aiState = 'error'; paintAiPower();
+        hooks.note?.(st.why || 'AI 啟動失敗，請稍後再按一次 AI 互動。');
+        return;
+      }
       aiState = st.readyState === 'warming' ? 'starting' : 'starting';
       paintAiPower();
     } catch {}
@@ -715,11 +791,15 @@ export function makeMicSystem(hooks = {}) {
       hooks.unlockAudio?.();
       const ac = hooks.getAudioContext?.();
       if (!ac) return;
+      if (ac.state === 'suspended' || ac.state === 'interrupted') try { await recoverAudioContext(ac); } catch {}
+      if (ac.state !== 'running') return;
       let buf = bcBuf.get(url);
       if (!buf) {
         const res = await fetch(url);
         if (!res.ok) return;
-        buf = await ac.decodeAudioData(await res.arrayBuffer());
+        const raw = await res.arrayBuffer();
+        buf = typeof decodeAudioBytes === 'function' ? await decodeAudioBytes(ac, raw) : await ac.decodeAudioData(raw.slice(0));
+        if (!buf) return;
         bcBuf.set(url, buf);
       }
       if (!aiChat || (aiTurnId && pcmSources.length)) return;
@@ -736,13 +816,15 @@ export function makeMicSystem(hooks = {}) {
     } catch {}
   }
 
-  function enqueuePcmChunk(msg) {
+  async function enqueuePcmChunk(msg) {
     if (!aiChat) return;
     if (aiTurnId && msg.turnId && msg.turnId !== aiTurnId) return;
     recoverPlayback();
     const ac = hooks.getAudioContext?.();
     if (!ac) return;
-    if (ac.state === 'suspended' || ac.state === 'interrupted') try { ac.resume?.(); } catch {}
+    if (ac.state === 'suspended' || ac.state === 'interrupted') {
+      try { await recoverAudioContext(ac); } catch { try { ac.resume?.(); } catch {} }
+    }
     fadeOutBackchannel();
     const samples = decodePcmB64(msg.audioB64);
     if (!samples.length) return;
@@ -774,7 +856,9 @@ export function makeMicSystem(hooks = {}) {
     fadeOutBackchannel();
     recoverPlayback();
     const ac0 = hooks.getAudioContext?.();
-    if (ac0 && (ac0.state === 'suspended' || ac0.state === 'interrupted')) try { ac0.resume?.(); } catch {}
+    if (ac0 && (ac0.state === 'suspended' || ac0.state === 'interrupted')) {
+      try { await recoverAudioContext(ac0); } catch { try { ac0.resume?.(); } catch {} }
+    }
     const seat = msg.seat | 0;
     aiTurnId = msg.turnId || aiTurnId;
     aiLine = String(msg.text || '');
@@ -790,8 +874,12 @@ export function makeMicSystem(hooks = {}) {
       const ac = hooks.getAudioContext?.();
       const raw = Uint8Array.from(atob(msg.audioB64), c => c.charCodeAt(0));
       if (ac) {
-        if (ac.state === 'suspended' || ac.state === 'interrupted') try { await ac.resume?.(); } catch {}
-        const buf = await ac.decodeAudioData(raw.buffer.slice(0));
+        if (ac.state === 'suspended' || ac.state === 'interrupted') {
+          try { await recoverAudioContext(ac); } catch { try { await ac.resume?.(); } catch {} }
+        }
+        if (ac.state !== 'running') { setTimeout(done, 1600); return; }
+        const buf = typeof decodeAudioBytes === 'function' ? await decodeAudioBytes(ac, raw.buffer) : await ac.decodeAudioData(raw.buffer.slice(0));
+        if (!buf) { setTimeout(done, 1600); return; }
         const src = ac.createBufferSource();
         const chain = ensureAiChain(ac);
         src.buffer = buf; src.connect(chain.g); src.start();
@@ -861,7 +949,10 @@ export function makeMicSystem(hooks = {}) {
     if (msg.t === 'ai_ready') {
       if (!aiChat) return;
       if (msg.readyState === 'ready' || msg.ok) { aiState = 'ready'; paintAiPower(); greetReady(); }
-      else if (msg.readyState === 'error') { aiState = 'error'; paintAiPower(); }
+      else if (msg.readyState === 'error') {
+        aiState = 'error'; paintAiPower();
+        hooks.note?.(msg.why || 'AI 啟動失敗，請稍後再按一次 AI 互動。');
+      }
       return;
     }
     if (msg.t === 'ai_stream_start') { onStreamStart(msg); return; }
@@ -882,7 +973,9 @@ export function makeMicSystem(hooks = {}) {
     const humans = [];
     (G?.seats || []).forEach((id, s) => { if (id && !/^bot\d$/.test(id) && !/^ap\d$/.test(id)) humans.push(s); });
     humanCall = humans.some(s => s !== seat);
+    lastHumans = humans;
     chat.syncHumans(humans);
+    paintRtcStat();
   }
 
   function leave() {
@@ -901,6 +994,8 @@ export function makeMicSystem(hooks = {}) {
     gate, noteGameVoice, noteAiVoice, onNet, onTable, leave, showBubble, setMic,
     get micOn() { return micOn; },
     get capturing() { return !!(stream && liveTrackCount(stream)); },
+    get wantsCapture() { return !!(captureWanted || (stream && liveTrackCount(stream))); },
+    get peerStates() { return chat.peerStates?.() || []; },
     get captureLive() { return liveTrackCount(stream); },
     get audioSessionType() { try { return navigator.audioSession?.type || desiredAudioSessionType(!!stream); } catch { return desiredAudioSessionType(!!stream); } },
     get callVol() { return callVol; },

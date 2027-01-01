@@ -185,7 +185,7 @@ async function checkOppositeBadge(page, label) {
       top: +r.top.toFixed(1), bottom: +r.bottom.toFixed(1),
       cy: +((r.top + r.bottom) / 2).toFixed(1),
       H: innerHeight,
-      hits: ['leave', 'copy', 'cam', 'voice2', 'mic', 'aipower', 'snd'].filter(hit)
+      hits: ['leave', 'copy', 'mic', 'snd'].filter(hit)
     };
   });
   assert.ok(info.top >= 50 && info.top <= 64, label + ' 對家名牌應貼在頂欄下方 top=' + info.top + ' ' + info.text);
@@ -193,9 +193,19 @@ async function checkOppositeBadge(page, label) {
   assert.equal(info.hits.length, 0, label + ' 對家名牌不可擋住頂欄按鈕 ' + info.hits.join(','));
 }
 
+async function openSettings(page) {
+  const hidden = await page.$eval('#sndpanel', el => el.hidden).catch(() => true);
+  if (hidden) {
+    await page.click('#snd');
+    await page.waitForFunction(() => !document.getElementById('sndpanel')?.hidden, { timeout: 4000 });
+  }
+}
+
 async function checkOpponentBacks(page, label) {
+  await openSettings(page);
   await tapEl(page, '#cam');
   await page.waitForFunction(() => document.getElementById('cam')?.textContent === '入座', { timeout: 4000 });
+  await page.click('#setclose').catch(() => {});
   await waitUntil(page, () => {
     const t = window.mj?.table, shown = window.mj?.shown;
     if (!t || !shown || typeof window.mj.tileFaceUp !== 'function') return false;
@@ -236,7 +246,51 @@ async function checkOpponentBacks(page, label) {
   assert.ok(report.mine.every(t => t.up > 0.4), label + ' 自己的手牌俯視應正面朝上 ' + JSON.stringify(report.mine.slice(0, 4)));
   await page.screenshot({ path: `/tmp/topview-backs-${label}.png` });
   try { await page.screenshot({ path: `/opt/cursor/artifacts/topview-backs-${label}.png` }); } catch {}
+  await openSettings(page);
   await tapEl(page, '#cam');
+  await page.click('#setclose').catch(() => {});
+}
+
+async function checkToastClear(page, name) {
+  await page.evaluate(() => {
+    const t = window.mj.table;
+    t.note = '現在不能搖骰';
+    t.noteT = performance.now();
+    window.mj.hud();
+  });
+  await nap(80);
+  const report = await page.evaluate(() => {
+    const stage = document.getElementById('stage');
+    const rot = document.body.classList.contains('rot');
+    const boxOf = el => {
+      if (!el || el.hidden) return null;
+      const r = el.getBoundingClientRect(), st = stage.getBoundingClientRect();
+      return rot
+        ? { l: r.top - st.top, r: r.bottom - st.top, t: st.right - r.right, b: st.right - r.left }
+        : { l: r.left - st.left, r: r.right - st.left, t: r.top - st.top, b: r.bottom - st.top };
+    };
+    const hit = (a, b) => a && b && !(a.r <= b.l + 2 || a.l >= b.r - 2 || a.b <= b.t + 2 || a.t >= b.b - 2);
+    const say = boxOf(document.getElementById('say'));
+    const hand = window.mj.handBox && window.mj.handBox();
+    const handBox = hand ? { l: hand.left, t: hand.top, r: hand.right, b: hand.bot } : null;
+    const ids = ['seat0', 'seat1', 'seat2', 'seat3', 'acts', 'tingbtn', 'bar'];
+    const hits = ids.filter(id => hit(say, boxOf(document.getElementById(id))));
+    return {
+      text: document.getElementById('say')?.textContent || '',
+      hidden: !!document.getElementById('say')?.hidden,
+      say, handBox, hits, handHit: hit(say, handBox)
+    };
+  });
+  assert.equal(report.hidden, false, name + ' 應顯示提示');
+  assert.match(report.text, /現在不能搖骰/);
+  assert.equal(report.hits.length, 0, name + ' 提示不可重疊名牌或按鈕 ' + report.hits.join(','));
+  assert.equal(report.handHit, false, name + ' 提示不可重疊手牌 ' + JSON.stringify({ say: report.say, hand: report.handBox }));
+  await page.evaluate(() => {
+    const t = window.mj.table;
+    t.note = '';
+    t.noteT = 0;
+    window.mj.hud();
+  });
 }
 
 async function runViewport(browser, viewport, name) {
@@ -248,6 +302,7 @@ async function runViewport(browser, viewport, name) {
   await checkDealerBadge(page, name + ' 洗牌');
   await reachPlay(page);
   await checkDealerBadge(page, name + ' 打牌');
+  await checkToastClear(page, name);
   await page.evaluate(() => {
     const t = window.mj.table;
     t.__phSave = t.G.ph;

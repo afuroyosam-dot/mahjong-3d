@@ -107,7 +107,7 @@ function options(E, p) {
   if (E.s === 'act') { if (E.t !== p) return null; const o = { d: 1 }; if (E.dr >= 0) { if (!E.nz && wins(c, need)) o.hu = 1;
     if (canDraw(E)) { const a = c.map((n, k) => n === 4 ? k : -1).filter(k => k >= 0), j = E.m[p].filter(m => m.t === 'p' && c[kOf(m.i[0])]).map(m => kOf(m.i[0])); if (a.length + j.length) o.kong = [...a, ...j]; } } return o; }
   if ((E.s === 'claim' || E.s === 'rob') && p !== E.lf && !E.rs[p]) { const k = kOf(E.l), o = {}; c[k]++; if (!E.ms[p] && wins(c, need)) o.hu = 1; c[k]--;
-    if (E.s === 'claim' && canDraw(E)) { if (c[k] > 1) o.pon = 1; if (c[k] > 2) o.kan = 1;
+    if (E.s === 'claim' && canDraw(E)) { if (c[k] > 1) o.pon = 1; if (c[k] > 2 && p !== (E.lf+1) % 4) o.kan = 1; // 下家不可槓上家打出的牌
       if (p === (E.lf+1) % 4 && k < 27) { const n = k % 9, l = [[-2,-1],[-1,1],[1,2]].filter(([a, b]) => n+a >= 0 && n+b < 9 && c[k+a] && c[k+b]).map(([a, b]) => [k+a, k+b]); if (l.length) o.chi = l; } }
     return Object.keys(o).length ? o : null; }
   return null;

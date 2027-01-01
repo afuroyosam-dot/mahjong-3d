@@ -1,7 +1,13 @@
 /* 物理核心：144 張牌，單位＝公分。牌的去向只由手勢與碰撞決定，這裡沒有任何亂數。 */
 const N = 144, TW = 2.7, TL = 3.6, TH = 2.0, HALF = 35;
-/* 牌墩風車形：每面牆離桌心 WD，往右移 WS，左端頂住隔壁的牆、右端伸出去 */
-const WD = 20, WS = 6.5;
+/* 牌墩風車形：每面牆離桌心 WD，往左移 |WS|，右端頂住隔壁的牆、左端伸出去。
+   四面牆再一起逆時針轉 WALL_YAW（90° 的 30%＝27°）。WD／WS 由手牌、牌河、桌緣淨空實測決定。 */
+const WD = 14.5, WS = -11.8;
+const WALL_YAW = 27 * Math.PI / 180;
+const WALL_PITCH = 2.72;
+const WALL_RIVER = 7.6;
+const WALL_RIVER_STAY = 7.8;
+const DICE_PLAY_O = 8.4;
 const qmul = (a, b) => [
   a[3]*b[0] + a[0]*b[3] + a[1]*b[2] - a[2]*b[1],
   a[3]*b[1] - a[0]*b[2] + a[1]*b[3] + a[2]*b[0],
@@ -39,6 +45,35 @@ function freshLayout() {
 const WINDS = [108, 112, 116, 120];
 const spot = (side, u, o) => { const c = Math.cos(side*Math.PI/2), n = Math.sin(side*Math.PI/2); return [u*c + o*n, TH/2, -u*n + o*c]; };
 
+function wallTheta(side) { return side * Math.PI / 2 + WALL_YAW; }
+function wallAxes(side) { const th = wallTheta(side); return { th, c: Math.cos(th), n: Math.sin(th) }; }
+function wallSlotU(j) { return (j - 8.5) * WALL_PITCH + WS; }
+function wallLocal(side, x, z) {
+  const { c, n } = wallAxes(side);
+  return { u: x * c - z * n, o: x * n + z * c, c, n };
+}
+function wallPose(side, j, up, o) {
+  const { th, c, n } = wallAxes(side), u = wallSlotU(j), oo = o == null ? WD : o;
+  return {
+    side, j, up: up ? 1 : 0, u, o: oo, c, n, th,
+    p: [u * c + oo * n, up ? TH * 1.5 : TH / 2, -u * n + oo * c],
+    q: qmul(qy(th), DOWN)
+  };
+}
+function wallPoseOf(w, o) {
+  const pose = wallPose(w.side, w.j, w.up, o);
+  return [pose.p[0], pose.p[1], pose.p[2], pose.q];
+}
+function wallSlotGuess(x, y, z) {
+  let b = 0, bo = -9;
+  for (let s = 0; s < 4; s++) {
+    const loc = wallLocal(s, x, z);
+    if (Math.abs(loc.o - WD) < 1.6 && Math.abs(loc.u - WS) < 23.6 && loc.o > bo) { b = s; bo = loc.o; }
+  }
+  const loc = wallLocal(b, x, z);
+  return { side: b, j: Math.round((loc.u - WS) / WALL_PITCH + 8.5), up: y > 2 ? 1 : 0 };
+}
+
 /* 依每張牌此刻的實際位置分到四家，再就近砌成 18 墩 */
 function wallPlan(P) {
   const a = [...Array(N).keys()].map(i => {
@@ -47,11 +82,11 @@ function wallPlan(P) {
   }).sort((p, q) => p.t - q.t || p.i - q.i);
   const out = Array(N);
   for (let s = 0; s < 4; s++) {
-    const th = s*Math.PI/2, c = Math.cos(th), n = Math.sin(th);
+    const { th, c, n } = wallAxes(s);
     const g = a.slice(s*36, s*36+36).map(o => ({ ...o, u: o.x*c - o.z*n, o: o.x*n + o.z*c })).sort((p, q) => p.u - q.u || p.i - q.i);
     for (let j = 0; j < 18; j++) {
       const pair = [g[2*j], g[2*j+1]].sort((p, q) => p.o - q.o);
-      pair.forEach((p, up) => { out[p.i] = { side: s, j, up, u: (j-8.5)*2.72 + WS, c, n, q: qmul(qy(th), DOWN) }; });
+      pair.forEach((p, up) => { out[p.i] = { side: s, j, up, u: wallSlotU(j), c, n, q: qmul(qy(th), DOWN) }; });
     }
   }
   return out;
@@ -80,6 +115,16 @@ function makeSim(R) {
  
   const S = { hits: 0, flips: 0, loud: 0, secs: 0 };
 
+  const containDiceBodies = () => {
+    if (typeof containDiceState !== 'function') return;
+    for (const b of D) {
+      if (b.isKinematic() || b.isFixed()) continue;
+      const t = b.translation(), v = b.linvel(), w = b.angvel(), c = containDiceState(t, v, w);
+      if (c.t.x !== t.x || c.t.y !== t.y || c.t.z !== t.z) b.setTranslation(c.t, true);
+      if (c.v.x !== v.x || c.v.y !== v.y || c.v.z !== v.z) b.setLinvel(c.v, true);
+      if (c.hit || c.w.x !== w.x || c.w.y !== w.y || c.w.z !== w.z) b.setAngvel(c.w, true);
+    }
+  };
   const kin = (on, ids) => B.forEach((b, i) => (!ids || ids.includes(i)) && b.setBodyType(on ? R.RigidBodyType.KinematicPositionBased : R.RigidBodyType.Dynamic, true));
   const setColliders = on => Col.forEach(c => c.setEnabled(!!on));
   const freezeIdle = ids => { // 洗風牌：其餘 140 張完全固定，不參與碰撞
@@ -152,11 +197,13 @@ function makeSim(R) {
         if (held) b.setRotation({ x: r0.x, y: r0.y, z: r0.z, w: r0.w }, true);
         else { const q = qmul([Math.sin(ms*.009+k)*.55, 0, Math.cos(ms*.009+k)*.55, .835], qy(ms*.011 + k)), l = Math.hypot(...q); b.setRotation({ x: q[0]/l, y: q[1]/l, z: q[2]/l, w: q[3]/l }, true); }
         b.setLinvel({ x: vx*(1-k*.07), y: held ? 12.2 + k*0.8 : 9.4, z: vz*(1+k*.05) }, true);
-        b.setAngvel({ x: vz*.055 + k*0.62, y: vx*.028 - k*0.42, z: -vx*.055 + k*0.5 }, true);
-      }); },
+        b.setAngvel({ x: vz*.09 + k*0.95, y: vx*.05 - k*0.7, z: -vx*.09 + k*0.8 }, true);
+      });
+      containDiceBodies();
+    },
     readDice() { // null＝還在滾；0＝無效要重擲
-      const o = [], lim = (typeof DICE_ARENA === 'number' ? DICE_ARENA : 16.5) + 0.35; for (const b of D) { const v = b.linvel(), w = b.angvel(); if (Math.hypot(v.x, v.y, v.z) > .6 || Math.hypot(w.x, w.y, w.z) > .4) return null;
-        const t = b.translation(), r = b.rotation(), q = [r.x, r.y, r.z, r.w]; if (t.y > 1.1 || t.y < .5 || Math.abs(t.x) > lim || Math.abs(t.z) > lim) return 0;
+      const o = []; for (const b of D) { const v = b.linvel(), w = b.angvel(); if (Math.hypot(v.x, v.y, v.z) > .6 || Math.hypot(w.x, w.y, w.z) > .4) return null;
+        const t = b.translation(), r = b.rotation(), q = [r.x, r.y, r.z, r.w]; if (t.y > 1.1 || t.y < .5 || (typeof diceInArena === 'function' ? !diceInArena(t.x, t.z, 0.35) : Math.hypot(t.x, t.z) > 12.6)) return 0;
         const up = [2*(q[0]*q[1]+q[3]*q[2]), 1-2*(q[0]**2+q[2]**2), 2*(q[1]*q[2]-q[3]*q[0])], a = up.map(Math.abs), k = a.indexOf(Math.max(...a)); if (a[k] < .97) return 0; o.push([[3, 4], [1, 6], [2, 5]][k][up[k] > 0 ? 0 : 1]); } return o; },
     buildWalls: () => play(P => wallPlan(P).map(w => {
       const at = (o, y) => [w.u*w.c + o*w.n, y, -w.u*w.n + o*w.c], wait = w.j*.03 + w.side*.05;
@@ -190,6 +237,7 @@ function makeSim(R) {
       S.loud = 1;
     },
     step(dt) {
+      containDiceBodies();
       if (anim) {
         anim.t += dt;
         anim.tiles.forEach((o, i) => {
@@ -219,7 +267,7 @@ function makeSim(R) {
   const twIds = [];
   function tick(h) {
     for (let i = 0; i < N; i++) { const t = B[i].translation(); T[i].x = t.x; T[i].y = t.y; T[i].z = t.z; }
-    const RP = bowl ? 9.0 : 7.2; let stir = 0; for (const o of hands.values()) stir = Math.max(stir, o.sp || 0);
+    const RP = bowl ? 11.6 : 11.2; let stir = 0; for (const o of hands.values()) stir = Math.max(stir, o.sp || 0);
     if (bowl) freezeIdle(WINDS); // 搓風時其餘 140 張每幀重新鎖死
     if (bowl) for (const i of WINDS) {
       const r = Math.hypot(T[i].x, T[i].z); if (r > 8.2) { const v = B[i].linvel(); B[i].setTranslation({ x: T[i].x * 8.2 / r, y: T[i].y, z: T[i].z * 8.2 / r }, true); B[i].setLinvel({ x: v.x * .35, y: 0, z: v.z * .35 }, true); }
@@ -233,7 +281,7 @@ function makeSim(R) {
     if (bowl && stir > 4) for (const i of WINDS) { const r = Math.hypot(T[i].x, T[i].z), k = Math.max(0, r - 5); if (k && r) { const v = B[i].linvel(), f = Math.min(420, k*55)*h; B[i].applyImpulse({ x: -T[i].x/r*f - v.x*1.2*h, y: 0, z: -T[i].z/r*f - v.z*1.2*h }, true); } }
     for (const o of hands.values()) {
       if (o.x === undefined) { o.x = o.tx; o.z = o.tz; }
-      const f = 1 - Math.exp(-28*h); let dx = (o.tx-o.x)*f, dz = (o.tz-o.z)*f; const m = Math.hypot(dx, dz), cap = 128*h;
+      const f = 1 - Math.exp(-46*h); let dx = (o.tx-o.x)*f, dz = (o.tz-o.z)*f; const m = Math.hypot(dx, dz), cap = 196*h;
       if (m > cap) { dx *= cap/m; dz *= cap/m; }
       o.x += dx; o.z += dz; const vx = dx/h, vz = dz/h, sp = Math.hypot(vx, vz); o.sp = sp;
       if (o.m === 1) { // 捏著一張
@@ -254,9 +302,13 @@ function makeSim(R) {
         if (part && !WINDS.includes(i)) continue; // 洗風牌時手只能推動四張風牌
         if (!Col[i].isEnabled() || B[i].isFixed()) continue;
         const dx = T[i].x-o.x, dz = T[i].z-o.z, d2 = (dx*dx + dz*dz)/(RP*RP);
-        if (d2 > 1 || T[i].y > 7 || sp < 1.5) continue;
-        const w = 1 - d2, v = B[i].linvel(), k = Math.min(1, (bowl ? 34 : 19.5)*h*(.45 + w)); // 搓風要更跟手
-        const capH = (ix, iz) => { const nx = v.x + ix, nz = v.z + iz, hs = Math.hypot(nx, nz), vmax = bowl ? 92 : 68; if (hs > vmax) { const s = vmax / hs; return [nx*s - v.x, nz*s - v.z]; } return [ix, iz]; };
+        if (d2 > 1 || T[i].y > 7) continue;
+        if (sp < 0.28) {
+          const l = Math.hypot(dx, dz) || 1, shove = (bowl ? 28 : 22) * h * (0.4 + (1 - d2));
+          B[i].applyImpulse({ x: dx / l * shove, y: 0, z: dz / l * shove }, true); continue;
+        }
+        const w = 1 - d2, v = B[i].linvel(), k = Math.min(1, (bowl ? 48 : 36)*h*(.5 + w)); // 搓風要更跟手
+        const capH = (ix, iz) => { const nx = v.x + ix, nz = v.z + iz, hs = Math.hypot(nx, nz), vmax = bowl ? 108 : 94; if (hs > vmax) { const s = vmax / hs; return [nx*s - v.x, nz*s - v.z]; } return [ix, iz]; };
         if (bowl) { // 抽位：掌心轉動，四張牌在掌下互相繞開，不會整團平移
           const l = Math.hypot(dx, dz) || 1, g = 1.15*(.45 + .55*w), c = 1.35*sp*Math.min(1, l/2.4), [ix, iz] = capH((vx*g - dz/l*c - v.x)*k, (vz*g + dx/l*c - v.z)*k); B[i].applyImpulse({ x: ix, y: 0, z: iz }, true); continue; }
         const [ix, iz] = capH((vx-v.x)*k, (vz-v.z)*k);

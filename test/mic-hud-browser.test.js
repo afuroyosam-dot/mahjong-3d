@@ -28,6 +28,21 @@ async function checkHud(page, label) {
   await page.waitForSelector('#mic', { timeout: 8000 });
   const micText = await page.$eval('#mic', el => el.textContent.trim());
   assert.equal(micText, '麥克風關', label + ' 初始應為麥克風關');
+  const box = await page.$eval('#mic', el => {
+    const r = el.getBoundingClientRect();
+    return { w: r.width, h: r.height, x: r.left, y: r.top };
+  });
+  assert.ok(box.w > 8 && box.h > 8, label + ' 麥克風按鈕要看得到');
+  assert.ok(box.x >= 0 && box.y >= 0, label + ' 麥克風按鈕不可跑出畫面');
+  const gear = await page.$eval('#snd', el => {
+    const r = el.getBoundingClientRect();
+    return { text: el.textContent.trim(), w: r.width, h: r.height };
+  });
+  assert.equal(gear.text, '設定', label + ' 應只留一顆設定鈕');
+  assert.ok(gear.w > 8 && gear.h > 8, label + ' 設定鈕要看得到');
+
+  await page.click('#snd');
+  await page.waitForFunction(() => !document.getElementById('sndpanel')?.hidden, { timeout: 4000 });
   const aiPower = await page.$eval('#aipower', el => {
     const r = el.getBoundingClientRect();
     return { text: el.textContent.trim(), w: r.width, h: r.height, x: r.left, y: r.top, right: r.right, vw: innerWidth };
@@ -35,15 +50,6 @@ async function checkHud(page, label) {
   assert.match(aiPower.text, /AI 互動關|AI 啟動中|AI 互動中/);
   assert.ok(aiPower.w > 8 && aiPower.h > 8, label + ' AI 按鈕要看得到');
   assert.ok(aiPower.x >= 0 && aiPower.y >= 0 && aiPower.right <= aiPower.vw + 2, label + ' AI 按鈕不可跑出畫面');
-  const box = await page.$eval('#mic', el => {
-    const r = el.getBoundingClientRect();
-    return { w: r.width, h: r.height, x: r.left, y: r.top };
-  });
-  assert.ok(box.w > 8 && box.h > 8, label + ' 麥克風按鈕要看得到');
-  assert.ok(box.x >= 0 && box.y >= 0, label + ' 麥克風按鈕不可跑出畫面');
-
-  await page.click('#snd');
-  await page.waitForFunction(() => !document.getElementById('sndpanel')?.hidden, { timeout: 4000 });
   const panel = await page.evaluate(() => ({
     ptt: document.getElementById('micmode')?.textContent,
     chat: document.getElementById('chatvol')?.value,

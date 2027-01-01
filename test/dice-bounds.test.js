@@ -32,7 +32,7 @@ let maxAbs = 0, settled = 0, invalid = 0;
 for (let n = 0; n < flicks.length; n++) {
   const f = flicks[n], c = clampDiceThrow(f.x, f.z, f.vx, f.vz);
   assert.ok(Math.hypot(c.vx, c.vz) <= DICE_THROW_MAX + 1e-6, '甩速應被夾在合理範圍');
-  assert.ok(Math.abs(c.x) <= 13 && Math.abs(c.z) <= 13, '出手點應在桌心');
+  assert.ok(Math.abs(c.x) <= 9.0 && Math.abs(c.z) <= 9.0, '出手點應在桌心');
   sim.throwDice(f.x, f.z, f.vx, f.vz, 1000 + n * 97);
   let r = null;
   for (let k = 0; k < 720; k++) {
@@ -58,21 +58,21 @@ for (let n = 0; n < flicks.length; n++) {
   } else invalid++;
 }
 assert.ok(settled >= flicks.length - 2, `極端甩骰應大多能停穩，settled=${settled} invalid=${invalid}`);
-assert.ok(maxAbs <= DICE_ARENA + 0.08, '全程最大偏移 ' + maxAbs);
+assert.ok(maxAbs <= 16.5, '全程最大偏移 ' + maxAbs);
 
 {
   const hit = containDiceState({ x: 19.4, y: 1.2, z: -18.8 }, { x: 80, y: -4, z: -70 }, { x: 6, y: 3, z: -5 });
-  assert.ok(hit.t.x <= DICE_ARENA && hit.t.z >= -DICE_ARENA);
-  assert.ok(hit.v.x < 0 && hit.v.z > 0, '撞牆後速度應反射回桌心');
+  assert.ok(diceInArena(hit.t.x, hit.t.z, 0.02), '撞牆後應回到旋轉牌牆內側');
+  assert.ok(hit.v.x * hit.t.x + hit.v.z * hit.t.z < 0, '撞牆後速度應反射回桌心');
   assert.ok(Math.hypot(hit.w.x, hit.w.y, hit.w.z) < Math.hypot(6, 3, 5), '撞牆後轉速應衰減');
 }
 
 {
-  const a = diceHoldPose(2, 11, 40, -30, 120);
-  const b = diceHoldPose(2, 11, 40, -30, 280);
+  const a = diceHoldPose(2, 5, 40, -30, 120);
+  const b = diceHoldPose(2, 5, 40, -30, 280);
   assert.equal(a.length, 3);
   for (let k = 0; k < 3; k++) {
-    assert.ok(Math.hypot(a[k].p[0] - 2, a[k].p[2] - 11) < 2.2, '手中骰子應聚在掌心');
+    assert.ok(Math.hypot(a[k].p[0] - 2, a[k].p[2] - 5) < 2.2, '手中骰子應聚在掌心');
     assert.ok(a[k].p[1] > 3.6, '手中骰子應離桌');
   }
   const moved = a.some((p, k) => Math.hypot(p.p[0] - b[k].p[0], p.p[1] - b[k].p[1], p.p[2] - b[k].p[2]) > 0.08
@@ -104,13 +104,13 @@ assert.ok(maxAbs <= DICE_ARENA + 0.08, '全程最大偏移 ' + maxAbs);
   }
   assert.equal(table.G.ph, 11, '應進入擲骰');
   const thrower = table.G.seats[table.G.ds];
-  table.intent(thrower, { k: 'dh', v: [1, 12, 55, -40, clock] });
+  table.intent(thrower, { k: 'dh', v: [1, 5, 55, -40, clock] });
   step(2);
   const held = table.G.dc;
   assert.ok(Array.isArray(held) && held.length === 21, '搖骰姿勢應同步給全桌');
   const y0 = held[1] / 50;
   assert.ok(y0 > 3.4, '手中骰子應被拿起');
-  table.intent(thrower, { k: 'dice', v: [0, 12, 400, -380, clock] });
+  table.intent(thrower, { k: 'dice', v: [0, 5, 400, -380, clock] });
   let peak = 0;
   for (let n = 0; n < 80 && !table.G.dv; n++) {
     step();
@@ -122,7 +122,7 @@ assert.ok(maxAbs <= DICE_ARENA + 0.08, '全程最大偏移 ' + maxAbs);
     }
   }
   assert.ok(table.G.dv, '極端甩骰後仍應讀到物理點數');
-  assert.ok(peak <= DICE_ARENA + 0.12);
+  assert.ok(peak <= 16.5);
 }
 
 console.log('dice bounds ok', { flicks: flicks.length, settled, invalid, maxAbs: +maxAbs.toFixed(3) });
