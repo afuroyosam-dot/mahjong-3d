@@ -152,6 +152,7 @@ function hudTing() {
   if (info.hint && tingHintKey !== String(table.E.q)) tingHintKey = String(table.E.q);
   if (!info.hint) tingHintKey = '';
   if (typeof placeSortBtn === 'function') placeSortBtn();
+  if (typeof placeSeats === 'function' && table) placeSeats();
   placeTingHud();
   paintTingMarks();
   highlightTingWin();

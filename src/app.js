@@ -1178,16 +1178,37 @@ function placeBadge() {
   const seat = +el.dataset.seat, p = seatXY[seat]; if (!p) return;
   const rel = (seat - mySeat() + 4) % 4;
   let x = p[0], y = p[1];
-  if (rel === 0) {
-    const box = typeof handScreenBox === 'function' ? handScreenBox() : null;
-    y = box ? box.top - 28 : y - 56;
-  } else if (rel === 2) y += 36;
-  else if (rel === 1) x -= 78;
-  else x += 78;
+  const seatEl = $('seat' + seat);
+  const seatHalf = (seatEl?.offsetWidth || 64) / 2;
   const safe = stageSafeInsets();
   const halfW = Math.max(52, (el.offsetWidth || 96) / 2 + 8);
   const halfH = Math.max(22, (el.offsetHeight || 36) / 2 + 6);
-  el.style.transform = `translate(-50%,-50%) translate(${num(x, safe.l + halfW, W - safe.r - halfW)}px,${num(y, safe.t + halfH, H - safe.b - halfH)}px)`;
+  if (rel === 0) {
+    const box = typeof handScreenBox === 'function' ? handScreenBox() : null;
+    y = box ? box.top - 28 : y - 56;
+  } else if (rel === 2) {
+    y += 36;
+    if (land && isMobile()) x = p[0] + seatHalf + halfW + 10;
+  }
+  if (rel === 1) x = p[0] - seatHalf - halfW - 14;
+  else if (rel === 3) x = p[0] + seatHalf + halfW + 14;
+  x = num(x, safe.l + halfW, W - safe.r - halfW);
+  y = num(y, safe.t + halfH, H - safe.b - halfH);
+  const badge = { l: x - halfW, r: x + halfW, t: y - halfH, b: y + halfH };
+  const blockers = [0, 1, 2, 3].map(i => $('seat' + i)).concat([$('quickhud'), $('acts'), $('play')]).filter(s => s && !s.hidden && s.offsetWidth);
+  for (const s of blockers) {
+    const b = stageRect(s);
+    if (!hudHits(badge, b, 4)) continue;
+    if (rel === 1) x = num(b.l - halfW - 14, safe.l + halfW, W - safe.r - halfW);
+    else if (rel === 3) x = num(b.r + halfW + 14, safe.l + halfW, W - safe.r - halfW);
+    else y = num(b.b + halfH + 6, safe.t + halfH, H - safe.b - halfH);
+    badge.l = x - halfW; badge.r = x + halfW; badge.t = y - halfH; badge.b = y + halfH;
+    if (hudHits(badge, b, 4)) {
+      y = num(b.t - halfH - 6, safe.t + halfH, H - safe.b - halfH);
+      badge.t = y - halfH; badge.b = y + halfH;
+    }
+  }
+  el.style.transform = `translate(-50%,-50%) translate(${x}px,${y}px)`;
 }
 $('back').onclick = () => { resHide = false; resKey = ''; hud(); };
 if ($('sortb')) $('sortb').onclick = () => { audio(); setAutoSort(!autoSort); };
@@ -1250,6 +1271,15 @@ function placeQuickHud(minBottom) {
   const box = handScreenBox();
   const h = hud.offsetHeight || 70, w = hud.offsetWidth || 108;
   const safe = stageSafeInsets();
+  if (land && isMobile()) { // 手機橫式：快捷鍵貼在頂欄下方，名牌再讓到它下面
+    const bar = $('bar');
+    const barB = bar && !bar.hidden ? stageRect(bar).b : 50;
+    const left = Math.max(8, safe.l + 4);
+    let top = Math.max(barB + 6, safe.t + 4);
+    if (box) top = Math.min(top, Math.max(safe.t + 4, box.top - h - 8));
+    hud.style.left = left + 'px'; hud.style.top = top + 'px'; hud.style.bottom = 'auto'; hud.style.right = 'auto';
+    return minBottom || 8;
+  }
   let left = Math.max(8, safe.l + 4), bottom = Math.max(minBottom || 8, box ? H - box.top + 8 : 86);
   const seats = [0, 1, 2, 3].map(i => $('seat' + i)).filter(s => s && !s.hidden);
   for (let n = 0; n < 12; n++) {
@@ -2377,6 +2407,43 @@ function placeSeats() {
       const maxX = (rights.length ? Math.min(...rights.map(b => b.l)) : W) - w - 8;
       if (minX <= maxX) x = num(x, minX, maxX);
       else x = num(W / 2, w + 6, W - w - 6);
+      if (land && isMobile() && P5(table.G.ph) && !topView && cam && shown) { // 對家名牌讓開對面牌牆，能放右側就放右側
+        const th2 = mySeat() * Math.PI / 2, c = Math.cos(th2), n = Math.sin(th2);
+        let wallL = W, wallR = 0, wallT = H, wallB = 0, hits = 0;
+        let riverL = W, riverR = 0, riverT = H, riverB = 0, rivers = 0;
+        for (let i = 0; i < shown.length / 7; i++) {
+          const px = shown[i * 7], py = shown[i * 7 + 1], pz = shown[i * 7 + 2];
+          if (!Number.isFinite(px)) continue;
+          const o = px * n + pz * c, u = px * c - pz * n;
+          const far = o <= -28, river = o > -24 && o < -6 && Math.abs(u) < 18;
+          if (!far && !river) continue;
+          for (const dx of [-1.8, 1.8]) for (const dy of [-2.2, 2.6]) for (const dz of [-1.8, 1.8]) {
+            const v = new THREE.Vector3(px + dx, py + dy, pz + dz).project(cam);
+            const sx = (v.x + 1) / 2 * W, sy = (1 - v.y) / 2 * H;
+            if (far) { wallL = Math.min(wallL, sx); wallR = Math.max(wallR, sx); wallT = Math.min(wallT, sy); wallB = Math.max(wallB, sy); }
+            else { riverL = Math.min(riverL, sx); riverR = Math.max(riverR, sx); riverT = Math.min(riverT, sy); riverB = Math.max(riverB, sy); }
+          }
+          if (far) hits++; else rivers++;
+        }
+        const hitsBox = (cx, cy, L, R, T, B, nHit) => nHit && !(cx + w < L - 3 || cx - w > R + 3 || cy + h < T - 2 || cy - h > B + 2);
+        const covers = (cx, cy) => hitsBox(cx, cy, wallL, wallR, wallT, wallB, hits) || hitsBox(cx, cy, riverL, riverR, riverT, riverB, rivers);
+        if (hits) {
+          y = Math.max(y, wallB + 22 + h, 76 + h);
+          x = W / 2;
+          if (minX <= maxX) x = num(x, minX, maxX);
+          if (covers(x, y)) {
+            let sideL = W;
+            for (let i = 0; i < shown.length / 7; i++) {
+              const px = shown[i * 7], pz = shown[i * 7 + 2];
+              if (!Number.isFinite(px) || px * c - pz * n < 28) continue;
+              const v = new THREE.Vector3(px, shown[i * 7 + 1], pz).project(cam);
+              sideL = Math.min(sideL, (v.x + 1) / 2 * W);
+            }
+            const rightX = wallR + 8 + w;
+            if (rightX + w <= sideL - 8) { x = rightX; y = Math.max(barB + 6 + h, wallB + 5 + h); }
+          }
+        }
+      }
     } else {
       if (x > minX - 2 && x < maxX + 2 && y > minY - 2 && y < maxY + 2) { const dx = x - cx, dy = y - cy, L = Math.hypot(dx, dy) || 1; x = cx + dx / L * ((maxX - minX) / 2 + w + 10); y = cy + dy / L * ((maxY - minY) / 2 + h + 10); }
       if (rel === 0 && topView && land) { x = w + 8; y = H - h - 6; }
@@ -2403,7 +2470,13 @@ function placeSeats() {
     const leftEl = $('seat' + left), rightEl = $('seat' + right);
     const lh = (leftEl?.offsetHeight || 64) / 2, rh = (rightEl?.offsetHeight || 64) / 2;
     const safe = stageSafeInsets();
+    if (typeof placeQuickHud === 'function') placeQuickHud(hand ? H - hand.top + 8 : 86);
+    const hud = $('quickhud');
+    const hudH = hud && !hud.hidden ? (hud.offsetHeight || 70) : 0;
+    const bar = $('bar'), barB = bar && !bar.hidden ? stageRect(bar).b : 50;
+    const hudBot = hudH ? Math.max(barB + 6, safe.t + 4) + hudH : 0;
     let y = Math.round(H * 0.40);
+    if (hudBot) y = Math.max(y, hudBot + Math.max(lh, rh) + 8);
     if (hand) y = Math.min(y, hand.top - Math.max(lh, rh) - 10);
     y = Math.max(Math.max(58, safe.t + 50) + Math.max(lh, rh), y);
     const lx = Math.max((leftEl?.offsetWidth || 52) / 2 + 10, safe.l + (leftEl?.offsetWidth || 52) / 2 + 6);
@@ -2642,5 +2715,5 @@ import(CDN + 'three@0.170.0/build/three.module.min.js').then(m => { THREE = m; s
   return import(CDN + '@dimforge/rapier3d-compat@0.14.0/rapier.es.js'); })
   .then(async m => { R = m.default?.init ? m.default : m; await R.init(); sim = makeSim(R); hud(); })
   .catch(e => { console.error(e); $('net').textContent = '3D 牌桌載入失敗，請重新整理再試一次。'; if (table) { table.note = '3D 牌桌載入失敗，請重新整理再試一次。'; table.noteT = performance.now() + 1e9; hud(); } });
-window.mj = { faces: () => { const E = table.E, F = face.instanceMatrix.array; return E.h.map(h => h.filter(i => F[i*16] || F[i*16+5] || F[i*16+9]).length); }, tileFaceUp: i => body ? body.instanceMatrix.array[i * 16 + 5] : 0, options, bot, ting: () => typeof tingDebugState === 'function' ? tingDebugState() : null, setTingPreview: p => typeof setTingPreview === 'function' ? setTingPreview(p) : null, get mic() { return micSys; }, get table() { return table; }, decisionBarView: (timer, now) => decisionBarView(timer, now), paintDecisionBars, get sim() { return sim; }, get target() { return target; }, shown, get peers() { return peers; }, get poseBin() { return poseBin; }, get poseDelay() { return poseDelay; }, get poseCount() { return poseCount; }, get predOn() { return predOn; }, get pred() { return pred; }, get washOn() { return washOn; }, get washSim() { return washView; }, get washView() { return washView; }, get washFace() { return washView?.face; }, get washInterp() { return washInterp; }, get washRollbackWork() { return washRollbackWork; }, get idAt() { return idAt; }, get washKind() { return washKind; }, get washFlip() { return washFlip; }, get washServerTick() { return washServerTick; }, washRenderKind: i => washRenderKind(i, washView, washFlip, washKind, kindAt), get hands() { return mine.hands; }, get handOrder() { return handOrder.slice(); }, get autoSort() { return autoSort; }, setAutoSort, sortHand: sortHandNow, huTier, huVoiceKey, huTags, hud, ico, paintCry, handLim, get diceCam() { return diceCamNow; }, get diceShown() { return diceShown; }, get diceInterpDelay() { return diceInterp?.delay || 0; }, get cam() { return cam ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, dist: camPos.dist, fov: cam.fov } : null; }, get handView() { return { scale: handBoostNow(), span1: handFitSpan1, W, H, slots: handSlotU.slice(), vis: [...handVisU.entries()] }; }, handScreen() { const me = mySeat(), hid = refreshHandOrder(false), out = []; for (const id of hid) { const i = instOf.get(id); if (i === undefined) continue; const x = visPos[i*3], y = visPos[i*3+1], z = visPos[i*3+2]; const [sx, sy] = this.at([x, y, z]); out.push({ id, x, y, z, sx, sy, scale: handVisS.get(id) || handBoostNow() }); } return out; }, handBox() { return typeof handScreenBox === 'function' ? handScreenBox() : null; }, placeSortBtn() { if (typeof placeSortBtn === 'function') placeSortBtn(); }, placeBadge() { if (typeof placeBadge === 'function') placeBadge(); }, at: p => { const v = new THREE.Vector3(...p).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; }, client: p => { const [x, y] = mj.at(p); return rot ? [H-y, x] : [x, y]; } };
+window.mj = { faces: () => { const E = table.E, F = face.instanceMatrix.array; return E.h.map(h => h.filter(i => F[i*16] || F[i*16+5] || F[i*16+9]).length); }, tileFaceUp: i => body ? body.instanceMatrix.array[i * 16 + 5] : 0, options, bot, ting: () => typeof tingDebugState === 'function' ? tingDebugState() : null, setTingPreview: p => typeof setTingPreview === 'function' ? setTingPreview(p) : null, get mic() { return micSys; }, get table() { return table; }, decisionBarView: (timer, now) => decisionBarView(timer, now), paintDecisionBars, get sim() { return sim; }, get target() { return target; }, shown, get peers() { return peers; }, get poseBin() { return poseBin; }, get poseDelay() { return poseDelay; }, get poseCount() { return poseCount; }, get predOn() { return predOn; }, get pred() { return pred; }, get washOn() { return washOn; }, get washSim() { return washView; }, get washView() { return washView; }, get washFace() { return washView?.face; }, get washInterp() { return washInterp; }, get washRollbackWork() { return washRollbackWork; }, get idAt() { return idAt; }, get washKind() { return washKind; }, get washFlip() { return washFlip; }, get washServerTick() { return washServerTick; }, washRenderKind: i => washRenderKind(i, washView, washFlip, washKind, kindAt), get hands() { return mine.hands; }, get handOrder() { return handOrder.slice(); }, get autoSort() { return autoSort; }, setAutoSort, sortHand: sortHandNow, huTier, huVoiceKey, huTags, hud, ico, paintCry, handLim, get diceCam() { return diceCamNow; }, get diceShown() { return diceShown; }, get diceInterpDelay() { return diceInterp?.delay || 0; }, get cam() { return cam ? { x: cam.position.x, y: cam.position.y, z: cam.position.z, dist: camPos.dist, fov: cam.fov } : null; }, get handView() { return { scale: handBoostNow(), span1: handFitSpan1, W, H, slots: handSlotU.slice(), vis: [...handVisU.entries()] }; }, handScreen() { const me = mySeat(), hid = refreshHandOrder(false), out = []; for (const id of hid) { const i = instOf.get(id); if (i === undefined) continue; const x = visPos[i*3], y = visPos[i*3+1], z = visPos[i*3+2]; const [sx, sy] = this.at([x, y, z]); out.push({ id, x, y, z, sx, sy, scale: handVisS.get(id) || handBoostNow() }); } return out; }, handBox() { return typeof handScreenBox === 'function' ? handScreenBox() : null; }, placeSortBtn() { if (typeof placeSortBtn === 'function') placeSortBtn(); }, placeBadge() { if (typeof placeBadge === 'function') placeBadge(); }, placeSeats() { if (typeof placeSeats === 'function') placeSeats(); }, at: p => { const v = new THREE.Vector3(...p).project(cam); return [(v.x+1)/2*W, (1-v.y)/2*H]; }, client: p => { const [x, y] = mj.at(p); return rot ? [H-y, x] : [x, y]; } };
 }

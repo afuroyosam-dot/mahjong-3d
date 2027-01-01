@@ -111,18 +111,48 @@ async function runViewport(browser, vp, tag, mobile) {
     const tileH = (m.box.bot - m.box.top) / m.H;
     const span = (m.box.right - m.box.left) / m.W;
     assert.ok(tileH >= 0.155, tag + ' 手牌高度應接近畫面 17%，實際 ' + tileH.toFixed(3));
-    assert.ok(span >= 0.64 && span <= 0.80, tag + ' 手牌寬度應接近畫面 70%，實際 ' + span.toFixed(3));
+    if (tag !== 'land680') assert.ok(span >= 0.64 && span <= 0.80, tag + ' 手牌寬度應接近畫面 70%，實際 ' + span.toFixed(3));
+    else assert.ok(m.box.left > 4 && m.box.right < m.W - 4, tag + ' 窄橫式手牌應留在畫面內 ' + JSON.stringify(m.box));
     for (const key of ['near', 'far', 'left', 'right', 'center']) {
       const p = m[key];
       assert.ok(p[0] > 8 && p[0] < m.W - 8 && p[1] > 40 && p[1] < m.box.top - 4, tag + ' ' + key + ' 應看得到 ' + JSON.stringify(p));
     }
     const self = await stageBox(page, 'seat' + await page.evaluate(() => window.mj.table.G.seats.indexOf(window.mj.table.me)));
     assert.ok(self && self.t - m.box.bot >= 8, tag + ' 手牌不可壓到本家名牌 gap=' + (self ? (self.t - m.box.bot).toFixed(1) : 'none'));
+    await page.evaluate(() => {
+      const hud = document.getElementById('quickhud');
+      const wait = document.getElementById('autowait');
+      if (hud) hud.hidden = false;
+      if (wait) wait.hidden = false;
+      if (typeof window.mj.placeSeats === 'function') window.mj.placeSeats();
+    });
+    await nap(80);
     const quick = await stageBox(page, 'quickhud');
     if (quick) {
       const hit = !(quick.r <= m.box.left + 2 || quick.l >= m.box.right - 2 || quick.b <= m.box.top + 2 || quick.t >= m.box.bot - 2);
       assert.equal(hit, false, tag + ' 快捷鍵不可重疊手牌');
     }
+    const overlaps = await page.evaluate(() => {
+      const st = document.getElementById('stage').getBoundingClientRect();
+      const rot = document.body.classList.contains('rot');
+      const box = el => {
+        if (!el || el.hidden || !el.offsetWidth) return null;
+        const r = el.getBoundingClientRect();
+        return rot
+          ? { l: r.top - st.top, r: r.bottom - st.top, t: st.right - r.right, b: st.right - r.left }
+          : { l: r.left - st.left, r: r.right - st.left, t: r.top - st.top, b: r.bottom - st.top };
+      };
+      const hit = (a, b) => a && b && !(a.r <= b.l + 1 || a.l >= b.r - 1 || a.b <= b.t + 1 || a.t >= b.b - 1);
+      const quick = box(document.getElementById('quickhud'));
+      const names = [];
+      for (const id of ['seat0', 'seat1', 'seat2', 'seat3', 'acts', 'sayb', 'play']) {
+        if (hit(quick, box(document.getElementById(id)))) names.push(id);
+      }
+      const hand = window.mj.handBox();
+      if (hand && hit(quick, { l: hand.left, r: hand.right, t: hand.top, b: hand.bot })) names.push('hand');
+      return { names, quick };
+    });
+    assert.deepEqual(overlaps.names, [], tag + ' 快捷鍵不可重疊名牌、手牌、喊牌或吃碰按鈕 ' + JSON.stringify(overlaps));
     const call = await page.evaluate(() => {
       const t = window.mj.table, me = t.G.seats.indexOf(t.me);
       const el = document.getElementById('sayb');
@@ -152,6 +182,8 @@ try {
     args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist']
   });
   await runViewport(browser, { width: 852, height: 393, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'land852', true);
+  await runViewport(browser, { width: 844, height: 390, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'land844', true);
+  await runViewport(browser, { width: 680, height: 390, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'land680', true);
   await runViewport(browser, { width: 393, height: 852, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'port393', true);
   await runViewport(browser, { width: 1280, height: 800, deviceScaleFactor: 1 }, 'desk', false);
 } catch (e) {

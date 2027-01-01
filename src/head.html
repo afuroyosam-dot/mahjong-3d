@@ -2,14 +2,14 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<title>3D搓麻將</title>
+<title>3D搜麻將</title>
 <meta name="claude:search" content="四人連線、橫式畫面的 3D 麻將桌。玩家在大廳開桌或輸入桌號入座，人到齊後搓四張風牌抽位，用手掌搓、捏、拍桌面上 144 張有物理碰撞的牌，把牌洗亂後收成四面牌墩。接著擲骰開門、抓牌、吃碰槓胡，照台灣十六張算台。酒紅桌布、玉色牌背。Mahjong table, physics tile shuffling, multiplayer lobby, Taiwanese 16-tile mahjong.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#8a2233">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="3D搓麻將">
+<meta name="apple-mobile-web-app-title" content="3D搜麻將">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32">
@@ -612,12 +612,12 @@ input::placeholder{color:#c99a93}
   <aside id="pwa" hidden>
     <p id="pwalead">把麻將加到主畫面，下次一點就能開桌。</p>
     <div class="pwarow">
-      <button type="button" class="tile" id="pwainstall" hidden>安裝 3D搓麻將</button>
+      <button type="button" class="tile" id="pwainstall" hidden>安裝 3D搜麻將</button>
       <button type="button" class="flat" id="pwacopy" hidden>複製連結</button>
       <button type="button" class="flat" id="pwahide">先不要</button>
     </div>
     <div id="pwaios" hidden>
-      <p>用 Safari 打開後：點分享，再選「加入主畫面」。</p>
+      <p>用 Safari 打開後：先點右下角 ···，再點「分享」，往下選「加入主畫面」。</p>
       <svg viewBox="0 0 320 64" aria-hidden="true">
         <rect width="320" height="64" rx="12" fill="#240b13"/>
         <rect x="14" y="14" width="36" height="36" rx="8" fill="#3a0f1a"/>
@@ -678,10 +678,20 @@ input::placeholder{color:#c99a93}
 #tutinappfall[hidden],#tutshareptr[hidden]{display:none!important}
 #tut.with-ptr{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 #tutshareptr{position:fixed;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:45;display:grid;justify-items:center;gap:4px;pointer-events:none;color:#fbf3df;text-align:center;width:min(280px,calc(100% - 24px))}
+#tut.ptr-dots #tutshareptr{left:auto;right:max(8px,env(safe-area-inset-right));transform:none;width:auto;justify-items:end;text-align:right}
 #tutshareptr .arr{font-size:34px;line-height:1;animation:tutbob 1s ease-in-out infinite;filter:drop-shadow(0 4px 8px #0008)}
 #tutshareptr p{margin:0;padding:6px 10px;border-radius:12px;background:#1a120ce6;font-size:13px;font-weight:700}
 @keyframes tutbob{50%{transform:translateY(8px)}}
-#tut .ios26{margin:0;color:#d7c4a4;font-size:13px}
+#tut .iosflow[hidden]{display:none!important}
+#tut .iosstrip{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#tut .ioscard{background:#1b2f29;border-radius:16px;padding:8px;box-shadow:inset 0 0 0 1px #ffffff18;display:grid;gap:6px}
+#tut .ioscard svg{width:100%;height:auto;border-radius:12px;background:#10241f;display:block}
+#tut .ioscard b{font:900 14px/1.2 "Noto Serif TC",serif;color:#fbf3df}
+#tut .ioscard span{color:#d7c4a4;font-size:12px;line-height:1.35}
+#tut .tapring{transform-origin:center;transform-box:fill-box;animation:tutpulse 1.1s ease-in-out infinite}
+#tut .slidedn{animation:tutslide 1.1s ease-in-out infinite}
+@keyframes tutpulse{50%{opacity:.25;transform:scale(1.35)}}
+@keyframes tutslide{50%{transform:translateY(7px)}}
 #tut .tutconfirm svg{width:100%;height:auto;border-radius:18px;box-shadow:0 8px 0 #6b3f2a}
 #tut .tutfall{background:#1b2f29;border-radius:16px;padding:10px 12px;box-shadow:inset 0 0 0 1px #ffffff18}
 #tut .tutfall summary{cursor:pointer;font-weight:700;color:#f3e2c0;min-height:44px;display:flex;align-items:center}
@@ -700,6 +710,7 @@ input::placeholder{color:#c99a93}
   #tut .tutsteps{grid-template-columns:1fr 1fr}
   #tut .tutstep{grid-template-columns:80px 1fr}
   #tut .tutstep svg{width:80px;height:80px}
+  #tut .iosstrip{grid-template-columns:repeat(4,1fr)}
 }
 @media (max-height:430px){
   #tut{padding-top:max(6px,env(safe-area-inset-top));padding-bottom:max(8px,env(safe-area-inset-bottom))}
@@ -727,7 +738,7 @@ input::placeholder{color:#c99a93}
       </svg>
       <div>
         <h1>先加到主畫面</h1>
-        <p>裝好後圖示名稱是「3D搓麻將」，下次一點就能開桌。</p>
+        <p>裝好後圖示名稱是「3D搜麻將」，下次一點就能開桌。</p>
       </div>
     </header>
     <p id="tutinvite" hidden></p>
@@ -739,49 +750,137 @@ input::placeholder{color:#c99a93}
     </div>
 
     <section class="tutpane" data-pane="ios" hidden>
-      <h2>點下方分享，加入主畫面</h2>
-      <p class="tuthint">請用 Safari。名稱已填「3D搓麻將」，「打開為網頁 App」請保持開啟，再按新增。</p>
-      <p class="ios26">iOS 26 精簡分頁列時，分享可能在下方 ··· 裡面。</p>
-      <div class="tutconfirm" aria-hidden="true">
-        <svg viewBox="0 0 320 168" role="img" aria-label="加入主畫面時名稱已填 3D搓麻將，打開為網頁 App 為開啟">
-          <rect width="320" height="168" rx="18" fill="#fbf3df"/>
-          <rect x="16" y="16" width="44" height="44" rx="10" fill="#1c8a62"/>
-          <text x="38" y="44" text-anchor="middle" font-size="20" font-family="Noto Serif TC,serif" font-weight="900" fill="#fff8ea">搓</text>
-          <text x="72" y="34" font-size="13" fill="#6b3f2a" font-family="Noto Sans TC,sans-serif">名稱</text>
-          <rect x="72" y="40" width="168" height="28" rx="8" fill="#fff8ea" stroke="#6b3f2a"/>
-          <text x="84" y="59" font-size="14" font-weight="700" fill="#1a3d34" font-family="Noto Sans TC,sans-serif">3D搓麻將</text>
-          <text x="252" y="40" font-size="13" fill="#1c8a62" font-family="Noto Sans TC,sans-serif">新增</text>
-          <text x="16" y="96" font-size="14" fill="#1a3d34" font-family="Noto Sans TC,sans-serif">打開為網頁 App</text>
-          <rect x="248" y="80" width="52" height="28" rx="14" fill="#1c8a62"/>
-          <circle cx="286" cy="94" r="11" fill="#fff8ea"/>
-          <text x="16" y="132" font-size="12" fill="#6b3f2a" font-family="Noto Sans TC,sans-serif">保持開啟，才會用「3D搓麻將」全螢幕打開。</text>
-          <text x="16" y="152" font-size="12" fill="#6b3f2a" font-family="Noto Sans TC,sans-serif">不用改名字，直接按新增。</text>
-        </svg>
-      </div>
-      <details class="tutfall" id="tutiosfall">
-        <summary>如果沒看到分享按鈕</summary>
-        <div class="tutsteps">
-          <article class="tutstep">
-            <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="28" y="8" width="36" height="76" rx="8" fill="#fbf3df"/><rect x="32" y="16" width="28" height="52" rx="3" fill="#1c8a62"/><rect x="40" y="72" width="12" height="4" rx="2" fill="#6b3f2a"/><circle cx="46" cy="42" r="10" fill="#fff8ea"/><path d="M46 36v10M41 41h10" stroke="#1a3d34" stroke-width="2.4" stroke-linecap="round"/><path d="M46 50v8" stroke="#ffd86b" stroke-width="2.4"/><path d="M42 55l4 5 4-5" fill="none" stroke="#ffd86b" stroke-width="2.4"/></svg>
-            <div><b>1. 點分享</b><span>Safari 下方的分享按鈕。沒看到就先點 ···。</span></div>
+      <h2 id="tutiosh">先點右下角 ···，再分享加入主畫面</h2>
+      <p class="tuthint" id="tutioshint">請用 Safari。名稱已填「3D搜麻將」，「打開為網頁 App」請保持開啟，再按加入。</p>
+      <div class="iosflow" data-iosflow="dots">
+        <div class="iosstrip" aria-label="iOS 26 加入主畫面四步驟">
+          <article class="ioscard">
+            <svg viewBox="0 0 160 118" aria-hidden="true">
+              <rect x="28" y="4" width="104" height="110" rx="16" fill="#f4efe4"/>
+              <rect x="36" y="14" width="88" height="72" rx="6" fill="#1c8a62"/>
+              <rect x="40" y="90" width="80" height="16" rx="8" fill="#fff8ea" stroke="#6b3f2a"/>
+              <circle cx="108" cy="98" r="7" fill="#1a3d34"/>
+              <circle cx="104.5" cy="98" r="1.1" fill="#fff8ea"/><circle cx="108" cy="98" r="1.1" fill="#fff8ea"/><circle cx="111.5" cy="98" r="1.1" fill="#fff8ea"/>
+              <circle class="tapring" cx="108" cy="98" r="11" fill="none" stroke="#ffd86b" stroke-width="2.4"/>
+            </svg>
+            <b>1. 點右下角 ···</b>
+            <span>底部網址列最右邊的圓形按鈕。</span>
           </article>
-          <article class="tutstep">
-            <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="18" y="14" width="56" height="64" rx="10" fill="#fbf3df"/><rect x="26" y="24" width="40" height="10" rx="3" fill="#d7c4a4"/><rect x="26" y="40" width="40" height="10" rx="3" fill="#1c8a62"/><rect x="26" y="56" width="40" height="10" rx="3" fill="#d7c4a4"/><text x="46" y="48" text-anchor="middle" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">加入主畫面</text></svg>
-            <div><b>2. 加入主畫面</b><span>在分享選單往下找「加入主畫面」。</span></div>
+          <article class="ioscard">
+            <svg viewBox="0 0 160 118" aria-hidden="true">
+              <rect x="28" y="4" width="104" height="110" rx="16" fill="#f4efe4"/>
+              <rect x="42" y="18" width="76" height="78" rx="10" fill="#fff8ea" stroke="#6b3f2a"/>
+              <rect x="50" y="28" width="60" height="12" rx="4" fill="#d7c4a4"/>
+              <rect x="50" y="46" width="60" height="16" rx="4" fill="#1c8a62"/>
+              <path d="M78 50v8M74 54h8" stroke="#fff8ea" stroke-width="1.6" stroke-linecap="round"/>
+              <path d="M78 49l3 3h-2v4h-2v-4h-2z" fill="#fff8ea"/>
+              <text x="92" y="58" font-size="8" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">分享</text>
+              <rect x="50" y="68" width="60" height="12" rx="4" fill="#d7c4a4"/>
+              <circle class="tapring" cx="80" cy="54" r="14" fill="none" stroke="#ffd86b" stroke-width="2.4"/>
+            </svg>
+            <b>2. 點「分享」</b>
+            <span>選單第二項，方框加上箭頭。</span>
           </article>
-          <article class="tutstep">
-            <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="14" y="16" width="64" height="60" rx="10" fill="#fbf3df"/><rect x="22" y="24" width="48" height="12" rx="3" fill="#fff8ea" stroke="#6b3f2a"/><text x="46" y="33" text-anchor="middle" font-size="6" fill="#1a3d34" font-family="Noto Sans TC,sans-serif">3D搓麻將</text><rect x="22" y="42" width="28" height="10" rx="5" fill="#1c8a62"/><circle cx="44" cy="47" r="4" fill="#fff8ea"/><text x="54" y="50" font-size="5" fill="#1a3d34" font-family="Noto Sans TC,sans-serif">網頁App</text><rect x="30" y="58" width="32" height="10" rx="4" fill="#6b3f2a"/><text x="46" y="66" text-anchor="middle" font-size="6" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">新增</text></svg>
-            <div><b>3. 確認後按新增</b><span>名稱維持「3D搓麻將」，打開為網頁 App 保持開啟，再按新增。</span></div>
+          <article class="ioscard">
+            <svg viewBox="0 0 160 118" aria-hidden="true">
+              <rect x="28" y="4" width="104" height="110" rx="16" fill="#f4efe4"/>
+              <rect x="40" y="16" width="80" height="86" rx="10" fill="#fff8ea" stroke="#6b3f2a"/>
+              <rect x="48" y="24" width="64" height="10" rx="3" fill="#d7c4a4"/>
+              <rect x="48" y="38" width="64" height="10" rx="3" fill="#d7c4a4"/>
+              <rect x="48" y="52" width="64" height="10" rx="3" fill="#d7c4a4"/>
+              <rect x="48" y="68" width="64" height="16" rx="4" fill="#1c8a62"/>
+              <rect x="52" y="72" width="8" height="8" rx="1.5" fill="none" stroke="#fff8ea"/>
+              <path d="M56 74v4M54 76h4" stroke="#fff8ea" stroke-width="1.2"/>
+              <text x="64" y="80" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">加入主畫面</text>
+              <g class="slidedn"><text x="80" y="100" text-anchor="middle" font-size="8" fill="#6b3f2a" font-family="Noto Sans TC,sans-serif">往下滑 ↓</text></g>
+              <circle class="tapring" cx="80" cy="76" r="13" fill="none" stroke="#ffd86b" stroke-width="2.4"/>
+            </svg>
+            <b>3. 往下找加入主畫面</b>
+            <span>分享清單要往下滑，再點「加入主畫面」。</span>
+          </article>
+          <article class="ioscard">
+            <svg viewBox="0 0 160 118" aria-hidden="true">
+              <rect x="28" y="4" width="104" height="110" rx="16" fill="#f4efe4"/>
+              <rect x="38" y="14" width="84" height="90" rx="10" fill="#fff8ea" stroke="#6b3f2a"/>
+              <text x="46" y="30" font-size="8" fill="#6b3f2a" font-family="Noto Sans TC,sans-serif">名稱</text>
+              <rect x="46" y="34" width="52" height="14" rx="4" fill="#fbf3df" stroke="#6b3f2a"/>
+              <text x="50" y="44" font-size="7" fill="#1a3d34" font-family="Noto Sans TC,sans-serif">3D搜麻將</text>
+              <text x="100" y="28" font-size="9" font-weight="700" fill="#0a64d8" font-family="Noto Sans TC,sans-serif">加入</text>
+              <circle class="tapring" cx="110" cy="25" r="12" fill="none" stroke="#ffd86b" stroke-width="2.4"/>
+              <text x="46" y="66" font-size="7" fill="#1a3d34" font-family="Noto Sans TC,sans-serif">打開為網頁 App</text>
+              <rect x="96" y="56" width="22" height="12" rx="6" fill="#1c8a62"/>
+              <circle cx="112" cy="62" r="5" fill="#fff8ea"/>
+            </svg>
+            <b>4. 保持開啟，按加入</b>
+            <span>名稱維持「3D搜麻將」，右上角藍色「加入」。</span>
           </article>
         </div>
-      </details>
+      </div>
+      <div class="iosflow" data-iosflow="share" hidden>
+        <div class="iosstrip" aria-label="舊版 Safari 加入主畫面四步驟">
+          <article class="ioscard">
+            <svg viewBox="0 0 160 118" aria-hidden="true">
+              <rect x="28" y="4" width="104" height="110" rx="16" fill="#f4efe4"/>
+              <rect x="36" y="14" width="88" height="70" rx="6" fill="#1c8a62"/>
+              <rect x="36" y="88" width="88" height="18" rx="4" fill="#efe6d4"/>
+              <rect x="74" y="91" width="12" height="12" rx="2" fill="none" stroke="#1a3d34" stroke-width="1.6"/>
+              <path d="M80 99v-8M77 94l3-3 3 3" fill="none" stroke="#1a3d34" stroke-width="1.6" stroke-linecap="round"/>
+              <circle class="tapring" cx="80" cy="97" r="12" fill="none" stroke="#ffd86b" stroke-width="2.4"/>
+            </svg>
+            <b>1. 點下方分享</b>
+            <span>Safari 底部工具列正中間的分享按鈕。</span>
+          </article>
+          <article class="ioscard">
+            <svg viewBox="0 0 160 118" aria-hidden="true">
+              <rect x="28" y="4" width="104" height="110" rx="16" fill="#f4efe4"/>
+              <rect x="40" y="16" width="80" height="86" rx="10" fill="#fff8ea" stroke="#6b3f2a"/>
+              <rect x="48" y="28" width="64" height="12" rx="4" fill="#d7c4a4"/>
+              <rect x="48" y="46" width="64" height="12" rx="4" fill="#d7c4a4"/>
+              <rect x="48" y="64" width="64" height="12" rx="4" fill="#d7c4a4"/>
+              <g class="slidedn"><text x="80" y="96" text-anchor="middle" font-size="8" fill="#6b3f2a" font-family="Noto Sans TC,sans-serif">往下滑 ↓</text></g>
+            </svg>
+            <b>2. 打開分享清單</b>
+            <span>分享選單出現後，往下找動作列表。</span>
+          </article>
+          <article class="ioscard">
+            <svg viewBox="0 0 160 118" aria-hidden="true">
+              <rect x="28" y="4" width="104" height="110" rx="16" fill="#f4efe4"/>
+              <rect x="40" y="16" width="80" height="86" rx="10" fill="#fff8ea" stroke="#6b3f2a"/>
+              <rect x="48" y="26" width="64" height="10" rx="3" fill="#d7c4a4"/>
+              <rect x="48" y="40" width="64" height="10" rx="3" fill="#d7c4a4"/>
+              <rect x="48" y="56" width="64" height="16" rx="4" fill="#1c8a62"/>
+              <text x="80" y="67" text-anchor="middle" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">加入主畫面</text>
+              <circle class="tapring" cx="80" cy="64" r="14" fill="none" stroke="#ffd86b" stroke-width="2.4"/>
+              <g class="slidedn"><text x="80" y="92" text-anchor="middle" font-size="8" fill="#6b3f2a" font-family="Noto Sans TC,sans-serif">往下滑 ↓</text></g>
+            </svg>
+            <b>3. 點「加入主畫面」</b>
+            <span>在動作列表裡找到方框加號那一項。</span>
+          </article>
+          <article class="ioscard">
+            <svg viewBox="0 0 160 118" aria-hidden="true">
+              <rect x="28" y="4" width="104" height="110" rx="16" fill="#f4efe4"/>
+              <rect x="38" y="14" width="84" height="90" rx="10" fill="#fff8ea" stroke="#6b3f2a"/>
+              <text x="46" y="30" font-size="8" fill="#6b3f2a" font-family="Noto Sans TC,sans-serif">名稱</text>
+              <rect x="46" y="34" width="52" height="14" rx="4" fill="#fbf3df" stroke="#6b3f2a"/>
+              <text x="50" y="44" font-size="7" fill="#1a3d34" font-family="Noto Sans TC,sans-serif">3D搜麻將</text>
+              <text x="100" y="28" font-size="9" font-weight="700" fill="#0a64d8" font-family="Noto Sans TC,sans-serif">新增</text>
+              <circle class="tapring" cx="110" cy="25" r="12" fill="none" stroke="#ffd86b" stroke-width="2.4"/>
+              <text x="46" y="66" font-size="7" fill="#1a3d34" font-family="Noto Sans TC,sans-serif">打開為網頁 App</text>
+              <rect x="96" y="56" width="22" height="12" rx="6" fill="#1c8a62"/>
+              <circle cx="112" cy="62" r="5" fill="#fff8ea"/>
+            </svg>
+            <b>4. 保持開啟，按新增</b>
+            <span>名稱維持「3D搜麻將」，右上角按「新增」。</span>
+          </article>
+        </div>
+      </div>
     </section>
 
     <section class="tutpane" data-pane="android" hidden>
-      <h2>一鍵安裝 3D搓麻將</h2>
-      <p class="tuthint">在 Chrome 打開後，按下面按鈕就會跳出系統安裝視窗。名稱會是「3D搓麻將」。</p>
+      <h2>一鍵安裝 3D搜麻將</h2>
+      <p class="tuthint">在 Chrome 打開後，按下面按鈕就會跳出系統安裝視窗。名稱會是「3D搜麻將」。</p>
       <div class="tutactions">
-        <button type="button" class="tile" id="tutinstall">安裝 3D搓麻將</button>
+        <button type="button" class="tile" id="tutinstall">安裝 3D搜麻將</button>
       </div>
       <p class="tuthint" id="tutinstallwait">若按鈕沒有反應，請改用下面的手動步驟。</p>
       <details class="tutfall" id="tutandroidfall">
@@ -793,7 +892,7 @@ input::placeholder{color:#c99a93}
           </article>
           <article class="tutstep">
             <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="16" y="18" width="60" height="56" rx="10" fill="#fbf3df"/><rect x="24" y="28" width="44" height="10" rx="3" fill="#d7c4a4"/><rect x="24" y="44" width="44" height="16" rx="4" fill="#1c8a62"/><text x="46" y="55" text-anchor="middle" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">安裝應用程式</text></svg>
-            <div><b>2. 安裝應用程式</b><span>選「安裝應用程式」或「加到主畫面」，名稱會是「3D搓麻將」。</span></div>
+            <div><b>2. 安裝應用程式</b><span>選「安裝應用程式」或「加到主畫面」，名稱會是「3D搜麻將」。</span></div>
           </article>
         </div>
       </details>
@@ -827,11 +926,11 @@ input::placeholder{color:#c99a93}
     </section>
 
     <section class="tutpane" data-pane="desktop" hidden>
-      <h2>用手機掃一掃，安裝 3D搓麻將</h2>
-      <p class="tuthint">用手機相機掃 QR Code。打開後會帶著同一頁，名稱會是「3D搓麻將」。</p>
+      <h2>用手機掃一掃，安裝 3D搜麻將</h2>
+      <p class="tuthint">用手機相機掃 QR Code。打開後會帶著同一頁，名稱會是「3D搜麻將」。</p>
       <div id="tutqr" aria-live="polite"></div>
       <div class="tutactions">
-        <button type="button" class="tile" id="tutdeskinstall" hidden>安裝 3D搓麻將</button>
+        <button type="button" class="tile" id="tutdeskinstall" hidden>安裝 3D搜麻將</button>
         <button type="button" class="flat" id="tutcopy2">複製連結</button>
       </div>
       <details class="tutfall">
@@ -845,7 +944,7 @@ input::placeholder{color:#c99a93}
     </div>
   </div>
   <div id="tutshareptr" hidden>
-    <p>請點下方分享，名稱已填「3D搓麻將」</p>
+    <p id="tutsharetxt">請點右下角 ···</p>
     <div class="arr" aria-hidden="true">↓</div>
   </div>
 </main>

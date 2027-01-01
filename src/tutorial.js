@@ -9,6 +9,13 @@
   const iOS = () => typeof isIosUa === 'function' ? isIosUa(ua, navigator.platform, navigator.maxTouchPoints) : (/iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1));
   const android = () => typeof isAndroidUa === 'function' ? isAndroidUa(ua) : /Android/i.test(ua);
   const iOSSafari = () => iOS() && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|OPT\//i.test(ua) && !inApp();
+  const safariVersion = () => { const m = /Version\/(\d+)/i.exec(ua); return m ? Number(m[1]) : 0; };
+  function iosInstallFlow() {
+    const forced = new URLSearchParams(location.search).get('iosflow');
+    if (forced === 'share' || forced === 'dots') return forced;
+    if ((iOSSafari() || iOS()) && safariVersion() > 0 && safariVersion() < 26) return 'share';
+    return 'dots';
+  }
   const INVITE_TTL = 24 * 60 * 60 * 1000;
   let deferred = window.__mjInstallPrompt || null;
   let playWait = [];
@@ -115,12 +122,31 @@
     }
   }
 
+  function paintIosFlow() {
+    const flow = iosInstallFlow();
+    document.querySelectorAll('[data-iosflow]').forEach(el => { el.hidden = el.dataset.iosflow !== flow; });
+    const title = $('tutiosh'), hint = $('tutioshint'), txt = $('tutsharetxt');
+    if (flow === 'dots') {
+      if (title) title.textContent = '先點右下角 ···，再分享加入主畫面';
+      if (hint) hint.textContent = '請用 Safari。名稱已填「3D搜麻將」，「打開為網頁 App」請保持開啟，再按加入。';
+      if (txt) txt.textContent = '請點右下角 ···';
+    } else {
+      if (title) title.textContent = '點下方分享，加入主畫面';
+      if (hint) hint.textContent = '請用 Safari。名稱已填「3D搜麻將」，「打開為網頁 App」請保持開啟，再按新增。';
+      if (txt) txt.textContent = '請點下方分享';
+    }
+    return flow;
+  }
   function paintSharePointer() {
     const ptr = $('tutshareptr');
     if (!ptr) return;
+    const flow = paintIosFlow();
     const on = held && tab === 'ios' && iOSSafari();
     ptr.hidden = !on;
+    ptr.dataset.flow = flow;
     $('tut')?.classList.toggle('with-ptr', on);
+    $('tut')?.classList.toggle('ptr-dots', on && flow === 'dots');
+    $('tut')?.classList.toggle('ptr-share', on && flow === 'share');
   }
   function showInAppFallback() {
     const fall = $('tutinappfall');
@@ -228,7 +254,7 @@
     if (tut) tut.hidden = true;
     const ptr = $('tutshareptr');
     if (ptr) ptr.hidden = true;
-    $('tut')?.classList.remove('with-ptr');
+    $('tut')?.classList.remove('with-ptr', 'ptr-dots', 'ptr-share');
     if (!document.getElementById('room') || $('room').hidden) {
       if ($('lobby')) $('lobby').hidden = false;
       if ($('top')) $('top').hidden = false;
@@ -278,6 +304,7 @@
 
   window.mjTutorial = {
     shouldShow, shouldHold, whenPlay, goPlay, detectTab, readInvite, inviteUrl, playHref, standalone, inApp, setTab, show, hide,
-    hopPlan, tryOpenExternal, detectInAppKind: typeof detectInAppKind === 'function' ? detectInAppKind : null
+    hopPlan, tryOpenExternal, detectInAppKind: typeof detectInAppKind === 'function' ? detectInAppKind : null,
+    safariVersion, iosInstallFlow
   };
 })();

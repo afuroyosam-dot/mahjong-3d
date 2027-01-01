@@ -13,8 +13,8 @@ const man = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/manifest.webmanif
 const offline = fs.readFileSync(path.join(ROOT, 'public/offline.html'), 'utf8');
 const pwa = fs.readFileSync(path.join(ROOT, 'src/pwa.js'), 'utf8');
 
-assert.equal(man.name, '3D搓麻將');
-assert.equal(man.short_name, '3D搓麻將');
+assert.equal(man.name, '3D搜麻將');
+assert.equal(man.short_name, '3D搜麻將');
 assert.equal(man.lang, 'zh-Hant');
 assert.equal(man.start_url, '/');
 assert.equal(man.scope, '/');
@@ -42,12 +42,12 @@ assert.ok(fs.existsSync(path.join(ROOT, 'public/icons/favicon.svg')));
 assert.match(head, /rel="manifest"/);
 assert.match(head, /apple-mobile-web-app-capable/);
 assert.match(head, /apple-mobile-web-app-status-bar-style" content="black-translucent"/);
-assert.match(head, /apple-mobile-web-app-title" content="3D搓麻將"/);
-assert.match(head, /<title>3D搓麻將<\/title>/);
+assert.match(head, /apple-mobile-web-app-title" content="3D搜麻將"/);
+assert.match(head, /<title>3D搜麻將<\/title>/);
 assert.match(head, /viewport-fit=cover/);
 assert.match(head, /safe-area-inset/);
 assert.match(head, /apple-touch-icon/);
-assert.match(html, /安裝 3D搓麻將/);
+assert.match(html, /安裝 3D搜麻將/);
 assert.match(html, /先加到主畫面/);
 assert.match(html, /先直接玩/);
 assert.match(html, /safe-area-inset-top/);

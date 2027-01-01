@@ -78,7 +78,8 @@ try {
     await page.waitForFunction(() => {
       const tut = document.getElementById('tut');
       const pane = document.querySelector('#tut .tutpane[data-pane="ios"]');
-      return tut && !tut.hidden && pane && !pane.hidden && /3D搓麻將/.test(tut.textContent) && /打開為網頁 App/.test(tut.textContent) && /新增/.test(tut.textContent);
+      const share = document.querySelector('[data-iosflow="share"]');
+      return tut && !tut.hidden && pane && !pane.hidden && share && !share.hidden && /3D搜麻將/.test(tut.textContent) && /打開為網頁 App/.test(tut.textContent) && /新增/.test(tut.textContent) && window.mjTutorial.iosInstallFlow() === 'share';
     }, { timeout: 8000 });
     const state = await page.evaluate(() => ({
       lobbyHidden: document.getElementById('lobby')?.hidden === true,
@@ -91,11 +92,11 @@ try {
     assert.equal(state.play, '先直接玩');
     assert.equal(state.selected, 'true');
     const title = await page.title();
-    assert.equal(title, '3D搓麻將');
+    assert.equal(title, '3D搜麻將');
     const apple = await page.$eval('meta[name="apple-mobile-web-app-title"]', el => el.content);
-    assert.equal(apple, '3D搓麻將');
+    assert.equal(apple, '3D搜麻將');
     await page.waitForFunction(() => document.getElementById('tutshareptr') && !document.getElementById('tutshareptr').hidden, { timeout: 3000 });
-    await shot(page, 'tutorial_iphone_portrait_390x844.png');
+    await shot(page, 'tutorial_iphone_old_safari_390x844.png');
     await page.click('#tuttabs [data-tab="android"]');
     await page.waitForFunction(() => !document.querySelector('#tut .tutpane[data-pane="android"]').hidden, { timeout: 3000 });
     await shot(page, 'tutorial_android_tab_from_iphone_390x844.png');
@@ -112,18 +113,41 @@ try {
 
   {
     const { ctx, page } = await openPage(browser, {
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1',
+      w: 390, h: 844
+    });
+    await page.waitForFunction(() => {
+      const tut = document.getElementById('tut');
+      const dots = document.querySelector('[data-iosflow="dots"]');
+      const ptr = document.getElementById('tutshareptr');
+      return tut && !tut.hidden && dots && !dots.hidden && /右下角/.test(tut.textContent) && /加入/.test(tut.textContent) && /往下滑/.test(tut.textContent) && window.mjTutorial.iosInstallFlow() === 'dots' && ptr && !ptr.hidden && document.getElementById('tut').classList.contains('ptr-dots');
+    }, { timeout: 8000 });
+    const ptrBox = await page.evaluate(() => {
+      const r = document.getElementById('tutshareptr').getBoundingClientRect();
+      return { right: innerWidth - r.right, bottom: innerHeight - r.bottom, text: document.getElementById('tutsharetxt')?.textContent };
+    });
+    assert.ok(ptrBox.right < 40, 'iOS 26 箭頭應靠右下角 ' + JSON.stringify(ptrBox));
+    assert.equal(ptrBox.text, '請點右下角 ···');
+    await shot(page, 'tutorial_iphone_ios26_390x844.png');
+    await page.evaluate(() => document.querySelector('[data-iosflow="dots"]').scrollIntoView({ block: 'center' }));
+    await shot(page, 'tutorial_iphone_ios26_steps_390x844.png');
+    await ctx.close();
+  }
+
+  {
+    const { ctx, page } = await openPage(browser, {
       ua: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
       w: 390, h: 844
     });
     await page.waitForFunction(() => {
       const pane = document.querySelector('#tut .tutpane[data-pane="android"]');
       const btn = document.getElementById('tutinstall');
-      return pane && !pane.hidden && btn && !btn.hidden && /安裝 3D搓麻將/.test(btn.textContent);
+      return pane && !pane.hidden && btn && !btn.hidden && /安裝 3D搜麻將/.test(btn.textContent);
     }, { timeout: 8000 });
     await fireInstall(page);
     await page.waitForFunction(() => {
       const btn = document.getElementById('tutinstall');
-      return btn && !btn.hidden && btn.textContent.includes('安裝 3D搓麻將');
+      return btn && !btn.hidden && btn.textContent.includes('安裝 3D搜麻將');
     }, { timeout: 5000 });
     await shot(page, 'tutorial_android_portrait_390x844.png');
     await ctx.close();
