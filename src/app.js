@@ -1033,7 +1033,7 @@ function hudPlay(who) {
   const lim = !o || E.s === 'draw' ? 0 : E.s === 'act' ? G.rule.s : quick(G); $('clock').hidden = !lim; if (lim) $('clock').firstChild.style.width = Math.max(0, 100 - (now-t.optT)/lim/10) + '%';
   const end = G.ph === PH.end && G.m && E?.r, film = cine(now), show = end && !film && !resHide, w0 = end && E.r.w[0], cry = $('cry');
   cry.hidden = !film || (w0 && now - t.endT < 1900); if (!cry.hidden) paintCry(E, G, who, w0, now); else { cry.className = ''; $('stage').classList.remove('flash'); document.body.classList.remove('shake'); }
-  const sortb = $('sortb'); if (sortb) { sortb.hidden = !(seated && G.ph === PH.play && E && !E.r); if (!sortb.hidden) { paintSortBtn(); placeSortBtn(); } }
+  const sortb = $('sortb'); if (sortb) { sortb.hidden = !(seated && G.ph === PH.play && E && !E.r); if (!sortb.hidden) paintSortBtn(); }
   $('back').hidden = !(end && !film && resHide); document.body.classList.toggle('cine', !!film);
   $('res').hidden = !show; const rk = end ? E.q + ok4() + (G.sh || '') : ''; if (show && resKey !== rk) { resKey = rk; drawResult(E, G, who, seated); } if (!show) resKey = '';
   armNudge();
@@ -1114,6 +1114,7 @@ $('back').onclick = () => { resHide = false; resKey = ''; hud(); };
 if ($('sortb')) $('sortb').onclick = () => { audio(); setAutoSort(!autoSort); };
 function placeSortBtn() {
   const el = $('sortb'); if (!el || el.hidden || !cam) return;
+  if (el.closest('#sndpanel')) return;
   const me = mySeat(), hid = table?.view?.hid?.[me] || []; let top = H, left = W;
   for (const id of hid) {
     const i = instOf.get(id); if (i === undefined) continue;
@@ -1341,7 +1342,7 @@ async function verifyProof(p) { try { const buf = await crypto.subtle.digest('SH
 let sides = [], sidesT = 0;
 function sideKeys(now) {
   if (now - sidesT < 300) return sides; sidesT = now; sides = [];
-  for (const id of prac ? ['pslots', 'pacts'] : ['tools', 'ready', 'auto']) { const e = $(id), w = e.offsetWidth; if (!w) continue; const l = e.offsetLeft, r = l + w; sides.push([(l + r < W ? W/2 - r : l - W/2) - 22, e.offsetTop + e.offsetHeight + 16]); }
+  for (const id of prac ? ['pslots', 'pacts'] : ['tools', 'ready']) { const e = $(id), w = e.offsetWidth; if (!w) continue; const l = e.offsetLeft, r = l + w; sides.push([(l + r < W ? W/2 - r : l - W/2) - 22, e.offsetTop + e.offsetHeight + 16]); }
   return sides;
 }
 function shuffleFrame(dist, el, th, fov, oy) { // 洗牌時整張桌子留在畫面內，且不碰到兩側按鈕
@@ -1351,7 +1352,7 @@ function shuffleFrame(dist, el, th, fov, oy) { // 洗牌時整張桌子留在畫
   const m = 18; if (quad.some(([x, y]) => x < m || x > W-m || y < 12 || y > H-10)) return false;
   const inside = (p, b) => p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3];
   const inQuad = p => { let sign = 0; for (let i = 0; i < 4; i++) { const a = quad[i], b = quad[(i+1)%4], c = (b[0]-a[0])*(p[1]-a[1]) - (b[1]-a[1])*(p[0]-a[0]); if (Math.abs(c) < 1e-4) continue; const s = c > 0 ? 1 : -1; if (!sign) sign = s; else if (s !== sign) return false; } return true; };
-  for (const id of prac ? ['pslots', 'pacts'] : ['tools', 'ready', 'auto']) {
+  for (const id of prac ? ['pslots', 'pacts'] : ['tools', 'ready']) {
     const e = $(id), w = e.offsetWidth; if (!w) continue;
     const b = [e.offsetLeft - 12, e.offsetTop - 12, e.offsetLeft + w + 12, e.offsetTop + e.offsetHeight + 12];
     if (quad.some(p => inside(p, b)) || inQuad([(b[0]+b[2])/2, (b[1]+b[3])/2])) return false;
@@ -1980,7 +1981,7 @@ function placeSeats() {
     if (rel === 2) o = -48; else if (rel) { u = rel === 1 ? 48 : -48; o = -16; } // 名牌放在桌沿外側，讓開兩側按鈕
     const th = mySeat()*Math.PI/2, v = new THREE.Vector3(u*Math.cos(th) + o*Math.sin(th), 1, -u*Math.sin(th) + o*Math.cos(th)).project(cam); let x = (v.x+1)/2*W, y = (1-v.y)/2*H;
     if (rel === 2) { // 對家名牌貼在頂欄下方，避開左右按鈕；橫式自動代打在左側，不算頂欄
-      const leftIds = ['leave', 'copy'], rightIds = ['cam', 'voice2', 'mic', 'aipower', 'snd'];
+      const leftIds = ['leave', 'copy', 'infob'], rightIds = ['mic', 'snd'];
       const topBtn = b => b && b.r > b.l && b.t < 72;
       const lefts = leftIds.map(btnBox).filter(topBtn), rights = rightIds.map(id => $(id) && !$(id).hidden ? btnBox(id) : null).filter(topBtn);
       const barB = Math.max(50, ...lefts.map(b => b.b), ...rights.map(b => b.b));
@@ -1997,7 +1998,7 @@ function placeSeats() {
       const botMax = H - (land ? h + 10 : W < 760 ? 200 : 136);
       x = num(x, w, W - w - (rel === 1 && land && !P5(table.G.ph) ? 124 : 0)); y = num(y, topMin, botMax);
       if (land && (rel === 1 || rel === 3) && (prac || hot(table.G.ph) || P5(table.G.ph))) { // 洗牌與擲骰／打牌時名牌讓開兩側按鈕
-        const pads = (prac ? [rel === 3 ? 'pslots' : 'pacts'] : hot(table.G.ph) ? (rel === 3 ? ['tools'] : ['ready', 'auto', 'meter']) : (rel === 3 ? ['playauto', 'sortb'] : [])).filter(id => $(id) && !$(id).hidden && $(id).offsetWidth).map(btnBox);
+        const pads = (prac ? [rel === 3 ? 'pslots' : 'pacts'] : hot(table.G.ph) ? (rel === 3 ? ['tools'] : ['ready', 'meter']) : (rel === 3 ? ['tingbtn'] : ['tingdock'])).filter(id => $(id) && !$(id).hidden && $(id).offsetWidth).map(btnBox);
         const hit = () => pads.some(b => x + w > b.l - 6 && x - w < b.r + 6 && y + h > b.t - 6 && y - h < b.b + 6);
         if (pads.length && hit()) {
           const span = y => { const xs = []; for (let k = 0; k < 4; k++) { const a = rim[k], b = rim[(k+1)%4]; if ((a[1]-y)*(b[1]-y) > 0) continue; const t = (y-a[1])/((b[1]-a[1]) || 1); xs.push(a[0] + (b[0]-a[0])*t); } return xs.length ? [Math.min(...xs), Math.max(...xs)] : [minX, maxX]; };
@@ -2040,7 +2041,7 @@ function hud() {
     const kb = el.querySelector('.kick'); if (kb) { kb.hidden = !kickable; kb.dataset.seat = String(i); kb.dataset.id = id || ''; } }
   hudKickDrawer(who, amHost);
   $('bot').hidden = !amHost; $('bot').disabled = !amHost || !seated || ids.length > 3; b.disabled = G.ph === 0 && ids.length < 4 && !pressed;
-  hudPlay(who); hudWash(); hudAutoPlay(); paintWashCountdown(); if (typeof hudTing === 'function') hudTing(); if (G.ph === PH.stir || G.ph === PH.pick) { $('mixbar').style.width = G.ph === PH.stir ? G.sr*100 + '%' : '100%'; set($('mixt'), G.ph === PH.stir ? '搓亂四張風牌' : !seated || picker(G) !== mySeat() ? (picker(G) < 0 ? '抽完了' : '輪到 ' + who(G.seats[picker(G)])) : '點一張抽位'); }
+  hudPlay(who); hudWash(); hudAutoPlay(); paintWashCountdown(); if (typeof hudTing === 'function') hudTing(); hudSetPlay(); if (G.ph === PH.stir || G.ph === PH.pick) { $('mixbar').style.width = G.ph === PH.stir ? G.sr*100 + '%' : '100%'; set($('mixt'), G.ph === PH.stir ? '搓亂四張風牌' : !seated || picker(G) !== mySeat() ? (picker(G) < 0 ? '抽完了' : '輪到 ' + who(G.seats[picker(G)])) : '點一張抽位'); }
   if (typeof maybeShowRoomEnd === 'function') maybeShowRoomEnd();
 }
 const askBot = i => { if (!table || (table.G.host || table.G.owner) !== table.me) return; mine.ab = [mine.ab[0]+1, i]; say({ k: 'ab', i }); sync(); };
@@ -2062,6 +2063,11 @@ function hudKickDrawer(who, amHost) {
   }
   box.replaceChildren(...rows);
   box.hidden = !rows.length;
+}
+function hudSetPlay() {
+  const box = $('setplay'); if (!box) return;
+  const any = ['sortb', 'playauto', 'autowait', 'auto', 'endroom'].some(id => $(id) && !$(id).hidden);
+  box.hidden = !any;
 }
 function hudAutoPlay() {
   const btn = $('playauto'); if (!btn) return;
@@ -2121,7 +2127,12 @@ $('bye').onclick = e => { if (e.target === $('bye')) askLeave(false); };
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('bye').hidden) askLeave(false); if (e.key === 'Escape' && $('kickask') && !$('kickask').hidden) askKick(false); });
 $('cam').onclick = () => { topView = !topView; $('cam').textContent = topView ? '入座' : '俯視'; };
 if (typeof bindSummaryUi === 'function') bindSummaryUi();
-function toggleMasterSound() { sound = !sound; $('snd').textContent = sound ? '聲音開' : '聲音關'; $('snd').setAttribute('aria-pressed', sound); if ($('sndmaster')) { $('sndmaster').textContent = sound ? '聲音開' : '聲音關'; $('sndmaster').setAttribute('aria-pressed', sound); } audio(); if (!sound) { voiceQ.length = 0; stopVoice(true); } }
+function toggleMasterSound() { sound = !sound; if ($('sndmaster')) { $('sndmaster').textContent = sound ? '聲音開' : '聲音關'; $('sndmaster').setAttribute('aria-pressed', sound); } audio(); if (!sound) { voiceQ.length = 0; stopVoice(true); } }
+function setHudMenu(on) {
+  const p = $('sndpanel'), b = $('snd'); if (!p) return;
+  p.hidden = !on;
+  if (b) { b.setAttribute('aria-expanded', on ? 'true' : 'false'); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+}
 $('copy').onclick = async () => { const t = table; try { await navigator.clipboard.writeText(t.code); t.note = '桌號複製好了，朋友在大廳輸入就能入座。'; } catch { t.note = `桌號是 ${t.code}，請朋友在大廳輸入。`; } t.noteT = performance.now(); hud(); };
 $('open').onclick = () => { audio(); kickNotice = ''; const u = crypto.getRandomValues(new Uint16Array(1))[0]; enter(String(1000 + u % 9000), true); };
 $('joinf').onsubmit = e => { e.preventDefault(); audio(); kickNotice = ''; const c = $('code').value.replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0)-65248)).replace(/\D/g, ''); if (c.length === 4) enter(c, false); else { $('net').textContent = '桌號是四個數字。'; $('code').focus(); } };

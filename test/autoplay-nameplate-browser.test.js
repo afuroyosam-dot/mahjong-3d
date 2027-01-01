@@ -134,7 +134,7 @@ try {
   assert.notEqual(before.name, '代打中', '開啟前其他玩家應看到原本名字');
   assert.equal(before.badge, '', '開啟前不應顯示代打中徽章');
 
-  await tapEl(a, '#playauto');
+  await a.$eval('#playauto', el => el.click());
   await waitUntil(b, () => {
     const t = window.mj?.table, id = [...(t?.G?.seats || [])].find(x => x && x !== t.me && !String(x).startsWith('bot'));
     if (!id) return false;
@@ -152,7 +152,7 @@ try {
   assert.equal(selfHits, 1, '本家名牌的代打中只能出現一次，實際 ' + selfOn.plate);
   assert.notEqual(selfOn.name, '代打中', '本家名牌應保留原本名字');
 
-  await tapEl(a, '#playauto');
+  await a.$eval('#playauto', el => el.click());
   await waitUntil(b, () => {
     const t = window.mj?.table, id = [...(t?.G?.seats || [])].find(x => x && x !== t.me && !String(x).startsWith('bot'));
     if (!id) return false;

@@ -185,7 +185,7 @@ async function checkOppositeBadge(page, label) {
       top: +r.top.toFixed(1), bottom: +r.bottom.toFixed(1),
       cy: +((r.top + r.bottom) / 2).toFixed(1),
       H: innerHeight,
-      hits: ['leave', 'copy', 'cam', 'voice2', 'mic', 'aipower', 'snd'].filter(hit)
+      hits: ['leave', 'copy', 'mic', 'snd'].filter(hit)
     };
   });
   assert.ok(info.top >= 50 && info.top <= 64, label + ' 對家名牌應貼在頂欄下方 top=' + info.top + ' ' + info.text);
@@ -193,9 +193,19 @@ async function checkOppositeBadge(page, label) {
   assert.equal(info.hits.length, 0, label + ' 對家名牌不可擋住頂欄按鈕 ' + info.hits.join(','));
 }
 
+async function openSettings(page) {
+  const hidden = await page.$eval('#sndpanel', el => el.hidden).catch(() => true);
+  if (hidden) {
+    await page.click('#snd');
+    await page.waitForFunction(() => !document.getElementById('sndpanel')?.hidden, { timeout: 4000 });
+  }
+}
+
 async function checkOpponentBacks(page, label) {
+  await openSettings(page);
   await tapEl(page, '#cam');
   await page.waitForFunction(() => document.getElementById('cam')?.textContent === '入座', { timeout: 4000 });
+  await page.click('#setclose').catch(() => {});
   await waitUntil(page, () => {
     const t = window.mj?.table, shown = window.mj?.shown;
     if (!t || !shown || typeof window.mj.tileFaceUp !== 'function') return false;
@@ -236,7 +246,9 @@ async function checkOpponentBacks(page, label) {
   assert.ok(report.mine.every(t => t.up > 0.4), label + ' 自己的手牌俯視應正面朝上 ' + JSON.stringify(report.mine.slice(0, 4)));
   await page.screenshot({ path: `/tmp/topview-backs-${label}.png` });
   try { await page.screenshot({ path: `/opt/cursor/artifacts/topview-backs-${label}.png` }); } catch {}
+  await openSettings(page);
   await tapEl(page, '#cam');
+  await page.click('#setclose').catch(() => {});
 }
 
 async function runViewport(browser, viewport, name) {

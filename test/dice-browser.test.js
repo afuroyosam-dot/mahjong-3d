@@ -86,7 +86,7 @@ async function runView(browser, viewport, name, shotPrefix) {
   await page.evaluate(() => window.claude?.table?.send({ k: 'au', on: 1 }));
   await page.waitForFunction(() => !document.getElementById('auto')?.hidden, { timeout: 8000 }).catch(() => {});
   const autoOn = await page.$eval('#autob', el => el.getAttribute('aria-pressed') === 'true').catch(() => false);
-  if (!autoOn && !(await page.$eval('#auto', el => el.hidden).catch(() => true))) await tapEl(page, '#autob');
+  if (!autoOn && !(await page.$eval('#auto', el => el.hidden).catch(() => true))) await page.$eval('#autob', el => el.click());
   const stirBox = await page.evaluate(() => {
     const p = window.mj.client([0, 1.2, 0]);
     return { x: p[0], y: p[1] };
