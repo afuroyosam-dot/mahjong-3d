@@ -37,6 +37,7 @@ const nick = v => String(v || '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u2
 const num = (v, a, b) => Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : 0;
 const HAND_WASH = 34.6, HAND_PLAY = 33.5;
 const handLim = ph => (ph === PH.wash || ph === PH.stir) ? HAND_WASH : HAND_PLAY;
+export const WASH_LIMIT_MS = 30000;
 
 export class Table {
   constructor(X, code, opts = {}) {
@@ -49,6 +50,7 @@ export class Table {
     this.ghosts = new Map(); // token → {id, seat, name, bot}
     this.host = null; this.ord = 0; this.kicked = new Set(); this.goal = {}; this.loose = {};
     this.washT = 0; this.idle = {}; this.seenActs = {};
+    this.washStartedAt = 0; this.washDeadlineAt = 0;
     this.rollT = 0; this.askT = 0; this.gotT = 0; this.dealT = 0; this.stepT = 0; this.pickT = 0; this.openT = 0; this.diceHold = null;
     this.claimKey = ''; this.claimT = 0;
     this.hash = null; this.salt = null; this.wallOrder = null; this.proof = null;
@@ -302,6 +304,29 @@ export class Table {
   claimLimitMs() { return this.fast ? 250 : Math.min(5, this.G.rule?.s || 12) * 1000 + 600; }
   diceLimitMs() { return this.fast ? 400 : 12000; }
   pickLimitMs() { return this.fast ? 300 : 12000; }
+  washLimitMs() { return WASH_LIMIT_MS; }
+  armWashDeadline(now = this.t()) {
+    if (this.G.ph !== PH.wash) return;
+    if (this.washDeadlineAt) return;
+    this.washStartedAt = now;
+    this.washDeadlineAt = now + this.washLimitMs();
+  }
+  clearWashDeadline() { this.washStartedAt = 0; this.washDeadlineAt = 0; }
+  washTimer(now = this.t()) {
+    if (this.G.ph !== PH.wash || !this.washDeadlineAt) return null;
+    const totalMs = this.washLimitMs();
+    return {
+      startedAt: this.washStartedAt,
+      deadlineAt: this.washDeadlineAt,
+      totalMs,
+      remainingMs: Math.max(0, this.washDeadlineAt - now)
+    };
+  }
+  forceWashGather(now = this.t()) {
+    if (this.G.ph !== PH.wash || !this.washDeadlineAt || now < this.washDeadlineAt) return false;
+    this.advance();
+    return this.G.ph !== PH.wash;
+  }
   packDecisionTimer(seats, startedAt, totalMs) {
     const list = (seats || []).filter(s => Number.isInteger(s) && s >= 0 && s < 4);
     if (!list.length || !Number.isFinite(startedAt) || !(totalMs > 0)) return null;
@@ -599,7 +624,8 @@ export class Table {
     const p = this.G.ph;
     if (hot(p) && was !== p) { this.washT = this.t(); this.idle = {}; this.G.ar = []; this.fog.remapAll(); }
     else if (!hot(p)) { this.G.ar = []; this.clearAutoStir(); }
-    if (p === PH.wash && was !== p) { this.armWashAuto(); this.beginWash(); }
+    if (p === PH.wash && was !== p) { this.armWashDeadline(); this.armWashAuto(); this.beginWash(); }
+    else if (p !== PH.wash) this.clearWashDeadline();
     if (p === PH.end && was !== p) this.endT = this.t();
   }
   stats() { if (P5(this.G.ph)) { this.G.st = [0, this.sim.S.hits, 0]; this.G.h = this.sim.S.loud; return; } this.G.st = [Math.round(this.sim.S.secs * 10) / 10, this.sim.S.hits, this.sim.S.flips]; }
@@ -1017,6 +1043,10 @@ export class Table {
     }
     if (this.hostGonePastGrace()) this.transferHost();
     this.referee();
+    if (G.ph === PH.wash) {
+      this.armWashDeadline(now);
+      this.forceWashGather(now);
+    } else this.clearWashDeadline();
     if (!hot(G.ph)) {
       this.bh = null; this.hh = null;
       this.clearAutoStir();
@@ -1211,6 +1241,7 @@ export class Table {
       dice: G.dc || 0, hash: this.hash, proof: G.ph === PH.end || G.ph === PH.look ? this.proof : null,
       bh: hot(G.ph) ? this.bh : null, hh: hot(G.ph) ? (this.hh || this.humanHands()) : null, sim: this.needsSim(), bin: lite ? 1 : 0,
       wash: G.ph === PH.wash ? this.washPublic() : null,
+      washTimer: this.washTimer(),
       decisionTimer: this.decisionTimer(),
       serverNow: this.t(),
       hist: publicHistMeta(this.hist, this.roomEnded),

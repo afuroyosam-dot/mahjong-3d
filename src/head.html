@@ -36,7 +36,7 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 <style>
 #room{position:absolute;inset:0;pointer-events:none}
 #room>*{pointer-events:auto}
-#room>#dock,#room>#play,#room>#tingui,#room>#tingdock,#room>#meter,#room>#prac,#room>#sayb,#room>#cry,#room>#da,#room>#hua,#room>#dtip{pointer-events:none}
+#room>#dock,#room>#play,#room>#tingui,#room>#tingdock,#room>#meter,#room>#prac,#room>#sayb,#room>#cry,#room>#da,#room>#hua,#room>#dtip,#room>#washcd{pointer-events:none}
 #dock>*,#play #acts,#tingbtn,#tingpanel,#autowait,#prac button{pointer-events:auto}
 #bar{position:absolute;top:10px;left:12px;right:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;z-index:4}
 #bar .flat{min-width:44px;padding:8px 12px}
@@ -45,6 +45,11 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 #lobby select{width:100%;height:48px;max-width:none;font-size:16px;padding:10px 12px;background:#3a0f1a}
 .land #bar select.flat{min-width:5.1em;max-width:7.4em;min-height:40px;padding:6px 8px;font-size:13px}
 #bar i{flex:1}
+#washcd{display:inline-flex;align-items:center;justify-content:center;min-width:52px;height:28px;padding:0 10px;border-radius:999px;background:#240b13d9;color:#ffe7b0;font:700 14px/1 var(--sans);letter-spacing:.04em;box-shadow:inset 0 0 0 1px #ffd86b55;pointer-events:none;white-space:nowrap}
+#washcd[hidden]{display:none!important}
+#washcd.urgent{color:#ffd0c4;box-shadow:inset 0 0 0 1px #ff6a5a88}
+.land #washcd{min-width:46px;height:26px;padding:0 8px;font-size:13px}
+.rot #washcd{height:26px;font-size:13px}
 #copy b{font:900 19px/1 var(--serif);letter-spacing:.05em}
 #meter{position:absolute;top:64px;left:50%;transform:translateX(-50%);width:min(340px,calc(100% - 32px));pointer-events:none;text-align:center;font-size:14px}
 #meter div{height:10px;border-radius:5px;background:#3a0f1a;overflow:hidden;margin-bottom:4px}
@@ -179,7 +184,7 @@ i{font-style:normal}#acts i,#res i{display:inline-block;width:27px;height:36px;b
 #big span{margin-top:9px;font-size:14px;font-weight:700;background:#240b13d9;border-radius:6px;padding:1px 9px;white-space:nowrap}
 #clock{width:220px;height:6px;border-radius:3px;background:#240b13c0;overflow:hidden}#clock span{display:block;height:100%;background:#ffd86b}
 .land.top #play,.land.peek #play{left:auto;right:10px;bottom:16px;width:150px}.land.top #clock,.land.peek #clock{width:120px}
-.peek #seats,.peek #info,.peek #bar,.peek #panel,.peek #res,.peek #dock,.peek #meter,.peek #back,.peek #sortb{opacity:0;pointer-events:none}#seats,#info,#bar,#panel,#res,#dock,#meter{transition:opacity .2s}#panel,#res{touch-action:none}
+.peek #seats,.peek #info,.peek #bar,.peek #panel,.peek #res,.peek #dock,.peek #meter,.peek #back,.peek #sortb,.peek #washcd{opacity:0;pointer-events:none}#seats,#info,#bar,#panel,#res,#dock,#meter{transition:opacity .2s}#panel,#res{touch-action:none}
 #sortb{position:absolute;left:12px;bottom:168px;z-index:5;min-width:52px;min-height:36px;padding:5px 12px;font:700 15px/1.2 var(--sans);box-shadow:0 4px 0 var(--jade),0 6px 0 var(--jade2),0 8px 12px #0006}
 #sortb[aria-pressed=true]{background:var(--jade2);color:var(--ink)}
 .land #sortb{left:8px;bottom:118px;min-height:34px;padding:4px 10px;font-size:14px}
@@ -354,6 +359,7 @@ body.shake #stage{animation:shake .42s ease-in-out}
   <div id="bar">
     <button class="tile key" id="leave">離桌</button>
     <button class="tile key" id="copy" aria-label="複製桌號">桌號 <b id="rc"></b></button><i></i>
+    <div id="washcd" hidden role="timer" aria-live="off" aria-label="洗牌剩餘時間">30</div>
     <button class="flat" id="cam">俯視</button>
     <button class="tile" id="playauto" hidden aria-pressed="false">自動代打off</button>
     <select class="flat" id="voice2" aria-label="語音"></select>

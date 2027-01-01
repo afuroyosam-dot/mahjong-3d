@@ -129,6 +129,7 @@ function applyState(st) {
   const was = t.G.ph; t.me = st.me || t.me; t.G = st.g || t.G; t.view = st.view; t.hash = st.hash; t.proof = st.proof; t.bh = st.bh; t.hh = st.hh;
   t.E = inflateView(st.view, t.G.rule);
   t.decisionTimer = st.decisionTimer || null;
+  t.washTimer = st.washTimer || null;
   t.hist = st.hist || t.hist; t.roomEnded = !!st.roomEnded;
   if (Number.isFinite(st.serverNow)) { t.serverNow = st.serverNow; t.serverAt = performance.now(); }
   if (st.wash) applyWashNet({ t: 'st', wash: st.wash });
@@ -1538,7 +1539,7 @@ function frame(now) {
   if (t?.G.ph === PH.dice && diceInterp) diceShown = diceInterp.sample(now);
   else if (!t || t.G.ph !== PH.dice) diceShown = null;
   washTick();
-  if (t) paintCallout(calloutTick(callClock, now));
+  if (t) { paintWashCountdown(); paintCallout(calloutTick(callClock, now)); }
   voiceWatchdog(now);
   const hw = !!t && (!!prac || hot(t.G.ph)); document.body.classList.toggle('hotw', hw); document.body.classList.toggle('rub', hw && !prac && ptr.size > 0); // 手還在牌上時，另一隻手碰到按鈕不算
   if (gatherAnim && (t?.G.ph === PH.build || diceHold)) {
@@ -1931,6 +1932,23 @@ const send = () => {
 /* ---------- 介面 ---------- */
 $('pseats').innerHTML = [0,1,2,3].map(i => `<div class="ps" id="ps${i}" style="--c:${COL[i]}"><button type="button" class="psmain"><b></b><span></span></button><span class="bub" hidden></span><button type="button" class="kick" hidden>×</button></div>`).join('');
 $('seats').innerHTML = [0,1,2,3].map(i => `<div class="seat" id="seat${i}"><span class="n"></span><div><b></b><em></em><u>莊</u></div><i class="spk" aria-hidden="true"></i><span class="dai" hidden>代打中</span><span class="bub" hidden></span><button type="button" class="kick" hidden>×</button><i class="dtbar" hidden aria-hidden="true"><b></b></i></div>`).join('');
+function washRemainMs() {
+  const t = table, timer = t?.washTimer;
+  if (!timer || t?.G?.ph !== PH.wash) return 0;
+  const now = estimateServerNow(t.serverNow, t.serverAt, performance.now());
+  return remainingMs(timer, now);
+}
+function paintWashCountdown() {
+  const el = $('washcd'); if (!el) return;
+  const on = !!(table && table.G?.ph === PH.wash && table.washTimer);
+  el.hidden = !on;
+  if (!on) return;
+  const sec = Math.max(0, Math.ceil(washRemainMs() / 1000));
+  const text = String(sec);
+  if (el.textContent !== text) el.textContent = text;
+  el.setAttribute('aria-label', '洗牌剩餘 ' + sec + ' 秒');
+  el.classList.toggle('urgent', sec <= 5);
+}
 function paintDecisionBars() {
   const t = table, timer = t?.decisionTimer;
   const now = estimateServerNow(t?.serverNow, t?.serverAt, performance.now());
@@ -2018,7 +2036,7 @@ function hud() {
     const kb = el.querySelector('.kick'); if (kb) { kb.hidden = !kickable; kb.dataset.seat = String(i); kb.dataset.id = id || ''; } }
   hudKickDrawer(who, amHost);
   $('bot').hidden = !amHost; $('bot').disabled = !amHost || !seated || ids.length > 3; b.disabled = G.ph === 0 && ids.length < 4 && !pressed;
-  hudPlay(who); hudWash(); hudAutoPlay(); if (typeof hudTing === 'function') hudTing(); if (G.ph === PH.stir || G.ph === PH.pick) { $('mixbar').style.width = G.ph === PH.stir ? G.sr*100 + '%' : '100%'; set($('mixt'), G.ph === PH.stir ? '搓亂四張風牌' : !seated || picker(G) !== mySeat() ? (picker(G) < 0 ? '抽完了' : '輪到 ' + who(G.seats[picker(G)])) : '點一張抽位'); }
+  hudPlay(who); hudWash(); hudAutoPlay(); paintWashCountdown(); if (typeof hudTing === 'function') hudTing(); if (G.ph === PH.stir || G.ph === PH.pick) { $('mixbar').style.width = G.ph === PH.stir ? G.sr*100 + '%' : '100%'; set($('mixt'), G.ph === PH.stir ? '搓亂四張風牌' : !seated || picker(G) !== mySeat() ? (picker(G) < 0 ? '抽完了' : '輪到 ' + who(G.seats[picker(G)])) : '點一張抽位'); }
   if (typeof maybeShowRoomEnd === 'function') maybeShowRoomEnd();
 }
 const askBot = i => { if (!table || (table.G.host || table.G.owner) !== table.me) return; mine.ab = [mine.ab[0]+1, i]; say({ k: 'ab', i }); sync(); };
