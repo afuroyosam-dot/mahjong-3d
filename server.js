@@ -18,7 +18,7 @@ import { publicTemplateCatalog, defaultRoster, BANTER_LEVELS, validateRoster } f
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const PORT = process.env.PORT || 3000;
 const ORIGIN = (process.env.ORIGIN || '').split(',').filter(Boolean);
-const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.mp3': 'audio/mpeg' };
+const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.mp3': 'audio/mpeg', '.ico': 'image/png' };
 const MAX_MSG = 64 * 1024, ROOM = /^(lobby|table-\d{4})$/;
 const FAST = process.env.MJ_FAST === '1';
 const director = makeDirector();
@@ -165,8 +165,10 @@ const server = http.createServer(async (q, s) => {
   fs.readFile(f, (e, b) => {
     if (e) { s.writeHead(404).end('Not found'); return; }
     const ext = path.extname(f), voice = p === '/voices' || p.startsWith('/voices/');
-    const cache = voice ? (voiceV ? 'public, max-age=31536000, immutable' : 'public, max-age=0, must-revalidate') : 'no-cache';
-    s.writeHead(200, { 'content-type': TYPE[ext] || (ext === '.mp3' ? 'audio/mpeg' : 'application/octet-stream'), 'cache-control': cache, 'x-content-type-options': 'nosniff' }).end(b);
+    const cache = p === '/sw.js' || p === '/manifest.webmanifest' ? 'no-cache' : voice ? (voiceV ? 'public, max-age=31536000, immutable' : 'public, max-age=0, must-revalidate') : 'no-cache';
+    const headers = { 'content-type': TYPE[ext] || (ext === '.mp3' ? 'audio/mpeg' : 'application/octet-stream'), 'cache-control': cache, 'x-content-type-options': 'nosniff' };
+    if (p === '/sw.js') headers['service-worker-allowed'] = '/';
+    s.writeHead(200, headers).end(b);
   });
 });
 

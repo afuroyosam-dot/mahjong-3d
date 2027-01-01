@@ -87,7 +87,16 @@ const dicePhys = strip(r('dice-physics.js'));
 const diceCam = strip(r('dice-cam.js'));
 const decisionTimer = strip(fs.readFileSync(path.join(D, 'shared/decisionTimer.js'), 'utf8'));
 const app = r('app.js').replace(/\n\}\s*$/, `\n${r('tingUi.js')}\n${r('archiveUi.js')}\n}\n`);
-fs.writeFileSync(path.join(D, 'public/index.html'), `${r('head.html')}${dicePhys}\n${r('sim.js')}\n${r('rules.js')}\n${r('shared/tingHelper.js')}\n${r('layout.js')}\n${r('hand.js')}\n${r('celebrate.js')}\n${r('phasevoice.js')}\n${r('washsync.js')}\n${r('wash-interp.js')}\n</script>\n<script>\n${r('net.js')}\n</script>\n<script>window.__VOICE_VER__=${JSON.stringify(VOICE_VER)};</script>\n<script type="module">\n${wash}\n${diceCam}\n${pose}\n${predict}\n${autoshuffle}\n${callout}\n${voicePlay}\n${dealerBadge}\n${kickui}\n${audioGate}\n${audioMix}\n${audioSession}\n${aiStream}\n${voiceChat}\n${mic}\n${decisionTimer}\n${app}\n</script>\n</body>\n</html>\n`);
+const html = `${r('head.html')}${dicePhys}\n${r('sim.js')}\n${r('rules.js')}\n${r('shared/tingHelper.js')}\n${r('layout.js')}\n${r('hand.js')}\n${r('celebrate.js')}\n${r('phasevoice.js')}\n${r('washsync.js')}\n${r('wash-interp.js')}\n</script>\n<script>\n${r('net.js')}\n</script>\n<script>window.__VOICE_VER__=${JSON.stringify(VOICE_VER)};</script>\n<script>\n${r('pwa.js')}\n</script>\n<script type="module">\n${wash}\n${diceCam}\n${pose}\n${predict}\n${autoshuffle}\n${callout}\n${voicePlay}\n${dealerBadge}\n${kickui}\n${audioGate}\n${audioMix}\n${audioSession}\n${aiStream}\n${voiceChat}\n${mic}\n${decisionTimer}\n${app}\n</script>\n</body>\n</html>\n`;
+fs.writeFileSync(path.join(D, 'public/index.html'), html);
+fs.mkdirSync(path.join(D, 'public/icons'), { recursive: true });
+for (const name of ['icon.svg', 'icon-maskable.svg', 'favicon.svg']) {
+  const src = path.join(D, 'src/icons', name);
+  if (fs.existsSync(src)) fs.copyFileSync(src, path.join(D, 'public/icons', name));
+}
+fs.copyFileSync(path.join(D, 'src/offline.html'), path.join(D, 'public/offline.html'));
+const BUILD_HASH = createHash('sha256').update(html).update(VOICE_VER).update(fs.readFileSync(path.join(D, 'src/sw.js'))).digest('hex').slice(0, 12);
+fs.writeFileSync(path.join(D, 'public/sw.js'), r('sw.js').replaceAll('__BUILD_HASH__', BUILD_HASH));
 const voices = path.join(D, 'public/voices');
 if (!fs.existsSync(path.join(voices, 'manifest.json'))) console.warn('public/voices 還沒放語音包');
-console.log('public/index.html 完成' + (VOICE_VER ? '  voices ' + VOICE_VER : '') + (bcCopied ? '  backchannels ' + bcCopied : ''));
+console.log('public/index.html 完成' + (VOICE_VER ? '  voices ' + VOICE_VER : '') + (bcCopied ? '  backchannels ' + bcCopied : '') + '  pwa ' + BUILD_HASH);

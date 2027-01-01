@@ -6,7 +6,7 @@ COPY server.js build.js ./
 COPY server ./server
 COPY src ./src
 COPY shared ./shared
-COPY public/voices ./public/voices
+COPY public ./public
 RUN npm run build
 ENV NODE_ENV=production
 EXPOSE 3000
