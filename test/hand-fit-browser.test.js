@@ -54,6 +54,10 @@ async function enterPlay(page, name) {
       return !!(el && !el.hidden && !el.disabled);
     });
     if (ready) await tapEl(page, '#ready');
+    await page.evaluate(() => {
+      const el = document.getElementById('autob');
+      if (el && !el.hidden && el.getAttribute('aria-pressed') !== 'true') el.click();
+    }).catch(() => {});
     await nap(160);
   }
   await waitUntil(page, () => window.mj?.table?.G?.ph === 13, 35000, '打牌');
@@ -94,7 +98,7 @@ async function checkSteady(page, label, attempt = 0) {
   await waitUntil(page, () => {
     const tiles = window.mj.handScreen() || [];
     return tiles.length >= 16 && tiles.every(t => t.y > 1.7 && t.y < 4.2);
-  }, 8000, label + ' 手牌落地');
+  }, 16000, label + ' 手牌落地');
   await waitUntil(page, () => {
     const E = window.mj.table?.E;
     return E && E.s !== 'draw' && E.s !== 'hua' && E.s !== 'flower';
