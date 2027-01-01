@@ -58,7 +58,9 @@ assert.match(sw, /mj-precache-' \+ BUILD/);
 assert.doesNotMatch(sw, /__BUILD_HASH__/);
 assert.match(sw, /\/healthz/);
 assert.match(sw, /\/api\//);
+assert.match(sw, /p === '\/api'/);
 assert.match(sw, /\/ws/);
+assert.match(sw, /skipPath/);
 assert.match(sw, /SKIP_WAITING/);
 assert.match(sw, /offline\.html/);
 

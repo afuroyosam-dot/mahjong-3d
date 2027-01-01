@@ -251,6 +251,48 @@ async function checkOpponentBacks(page, label) {
   await page.click('#setclose').catch(() => {});
 }
 
+async function checkToastClear(page, name) {
+  await page.evaluate(() => {
+    const t = window.mj.table;
+    t.note = '現在不能搖骰';
+    t.noteT = performance.now();
+    window.mj.hud();
+  });
+  await nap(80);
+  const report = await page.evaluate(() => {
+    const stage = document.getElementById('stage');
+    const rot = document.body.classList.contains('rot');
+    const boxOf = el => {
+      if (!el || el.hidden) return null;
+      const r = el.getBoundingClientRect(), st = stage.getBoundingClientRect();
+      return rot
+        ? { l: r.top - st.top, r: r.bottom - st.top, t: st.right - r.right, b: st.right - r.left }
+        : { l: r.left - st.left, r: r.right - st.left, t: r.top - st.top, b: r.bottom - st.top };
+    };
+    const hit = (a, b) => a && b && !(a.r <= b.l + 2 || a.l >= b.r - 2 || a.b <= b.t + 2 || a.t >= b.b - 2);
+    const say = boxOf(document.getElementById('say'));
+    const hand = window.mj.handBox && window.mj.handBox();
+    const handBox = hand ? { l: hand.left, t: hand.top, r: hand.right, b: hand.bot } : null;
+    const ids = ['seat0', 'seat1', 'seat2', 'seat3', 'acts', 'tingbtn', 'bar'];
+    const hits = ids.filter(id => hit(say, boxOf(document.getElementById(id))));
+    return {
+      text: document.getElementById('say')?.textContent || '',
+      hidden: !!document.getElementById('say')?.hidden,
+      say, handBox, hits, handHit: hit(say, handBox)
+    };
+  });
+  assert.equal(report.hidden, false, name + ' 應顯示提示');
+  assert.match(report.text, /現在不能搖骰/);
+  assert.equal(report.hits.length, 0, name + ' 提示不可重疊名牌或按鈕 ' + report.hits.join(','));
+  assert.equal(report.handHit, false, name + ' 提示不可重疊手牌 ' + JSON.stringify({ say: report.say, hand: report.handBox }));
+  await page.evaluate(() => {
+    const t = window.mj.table;
+    t.note = '';
+    t.noteT = 0;
+    window.mj.hud();
+  });
+}
+
 async function runViewport(browser, viewport, name) {
   const page = await browser.newPage();
   await page.setViewport(viewport);
@@ -260,6 +302,7 @@ async function runViewport(browser, viewport, name) {
   await checkDealerBadge(page, name + ' 洗牌');
   await reachPlay(page);
   await checkDealerBadge(page, name + ' 打牌');
+  await checkToastClear(page, name);
   await page.evaluate(() => {
     const t = window.mj.table;
     t.__phSave = t.G.ph;

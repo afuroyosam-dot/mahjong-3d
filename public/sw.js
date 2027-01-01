@@ -1,5 +1,5 @@
 /* 手洗麻將 service worker。CACHE 由 build.js 寫入建置雜湊。 */
-const BUILD = 'f7d85a06921e';
+const BUILD = '7bba3e4435b7';
 const PRECACHE = 'mj-precache-' + BUILD;
 const PAGES = 'mj-pages-' + BUILD;
 const STATIC = 'mj-static-' + BUILD;
@@ -16,7 +16,7 @@ const PRECACHE_URLS = [
   '/icons/favicon.svg'
 ];
 
-const skipPath = p => p === '/ws' || p === '/healthz' || p === '/sw.js' || p.startsWith('/api/');
+const skipPath = p => p === '/ws' || p.startsWith('/ws/') || p === '/healthz' || p === '/sw.js' || p === '/api' || p.startsWith('/api/');
 const isHtml = req => req.mode === 'navigate' || ((req.headers.get('accept') || '').includes('text/html'));
 const isStatic = url => {
   const p = url.pathname;

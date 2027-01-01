@@ -174,7 +174,7 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 .land #ready{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(66px,calc(env(safe-area-inset-top) + 52px));min-width:0;width:108px;font-size:16px;line-height:1.3;padding:12px 8px;pointer-events:auto}
 .land #meter{left:auto;right:max(12px,env(safe-area-inset-right));top:118px;transform:none;width:108px;text-align:right}
 .land #meter #mixt{white-space:pre-line;word-spacing:0;display:block}
-.land #say{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);width:max-content;max-width:min(560px,70%)}
+.land #say,.rot #say{position:absolute;top:58px;bottom:auto;left:50%;transform:translateX(-50%);width:max-content;max-width:min(560px,70%);z-index:6}
 #say[hidden]{display:none}
 #bar .key{padding:7px 14px;box-shadow:0 4px 0 var(--jade),0 6px 0 var(--jade2),0 9px 12px #0006}
 #bar .key:active{box-shadow:0 1px 0 var(--jade),0 3px 0 var(--jade2)}
@@ -8014,6 +8014,38 @@ function placeSortBtn() {
     play.style.top = '';
   }
 }
+function placeToast() {
+  const el = $('say'); if (!el) return;
+  const mobileish = land || rot || isMobile();
+  if (el.hidden || !el.textContent || !mobileish) {
+    el.style.top = ''; el.style.bottom = ''; el.style.left = ''; el.style.right = ''; el.style.transform = ''; el.style.zIndex = '';
+    return;
+  }
+  const bar = $('bar');
+  const barBox = bar && !bar.hidden ? stageRect(bar) : null;
+  let top = Math.max(8, (barBox ? barBox.b : 54) + 8);
+  el.style.position = 'absolute';
+  el.style.left = '50%';
+  el.style.right = 'auto';
+  el.style.bottom = 'auto';
+  el.style.transform = 'translateX(-50%)';
+  el.style.zIndex = '6';
+  el.style.top = top + 'px';
+  const blockers = ['bar', 'seat0', 'seat1', 'seat2', 'seat3', 'acts', 'tingbtn', 'play', 'tingdock']
+    .map(id => $(id)).filter(s => s && !s.hidden && s.offsetWidth);
+  const hand = typeof handScreenBox === 'function' ? handScreenBox() : null;
+  const h = el.offsetHeight || 30;
+  for (let n = 0; n < 16; n++) {
+    const r = stageRect(el);
+    const hitUi = blockers.find(s => hudHits(r, stageRect(s)));
+    const hitHand = hand && hudHits(r, { l: hand.left, t: hand.top, r: hand.right, b: hand.bot });
+    if (!hitUi && !hitHand) break;
+    top += 8;
+    if (hand && top + h > hand.top - 6) { top = Math.max(8, hand.top - h - 8); el.style.top = top + 'px'; break; }
+    if (top + h > H - 8) break;
+    el.style.top = top + 'px';
+  }
+}
 function paintCry(E, G, who, w0, now) {
   const cry = $('cry'), tile = cry.querySelector('.tileface'), tags = cry.querySelector('.tags'), burst = cry.querySelector('.burst');
   const tier = w0 ? huTier(E) : 0, ck = w0 ? kOf(w0.id) : -1, key = ck + ':' + tier + ':' + (E.r?.w.map(x => x.s).join() || '');
@@ -8977,6 +9009,7 @@ function placeSeats() {
     el.style.transform = `translate(-50%,-50%) translate(${x}px,${y}px)`; seatXY[i] = [x, y]; }
   placeBadge();
   if (typeof placeScorePop === 'function') placeScorePop();
+  placeToast();
 }
 const set = (el, s) => { if (el.textContent !== s) el.textContent = s; };
 let infoOpen = false;
@@ -9013,6 +9046,7 @@ function hud() {
   hudPlay(who); hudWash(); hudAutoPlay(); paintWashCountdown(); if (typeof hudTing === 'function') hudTing(); hudSetPlay(); if (G.ph === PH.stir || G.ph === PH.pick) { $('mixbar').style.width = G.ph === PH.stir ? G.sr*100 + '%' : '100%'; set($('mixt'), G.ph === PH.stir ? '搓亂四張風牌' : !seated || picker(G) !== mySeat() ? (picker(G) < 0 ? '抽完了' : '輪到 ' + who(G.seats[picker(G)])) : '點一張抽位'); }
   if (typeof maybeShowRoomEnd === 'function') maybeShowRoomEnd();
   if (typeof hudScorePop === 'function') hudScorePop();
+  placeToast();
 }
 const askBot = i => { if (!table || (table.G.host || table.G.owner) !== table.me) return; mine.ab = [mine.ab[0]+1, i]; say({ k: 'ab', i }); sync(); };
 $('bot').onclick = () => askBot(-1);

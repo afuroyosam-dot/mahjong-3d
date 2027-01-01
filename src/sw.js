@@ -16,7 +16,7 @@ const PRECACHE_URLS = [
   '/icons/favicon.svg'
 ];
 
-const skipPath = p => p === '/ws' || p === '/healthz' || p === '/sw.js' || p.startsWith('/api/');
+const skipPath = p => p === '/ws' || p.startsWith('/ws/') || p === '/healthz' || p === '/sw.js' || p === '/api' || p.startsWith('/api/');
 const isHtml = req => req.mode === 'navigate' || ((req.headers.get('accept') || '').includes('text/html'));
 const isStatic = url => {
   const p = url.pathname;

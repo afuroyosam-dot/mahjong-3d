@@ -1250,6 +1250,38 @@ function placeSortBtn() {
     play.style.top = '';
   }
 }
+function placeToast() {
+  const el = $('say'); if (!el) return;
+  const mobileish = land || rot || isMobile();
+  if (el.hidden || !el.textContent || !mobileish) {
+    el.style.top = ''; el.style.bottom = ''; el.style.left = ''; el.style.right = ''; el.style.transform = ''; el.style.zIndex = '';
+    return;
+  }
+  const bar = $('bar');
+  const barBox = bar && !bar.hidden ? stageRect(bar) : null;
+  let top = Math.max(8, (barBox ? barBox.b : 54) + 8);
+  el.style.position = 'absolute';
+  el.style.left = '50%';
+  el.style.right = 'auto';
+  el.style.bottom = 'auto';
+  el.style.transform = 'translateX(-50%)';
+  el.style.zIndex = '6';
+  el.style.top = top + 'px';
+  const blockers = ['bar', 'seat0', 'seat1', 'seat2', 'seat3', 'acts', 'tingbtn', 'play', 'tingdock']
+    .map(id => $(id)).filter(s => s && !s.hidden && s.offsetWidth);
+  const hand = typeof handScreenBox === 'function' ? handScreenBox() : null;
+  const h = el.offsetHeight || 30;
+  for (let n = 0; n < 16; n++) {
+    const r = stageRect(el);
+    const hitUi = blockers.find(s => hudHits(r, stageRect(s)));
+    const hitHand = hand && hudHits(r, { l: hand.left, t: hand.top, r: hand.right, b: hand.bot });
+    if (!hitUi && !hitHand) break;
+    top += 8;
+    if (hand && top + h > hand.top - 6) { top = Math.max(8, hand.top - h - 8); el.style.top = top + 'px'; break; }
+    if (top + h > H - 8) break;
+    el.style.top = top + 'px';
+  }
+}
 function paintCry(E, G, who, w0, now) {
   const cry = $('cry'), tile = cry.querySelector('.tileface'), tags = cry.querySelector('.tags'), burst = cry.querySelector('.burst');
   const tier = w0 ? huTier(E) : 0, ck = w0 ? kOf(w0.id) : -1, key = ck + ':' + tier + ':' + (E.r?.w.map(x => x.s).join() || '');
@@ -2213,6 +2245,7 @@ function placeSeats() {
     el.style.transform = `translate(-50%,-50%) translate(${x}px,${y}px)`; seatXY[i] = [x, y]; }
   placeBadge();
   if (typeof placeScorePop === 'function') placeScorePop();
+  placeToast();
 }
 const set = (el, s) => { if (el.textContent !== s) el.textContent = s; };
 let infoOpen = false;
@@ -2249,6 +2282,7 @@ function hud() {
   hudPlay(who); hudWash(); hudAutoPlay(); paintWashCountdown(); if (typeof hudTing === 'function') hudTing(); hudSetPlay(); if (G.ph === PH.stir || G.ph === PH.pick) { $('mixbar').style.width = G.ph === PH.stir ? G.sr*100 + '%' : '100%'; set($('mixt'), G.ph === PH.stir ? '搓亂四張風牌' : !seated || picker(G) !== mySeat() ? (picker(G) < 0 ? '抽完了' : '輪到 ' + who(G.seats[picker(G)])) : '點一張抽位'); }
   if (typeof maybeShowRoomEnd === 'function') maybeShowRoomEnd();
   if (typeof hudScorePop === 'function') hudScorePop();
+  placeToast();
 }
 const askBot = i => { if (!table || (table.G.host || table.G.owner) !== table.me) return; mine.ab = [mine.ab[0]+1, i]; say({ k: 'ab', i }); sync(); };
 $('bot').onclick = () => askBot(-1);
