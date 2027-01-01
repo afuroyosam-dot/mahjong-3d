@@ -60,7 +60,7 @@ try {
     await fireInstall(page);
     await page.waitForFunction(() => {
       const box = document.getElementById('pwa'), btn = document.getElementById('pwainstall');
-      return box && !box.hidden && btn && !btn.hidden && btn.textContent.includes('安裝 3D搜麻將');
+      return box && !box.hidden && btn && !btn.hidden && btn.textContent.includes('安裝 3D搓麻將');
     }, { timeout: 8000 });
     const sw = await page.evaluate(async () => {
       const reg = await navigator.serviceWorker.register('/sw.js');
@@ -68,7 +68,7 @@ try {
     });
     assert.ok(sw.hasSw, '應註冊 service worker');
     const man = await page.evaluate(async () => (await fetch('/manifest.webmanifest')).json());
-    assert.equal(man.short_name, '3D搜麻將');
+    assert.equal(man.short_name, '3D搓麻將');
     await page.click('#pwahide');
     await page.waitForFunction(() => document.getElementById('pwa')?.hidden === true, { timeout: 3000 });
     assert.equal(await page.evaluate(() => localStorage.getItem('mj-pwa-hide')), '1');

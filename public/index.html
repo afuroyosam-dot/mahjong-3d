@@ -2,14 +2,14 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<title>3D搜麻將</title>
+<title>3D搓麻將</title>
 <meta name="claude:search" content="四人連線、橫式畫面的 3D 麻將桌。玩家在大廳開桌或輸入桌號入座，人到齊後搓四張風牌抽位，用手掌搓、捏、拍桌面上 144 張有物理碰撞的牌，把牌洗亂後收成四面牌墩。接著擲骰開門、抓牌、吃碰槓胡，照台灣十六張算台。酒紅桌布、玉色牌背。Mahjong table, physics tile shuffling, multiplayer lobby, Taiwanese 16-tile mahjong.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#8a2233">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="3D搜麻將">
+<meta name="apple-mobile-web-app-title" content="3D搓麻將">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32">
@@ -612,7 +612,7 @@ input::placeholder{color:#c99a93}
   <aside id="pwa" hidden>
     <p id="pwalead">把麻將加到主畫面，下次一點就能開桌。</p>
     <div class="pwarow">
-      <button type="button" class="tile" id="pwainstall" hidden>安裝 3D搜麻將</button>
+      <button type="button" class="tile" id="pwainstall" hidden>安裝 3D搓麻將</button>
       <button type="button" class="flat" id="pwacopy" hidden>複製連結</button>
       <button type="button" class="flat" id="pwahide">先不要</button>
     </div>
@@ -738,7 +738,7 @@ input::placeholder{color:#c99a93}
       </svg>
       <div>
         <h1>先加到主畫面</h1>
-        <p>裝好後圖示名稱是「3D搜麻將」，下次一點就能開桌。</p>
+        <p>裝好後圖示名稱是「3D搓麻將」，下次一點就能開桌。</p>
       </div>
     </header>
     <p id="tutinvite" hidden></p>
@@ -751,7 +751,7 @@ input::placeholder{color:#c99a93}
 
     <section class="tutpane" data-pane="ios" hidden>
       <h2 id="tutiosh">先點右下角 ···，再分享加入主畫面</h2>
-      <p class="tuthint" id="tutioshint">請用 Safari。名稱已填「3D搜麻將」，「打開為網頁 App」請保持開啟，再按加入。</p>
+      <p class="tuthint" id="tutioshint">請用 Safari。名稱已填「3D搓麻將」，「打開為網頁 App」請保持開啟，再按加入。</p>
       <div class="iosflow" data-iosflow="dots">
         <div class="iosstrip" aria-label="iOS 26 加入主畫面四步驟">
           <article class="ioscard">
@@ -804,7 +804,7 @@ input::placeholder{color:#c99a93}
               <rect x="38" y="14" width="84" height="90" rx="10" fill="#fff8ea" stroke="#6b3f2a"/>
               <text x="46" y="30" font-size="8" fill="#6b3f2a" font-family="Noto Sans TC,sans-serif">名稱</text>
               <rect x="46" y="34" width="52" height="14" rx="4" fill="#fbf3df" stroke="#6b3f2a"/>
-              <text x="50" y="44" font-size="7" fill="#1a3d34" font-family="Noto Sans TC,sans-serif">3D搜麻將</text>
+              <text x="50" y="44" font-size="7" fill="#1a3d34" font-family="Noto Sans TC,sans-serif">3D搓麻將</text>
               <text x="100" y="28" font-size="9" font-weight="700" fill="#0a64d8" font-family="Noto Sans TC,sans-serif">加入</text>
               <circle class="tapring" cx="110" cy="25" r="12" fill="none" stroke="#ffd86b" stroke-width="2.4"/>
               <text x="46" y="66" font-size="7" fill="#1a3d34" font-family="Noto Sans TC,sans-serif">打開為網頁 App</text>
@@ -812,7 +812,7 @@ input::placeholder{color:#c99a93}
               <circle cx="112" cy="62" r="5" fill="#fff8ea"/>
             </svg>
             <b>4. 保持開啟，按加入</b>
-            <span>名稱維持「3D搜麻將」，右上角藍色「加入」。</span>
+            <span>名稱維持「3D搓麻將」，右上角藍色「加入」。</span>
           </article>
         </div>
       </div>
@@ -862,7 +862,7 @@ input::placeholder{color:#c99a93}
               <rect x="38" y="14" width="84" height="90" rx="10" fill="#fff8ea" stroke="#6b3f2a"/>
               <text x="46" y="30" font-size="8" fill="#6b3f2a" font-family="Noto Sans TC,sans-serif">名稱</text>
               <rect x="46" y="34" width="52" height="14" rx="4" fill="#fbf3df" stroke="#6b3f2a"/>
-              <text x="50" y="44" font-size="7" fill="#1a3d34" font-family="Noto Sans TC,sans-serif">3D搜麻將</text>
+              <text x="50" y="44" font-size="7" fill="#1a3d34" font-family="Noto Sans TC,sans-serif">3D搓麻將</text>
               <text x="100" y="28" font-size="9" font-weight="700" fill="#0a64d8" font-family="Noto Sans TC,sans-serif">新增</text>
               <circle class="tapring" cx="110" cy="25" r="12" fill="none" stroke="#ffd86b" stroke-width="2.4"/>
               <text x="46" y="66" font-size="7" fill="#1a3d34" font-family="Noto Sans TC,sans-serif">打開為網頁 App</text>
@@ -870,17 +870,17 @@ input::placeholder{color:#c99a93}
               <circle cx="112" cy="62" r="5" fill="#fff8ea"/>
             </svg>
             <b>4. 保持開啟，按新增</b>
-            <span>名稱維持「3D搜麻將」，右上角按「新增」。</span>
+            <span>名稱維持「3D搓麻將」，右上角按「新增」。</span>
           </article>
         </div>
       </div>
     </section>
 
     <section class="tutpane" data-pane="android" hidden>
-      <h2>一鍵安裝 3D搜麻將</h2>
-      <p class="tuthint">在 Chrome 打開後，按下面按鈕就會跳出系統安裝視窗。名稱會是「3D搜麻將」。</p>
+      <h2>一鍵安裝 3D搓麻將</h2>
+      <p class="tuthint">在 Chrome 打開後，按下面按鈕就會跳出系統安裝視窗。名稱會是「3D搓麻將」。</p>
       <div class="tutactions">
-        <button type="button" class="tile" id="tutinstall">安裝 3D搜麻將</button>
+        <button type="button" class="tile" id="tutinstall">安裝 3D搓麻將</button>
       </div>
       <p class="tuthint" id="tutinstallwait">若按鈕沒有反應，請改用下面的手動步驟。</p>
       <details class="tutfall" id="tutandroidfall">
@@ -892,7 +892,7 @@ input::placeholder{color:#c99a93}
           </article>
           <article class="tutstep">
             <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="16" y="18" width="60" height="56" rx="10" fill="#fbf3df"/><rect x="24" y="28" width="44" height="10" rx="3" fill="#d7c4a4"/><rect x="24" y="44" width="44" height="16" rx="4" fill="#1c8a62"/><text x="46" y="55" text-anchor="middle" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">安裝應用程式</text></svg>
-            <div><b>2. 安裝應用程式</b><span>選「安裝應用程式」或「加到主畫面」，名稱會是「3D搜麻將」。</span></div>
+            <div><b>2. 安裝應用程式</b><span>選「安裝應用程式」或「加到主畫面」，名稱會是「3D搓麻將」。</span></div>
           </article>
         </div>
       </details>
@@ -926,11 +926,11 @@ input::placeholder{color:#c99a93}
     </section>
 
     <section class="tutpane" data-pane="desktop" hidden>
-      <h2>用手機掃一掃，安裝 3D搜麻將</h2>
-      <p class="tuthint">用手機相機掃 QR Code。打開後會帶著同一頁，名稱會是「3D搜麻將」。</p>
+      <h2>用手機掃一掃，安裝 3D搓麻將</h2>
+      <p class="tuthint">用手機相機掃 QR Code。打開後會帶著同一頁，名稱會是「3D搓麻將」。</p>
       <div id="tutqr" aria-live="polite"></div>
       <div class="tutactions">
-        <button type="button" class="tile" id="tutdeskinstall" hidden>安裝 3D搜麻將</button>
+        <button type="button" class="tile" id="tutdeskinstall" hidden>安裝 3D搓麻將</button>
         <button type="button" class="flat" id="tutcopy2">複製連結</button>
       </div>
       <details class="tutfall">
@@ -3651,11 +3651,11 @@ function buildOpenBrowserHop(href, ua, code) {
     const title = $('tutiosh'), hint = $('tutioshint'), txt = $('tutsharetxt');
     if (flow === 'dots') {
       if (title) title.textContent = '先點右下角 ···，再分享加入主畫面';
-      if (hint) hint.textContent = '請用 Safari。名稱已填「3D搜麻將」，「打開為網頁 App」請保持開啟，再按加入。';
+      if (hint) hint.textContent = '請用 Safari。名稱已填「3D搓麻將」，「打開為網頁 App」請保持開啟，再按加入。';
       if (txt) txt.textContent = '請點右下角 ···';
     } else {
       if (title) title.textContent = '點下方分享，加入主畫面';
-      if (hint) hint.textContent = '請用 Safari。名稱已填「3D搜麻將」，「打開為網頁 App」請保持開啟，再按新增。';
+      if (hint) hint.textContent = '請用 Safari。名稱已填「3D搓麻將」，「打開為網頁 App」請保持開啟，再按新增。';
       if (txt) txt.textContent = '請點下方分享';
     }
     return flow;

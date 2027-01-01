@@ -79,7 +79,7 @@ try {
       const tut = document.getElementById('tut');
       const pane = document.querySelector('#tut .tutpane[data-pane="ios"]');
       const share = document.querySelector('[data-iosflow="share"]');
-      return tut && !tut.hidden && pane && !pane.hidden && share && !share.hidden && /3D搜麻將/.test(tut.textContent) && /打開為網頁 App/.test(tut.textContent) && /新增/.test(tut.textContent) && window.mjTutorial.iosInstallFlow() === 'share';
+      return tut && !tut.hidden && pane && !pane.hidden && share && !share.hidden && /3D搓麻將/.test(tut.textContent) && /打開為網頁 App/.test(tut.textContent) && /新增/.test(tut.textContent) && window.mjTutorial.iosInstallFlow() === 'share';
     }, { timeout: 8000 });
     const state = await page.evaluate(() => ({
       lobbyHidden: document.getElementById('lobby')?.hidden === true,
@@ -92,9 +92,9 @@ try {
     assert.equal(state.play, '先直接玩');
     assert.equal(state.selected, 'true');
     const title = await page.title();
-    assert.equal(title, '3D搜麻將');
+    assert.equal(title, '3D搓麻將');
     const apple = await page.$eval('meta[name="apple-mobile-web-app-title"]', el => el.content);
-    assert.equal(apple, '3D搜麻將');
+    assert.equal(apple, '3D搓麻將');
     await page.waitForFunction(() => document.getElementById('tutshareptr') && !document.getElementById('tutshareptr').hidden, { timeout: 3000 });
     await shot(page, 'tutorial_iphone_old_safari_390x844.png');
     await page.click('#tuttabs [data-tab="android"]');
@@ -142,12 +142,12 @@ try {
     await page.waitForFunction(() => {
       const pane = document.querySelector('#tut .tutpane[data-pane="android"]');
       const btn = document.getElementById('tutinstall');
-      return pane && !pane.hidden && btn && !btn.hidden && /安裝 3D搜麻將/.test(btn.textContent);
+      return pane && !pane.hidden && btn && !btn.hidden && /安裝 3D搓麻將/.test(btn.textContent);
     }, { timeout: 8000 });
     await fireInstall(page);
     await page.waitForFunction(() => {
       const btn = document.getElementById('tutinstall');
-      return btn && !btn.hidden && btn.textContent.includes('安裝 3D搜麻將');
+      return btn && !btn.hidden && btn.textContent.includes('安裝 3D搓麻將');
     }, { timeout: 5000 });
     await shot(page, 'tutorial_android_portrait_390x844.png');
     await ctx.close();

@@ -128,11 +128,11 @@
     const title = $('tutiosh'), hint = $('tutioshint'), txt = $('tutsharetxt');
     if (flow === 'dots') {
       if (title) title.textContent = '先點右下角 ···，再分享加入主畫面';
-      if (hint) hint.textContent = '請用 Safari。名稱已填「3D搜麻將」，「打開為網頁 App」請保持開啟，再按加入。';
+      if (hint) hint.textContent = '請用 Safari。名稱已填「3D搓麻將」，「打開為網頁 App」請保持開啟，再按加入。';
       if (txt) txt.textContent = '請點右下角 ···';
     } else {
       if (title) title.textContent = '點下方分享，加入主畫面';
-      if (hint) hint.textContent = '請用 Safari。名稱已填「3D搜麻將」，「打開為網頁 App」請保持開啟，再按新增。';
+      if (hint) hint.textContent = '請用 Safari。名稱已填「3D搓麻將」，「打開為網頁 App」請保持開啟，再按新增。';
       if (txt) txt.textContent = '請點下方分享';
     }
     return flow;
