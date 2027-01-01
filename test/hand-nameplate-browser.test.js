@@ -64,6 +64,10 @@ async function enterPlay(page, name) {
       return !!(el && !el.hidden && !el.disabled);
     });
     if (ready) { try { await tapEl(page, '#ready'); } catch {} }
+    await page.evaluate(() => {
+      const el = document.getElementById('autob');
+      if (el && !el.hidden && el.getAttribute('aria-pressed') !== 'true') el.click();
+    }).catch(() => {});
     await nap(160);
   }
   await waitUntil(page, () => window.mj?.table?.G?.ph === 13, 20000, '打牌');
