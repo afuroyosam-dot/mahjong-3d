@@ -1371,19 +1371,34 @@ function placeToast() {
   el.style.transform = 'translateX(-50%)';
   el.style.zIndex = '6';
   el.style.top = top + 'px';
-  const blockers = ['bar', 'seat0', 'seat1', 'seat2', 'seat3', 'acts', 'tingbtn', 'play', 'tingdock']
+  const blockers = ['bar', 'seat0', 'seat1', 'seat2', 'seat3', 'acts', 'tingbtn', 'play', 'tingdock', 'quickhud']
     .map(id => $(id)).filter(s => s && !s.hidden && s.offsetWidth);
   const hand = typeof handScreenBox === 'function' ? handScreenBox() : null;
-  const h = el.offsetHeight || 30;
+  const h = el.offsetHeight || 30, w = el.offsetWidth || 120;
+  const clearAt = (left, y) => {
+    const r = { l: left, t: y, r: left + w, b: y + h };
+    if (blockers.some(s => hudHits(r, stageRect(s)))) return false;
+    if (hand && hudHits(r, { l: hand.left, t: hand.top, r: hand.right, b: hand.bot })) return false;
+    return y >= 8 && y + h <= H - 8;
+  };
   for (let n = 0; n < 16; n++) {
-    const r = stageRect(el);
-    const hitUi = blockers.find(s => hudHits(r, stageRect(s)));
-    const hitHand = hand && hudHits(r, { l: hand.left, t: hand.top, r: hand.right, b: hand.bot });
-    if (!hitUi && !hitHand) break;
+    if (clearAt((W - w) / 2, top)) break;
     top += 8;
-    if (hand && top + h > hand.top - 6) { top = Math.max(8, hand.top - h - 8); el.style.top = top + 'px'; break; }
+    if (hand && top + h > hand.top - 6) break;
     if (top + h > H - 8) break;
     el.style.top = top + 'px';
+  }
+  if (!clearAt((W - w) / 2, parseFloat(el.style.top) || top)) {
+    const y0 = Math.max(8, (barBox ? barBox.b : 54) + 8);
+    let placed = false;
+    for (const left of [Math.max(8, W * 0.18), Math.min(W - w - 8, W * 0.62)]) {
+      for (let y = y0; y < (hand ? hand.top - h - 6 : H - h - 8); y += 8) {
+        if (!clearAt(left, y)) continue;
+        el.style.left = left + 'px'; el.style.transform = 'none'; el.style.top = y + 'px';
+        placed = true; break;
+      }
+      if (placed) break;
+    }
   }
 }
 function paintCry(E, G, who, w0, now) {
@@ -2386,6 +2401,7 @@ function paintDecisionBars() {
   }
 }
 function placeSeats() {
+  if (!THREE || !cam || !table) return;
   document.body.classList.toggle('top', topView);
   if (table.G.ph === 0) { const a = mySeat()*Math.PI/2, v = new THREE.Vector3(Math.sin(a)*24.5, 0, Math.cos(a)*24.5).project(cam), ph = $('panel').offsetHeight; // 四家同一個高度；等待畫面，壓到牌沒關係
     $('panel').style.transform = `translate(-50%,0) translate(${(v.x+1)/2*W}px,${Math.min((1-v.y)/2*H - ph/2, H-ph-4)}px)`; return; }

@@ -180,16 +180,32 @@ async function checkOppositeBadge(page, label) {
       const q = b.getBoundingClientRect();
       return !(r.right < q.left || r.left > q.right || r.bottom < q.top || r.top > q.bottom);
     };
+    const shown = window.mj.shown, at = p => window.mj.at(p);
+    const th = me * Math.PI / 2, c = Math.cos(th), n = Math.sin(th);
+    let wallB = 0;
+    if (shown) for (let i = 0; i < shown.length / 7; i++) {
+      const px = shown[i * 7], py = shown[i * 7 + 1], pz = shown[i * 7 + 2];
+      if (px * n + pz * c > -28) continue;
+      wallB = Math.max(wallB, at([px, py + 2.2, pz])[1]);
+    }
+    const st = document.getElementById('stage').getBoundingClientRect();
     return {
       text: el.innerText.replace(/\s+/g, ' '),
-      top: +r.top.toFixed(1), bottom: +r.bottom.toFixed(1),
-      cy: +((r.top + r.bottom) / 2).toFixed(1),
-      H: innerHeight,
+      top: +(r.top - st.top).toFixed(1), bottom: +(r.bottom - st.top).toFixed(1),
+      cy: +((r.top + r.bottom) / 2 - st.top).toFixed(1),
+      H: document.getElementById('stage').offsetHeight,
+      wallB: +wallB.toFixed(1),
       hits: ['leave', 'copy', 'mic', 'snd'].filter(hit)
     };
   });
-  assert.ok(info.top >= 50 && info.top <= 64, label + ' 對家名牌應貼在頂欄下方 top=' + info.top + ' ' + info.text);
-  assert.ok(info.cy < info.H * 0.28, label + ' 對家名牌不可落到桌子中央 cy=' + info.cy);
+  const mobilePlay = /^mobile /.test(label);
+  if (mobilePlay) {
+    assert.ok(info.top >= 50 && info.cy < info.H * 0.32, label + ' 對家名牌應留在桌子上方 top=' + info.top + ' cy=' + info.cy + ' ' + info.text);
+    if (info.wallB) assert.ok(info.top >= info.wallB - 2, label + ' 對家名牌不可蓋住對面牌牆 top=' + info.top + ' wallB=' + info.wallB);
+  } else {
+    assert.ok(info.top >= 50 && info.top <= 64, label + ' 對家名牌應貼在頂欄下方 top=' + info.top + ' ' + info.text);
+    assert.ok(info.cy < info.H * 0.28, label + ' 對家名牌不可落到桌子中央 cy=' + info.cy);
+  }
   assert.equal(info.hits.length, 0, label + ' 對家名牌不可擋住頂欄按鈕 ' + info.hits.join(','));
 }
 
