@@ -78,6 +78,23 @@ function drawLobby(_, end) {
   }));
   $('net').textContent = kickNotice || (lobby ? (list.size ? '點一桌直接入座。' : '目前沒有開著的桌。開一桌，把桌號給朋友。')
     : settled ? '這裡連不上多人連線，可以先開單人桌試洗。' : '連線中…');
+  paintRejoin();
+}
+const SESSION_TTL = 24 * 60 * 60 * 1000;
+function readPlaySession() {
+  try {
+    const s = window.claude?.session?.() || JSON.parse(localStorage.getItem('mj-session') || 'null');
+    if (s && /^\d{4}$/.test(String(s.roomCode || '')) && s.playerToken && Date.now() - (s.savedAt || 0) < SESSION_TTL) return s;
+  } catch {}
+  return null;
+}
+function clearPlaySession() { try { window.claude?.clearSession?.(); localStorage.removeItem('mj-session'); localStorage.removeItem('mj-room'); } catch {} }
+function paintRejoin() {
+  const btn = $('rejoin'); if (!btn) return;
+  const s = readPlaySession();
+  if (!s || table) { btn.hidden = true; return; }
+  btn.hidden = false;
+  btn.textContent = `回到牌局（桌號 ${s.roomCode}）`;
 }
 
 async function enter(code, create) {
@@ -122,6 +139,7 @@ async function enter(code, create) {
   say({ k: 'voice', v: voiceMode });
   try { history.replaceState(null, '', '#table-' + code); } catch {}
   try { localStorage.setItem('mj-room', JSON.stringify({ code, name, token: window.claude?.token?.() || '', at: Date.now() })); } catch {}
+  paintRejoin();
   $('lobby').hidden = $('top').hidden = true; $('room').hidden = false; $('rc').textContent = room ? code : '單人桌'; $('copy').disabled = !room; $('copy').firstChild.textContent = room ? '桌號 ' : '未連線 ';
   fit();
 }
@@ -132,6 +150,10 @@ function applyState(st) {
   t.decisionTimer = st.decisionTimer || null;
   t.washTimer = st.washTimer || null;
   t.hist = st.hist || t.hist; t.roomEnded = !!st.roomEnded;
+  if (st.playerToken) {
+    try { localStorage.setItem('mj-session', JSON.stringify({ roomCode: t.code, playerToken: st.playerToken, seat: st.seat, nickname: t.name, savedAt: Date.now() })); } catch {}
+  }
+  if (st.ended || st.roomEnded) clearPlaySession();
   if (Number.isFinite(st.serverNow)) { t.serverNow = st.serverNow; t.serverAt = performance.now(); }
   if (st.wash) applyWashNet({ t: 'st', wash: st.wash });
   if (was !== t.G.ph) { phase(was); t.rd = 0; t.rdHold = 0; if (t.G.ph === PH.dice) { diceInterp?.clear(); diceShown = null; } }
@@ -564,18 +586,20 @@ function tickPredict(now, dt) {
   void now; void dt;
   return false;
 }
-function exit() {
-  if (!table) return; $('bye').hidden = true; if ($('kickask')) $('kickask').hidden = true; const t = table; table = null; ptr.clear(); t.unsub(); t.room.leave().catch(() => {});
+function exit(abandon) {
+  if (!table) return; $('bye').hidden = true; if ($('kickask')) $('kickask').hidden = true; const t = table; table = null; ptr.clear(); t.unsub(); t.room.leave(!!abandon).catch(() => {});
+  if (abandon || t.roomEnded || t.G?.ph === 0) clearPlaySession();
   lobby?.presence({ t: null }).catch(() => {});
   try { history.replaceState(null, '', location.pathname + location.search); } catch {}
   target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); predOn = false; predSeeded = false; if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; handOrder = []; handManual = false; handRound = ''; handAutoSig = ''; diceInterp?.clear(); diceShown = null;   $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; phaseVoiceTrack.reset(); roomVoiceTrack.reset(); stopVoice(true);
   if (typeof closeSummary === 'function') closeSummary();
   micSys?.leave();
   handBoostLock = 0; handULimLock = 0; handFitKey = ''; handVisU.clear(); handVisS.clear();
-  $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; fit(); drawLobby();
+  $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; fit(); drawLobby(); paintRejoin();
 }
 function kickedOut(why) {
   kickNotice = why || '你已被房主移出牌桌';
+  clearPlaySession();
   if (!table) { drawLobby(); return; }
   $('bye').hidden = true; if ($('kickask')) $('kickask').hidden = true;
   const t = table; table = null; ptr.clear(); t.unsub?.();
@@ -586,7 +610,7 @@ function kickedOut(why) {
   if (typeof closeSummary === 'function') closeSummary();
   micSys?.leave();
   handBoostLock = 0; handULimLock = 0; handFitKey = ''; handVisU.clear(); handVisS.clear();
-  $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; if ($('code')) $('code').value = ''; fit(); drawLobby();
+  $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; if ($('code')) $('code').value = ''; fit(); drawLobby(); paintRejoin();
 }
 const say = p => { const net = window.claude?.table; if (!table || !net) return; if (p.k) net.send(p); else if (p.h !== undefined) net.send({ k: 'h', h: p.h }); else if (p.n) net.send({ k: 'n', n: p.n }); else if (p.rd !== undefined) net.send({ k: 'rd', on: p.on ?? (p.rd ? 1 : 0) }); else if (p.fl) net.send({ k: 'fl', id: p.fl[1] }); else if (p.sl) net.send({ k: 'sl', x: p.sl[1], z: p.sl[2] }); else if (p.pt) net.send({ k: 'pt', w: p.pt[1] }); else if (p.ab) net.send({ k: 'ab', i: p.ab[1] }); else if (p.au !== undefined) net.send({ k: 'au', on: p.au }); else if (p.a) { const a = p.a; net.send({ k: 'a', q: a[1], a: a[2], v: a[3], x: a[4] }); } };
 let readyTapT = 0;
@@ -2217,8 +2241,13 @@ $('ready').onclick = () => { audio(); $('ready').classList.remove('nudge'); nudg
 $('tools').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; tool = +b.dataset.m; for (const x of $('tools').children) x.setAttribute('aria-pressed', x === b); hud(); };
 const askLeave = on => { $('bye').hidden = !on; if (on) $('stay').focus({ preventScroll: true }); };
 $('leave').onclick = () => { const G = table?.G; if (!G) return; const playing = G.ph !== 0 && G.seats.includes(table.me);
-  $('byet').textContent = !playing ? '會回到大廳，之後可以再用桌號進來。' : table.room.solo || G.seats.every(id => !id || isCpu(id) || id === table.me) ? '你是這桌唯一的真人，離開後這一場就結束，輸贏不會保留。' : '離開後由無腦託管接手你的牌。用原本的身分和桌號還可以坐回原位。'; askLeave(true); };
-$('stay').onclick = () => askLeave(false); $('go').onclick = () => { askLeave(false); exit(); };
+  $('byet').textContent = !playing ? '會回到大廳，之後可以再用桌號進來。' : '暫時離開會保留座位，由無腦託管接手；永久離桌後就不能再坐回。';
+  if ($('go')) $('go').textContent = playing ? '暫時離開' : '離桌';
+  if ($('abandon')) $('abandon').hidden = !playing;
+  askLeave(true); };
+$('stay').onclick = () => askLeave(false); $('go').onclick = () => { askLeave(false); exit(false); };
+if ($('abandon')) $('abandon').onclick = () => { askLeave(false); exit(true); };
+if ($('rejoin')) $('rejoin').onclick = () => { const s = readPlaySession(); if (!s) return; audio(); kickNotice = ''; if (s.nickname) $('name').value = s.nickname; enter(s.roomCode, false); };
 $('bye').onclick = e => { if (e.target === $('bye')) askLeave(false); };
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('bye').hidden) askLeave(false); if (e.key === 'Escape' && $('kickask') && !$('kickask').hidden) askKick(false); });
 $('cam').onclick = () => { topView = !topView; $('cam').textContent = topView ? '入座' : '俯視'; };
@@ -2267,11 +2296,17 @@ try {
   const keptRoom = JSON.parse(localStorage.getItem('mj-room') || 'null');
   if (keptRoom?.code && $('code') && !$('code').value) $('code').value = keptRoom.code;
 } catch {}
+paintRejoin();
 
 /* 改版重新載入時，回到原本那一桌 */
 window.claude?.hot?.snapshot?.(() => table ? { code: table.code, G: table.G, s: pack(target), name: table.name } : {});
 const boot = d => { const h = /^#table-(\d{4})$/.exec(location.hash)?.[1]; if (window.MJ_SELF_HOSTED && h) try { const k = JSON.parse(sessionStorage.getItem('mj-keep')); sessionStorage.removeItem('mj-keep'); if (k?.code === h && Date.now()-k.at < 60000) d = k; } catch {} if (d?.name) $('name').value = d.name;
-  if (d?.code) { enter.kept = d; enter(d.code, false); } else if (h) { $('code').value = h; enter(h, false); } };
+  const sess = readPlaySession();
+  const nav = performance.getEntriesByType?.('navigation')?.[0]?.type;
+  const reload = nav === 'reload' || !!h;
+  if (!d?.code && reload && sess?.roomCode) d = { ...(d || {}), code: sess.roomCode, name: sess.nickname || d?.name };
+  if (d?.name) $('name').value = d.name;
+  if (d?.code) { enter.kept = d; enter(d.code, false); } else if (h) { $('code').value = h; enter(h, false); } else paintRejoin(); };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);
 
 fit(); addEventListener('resize', fit);

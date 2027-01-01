@@ -234,7 +234,8 @@ i{font-style:normal}#acts i,#res i{display:inline-block;width:27px;height:36px;b
 .narrow #play{bottom:34%}
 #bye,#kickask{position:absolute;inset:0;z-index:9;display:grid;place-items:center;background:#120408b0}
 #bye>div,#kickask>div{width:min(400px,calc(100% - 32px));background:#4a0f1c;border-radius:16px;box-shadow:inset 0 0 0 2px #ffffff24,0 12px 40px #000a;padding:20px 24px 26px;text-align:center}
-#bye h2,#kickask h2{font:900 26px/1.2 var(--serif);margin:0 0 8px}#bye p,#kickask p{margin:0 0 20px;font-size:16px;text-wrap:balance}#bye>div>div,#kickask>div>div{display:flex;gap:22px;justify-content:center}#bye .tile,#kickask .tile{min-width:120px}
+#bye h2,#kickask h2{font:900 26px/1.2 var(--serif);margin:0 0 8px}#bye p,#kickask p{margin:0 0 20px;font-size:16px;text-wrap:balance}#bye>div>div,#kickask>div>div{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}#bye .tile,#kickask .tile{min-width:108px}
+#rejoin{width:100%;font-size:18px;padding:14px 16px;background:#ffd86b;color:#3a0f1a;box-shadow:0 6px 0 #c9a227,0 9px 0 #8a7018,0 14px 18px #0006}
 #go,#kickgo{background:#c4212d;color:#fff}
 #hua{display:none!important}
 #da{--call-h:clamp(34px,8.6vh,70px);--call-w:calc(var(--call-h) * .743);--call-av:clamp(22px,4.7vh,38px);position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:clamp(6px,1.2vh,10px);background:#240b13e6;border-radius:14px;padding:clamp(4px,1vh,8px) clamp(6px,1.5vh,12px);pointer-events:none;z-index:4;box-shadow:0 8px 22px #0008}
@@ -441,7 +442,7 @@ body.shake #stage{animation:shake .42s ease-in-out}
     <p id="pmsg" role="status"></p>
     <div id="pacts"><button class="tile" id="precb">錄製</button><button class="tile" id="pplay">試播</button><button class="tile" id="pdel">刪除</button><button class="tile" id="pdone">好了</button></div>
   </div>
-  <div id="bye" role="alertdialog" aria-labelledby="byeh" aria-describedby="byet" hidden><div><h2 id="byeh">要離桌嗎？</h2><p id="byet"></p><div><button class="tile" id="go">離桌</button><button class="tile" id="stay">留下來</button></div></div></div>
+  <div id="bye" role="alertdialog" aria-labelledby="byeh" aria-describedby="byet" hidden><div><h2 id="byeh">要離桌嗎？</h2><p id="byet"></p><div><button class="tile" id="go">暫時離開</button><button class="tile" id="abandon" hidden>永久離桌</button><button class="tile" id="stay">留下來</button></div></div></div>
   <div id="kickask" role="alertdialog" aria-labelledby="kickh" aria-describedby="kickt" hidden><div><h2 id="kickh">要踢出這位玩家嗎？</h2><p id="kickt"></p><div><button class="tile" id="kickgo">踢出</button><button class="tile" id="kickstay">取消</button></div></div></div>
   <div id="rules" role="dialog" aria-label="這桌的規則" hidden></div>
   <p id="dtip" role="status" hidden></p>
@@ -536,9 +537,11 @@ input::placeholder{color:#c99a93}
 #top{position:fixed;top:10px;left:12px;right:12px;display:flex;gap:8px;justify-content:flex-end;pointer-events:none}
 #top>*{pointer-events:auto}
 @media(min-width:600px) and (orientation:landscape){#lobby{inset:0 auto 0 0;width:min(420px,46vw);max-height:none;align-content:safe center;padding:24px 28px;border-top:0;border-right:8px solid #5b1521}}
+@media(max-height:420px){#lobby{gap:10px;padding:12px 16px 16px}#lobby h1{font-size:32px}#lobby p{display:none}#rejoin{padding:10px 14px;font-size:16px}}
 </style>
 <main id="lobby">
   <div><h1>手洗麻將</h1><p>四個人、144 張牌，親手洗出來的牌局。</p></div>
+  <button class="tile" id="rejoin" hidden>回到牌局</button>
   <label for="name">你的名字<input id="name" maxlength="10" autocomplete="nickname" placeholder="牌友"></label>
   <label for="voice">我的語音<select id="voice"></select></label>
   <div class="go">
@@ -2638,6 +2641,35 @@ window.claude = (() => {
     try { sessionStorage.setItem('mj-token', t); localStorage.setItem('mj-token', t); localStorage.setItem('mj-token-tab', tabId); } catch { try { sessionStorage.setItem('mj-token', t); } catch {} }
   };
   token = readToken();
+  const SESSION_KEY = 'mj-session';
+  const readSession = () => {
+    try {
+      const s = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+      if (s && /^\d{4}$/.test(String(s.roomCode || '')) && s.playerToken) return s;
+    } catch {}
+    return null;
+  };
+  const writeSession = s => {
+    try {
+      if (!s) { localStorage.removeItem(SESSION_KEY); return; }
+      localStorage.setItem(SESSION_KEY, JSON.stringify({
+        roomCode: String(s.roomCode || '').replace(/^table-/, ''),
+        playerToken: s.playerToken || '',
+        seat: Number.isInteger(s.seat) ? s.seat : -1,
+        nickname: s.nickname || '',
+        savedAt: s.savedAt || Date.now()
+      }));
+    } catch {}
+  };
+  const clearSession = () => { try { localStorage.removeItem(SESSION_KEY); localStorage.removeItem('mj-room'); } catch {} };
+  const sessionJoin = code => {
+    const s = readSession();
+    if (!(s && String(s.roomCode) === String(code).replace(/^table-/, '') && s.playerToken)) return {};
+    const mine = String(window.__mjName || '').trim();
+    const saved = String(s.nickname || '').trim();
+    if (mine && saved && mine !== saved) return {};
+    return { playerToken: s.playerToken };
+  };
   const post = m => { if (up) ws.send(JSON.stringify(m)); };
   const memJoin = () => {
     let mem = window.__mjMemoryId || '';
@@ -2660,16 +2692,23 @@ window.claude = (() => {
         me = m.id; token = m.token; writeToken(token);
         up = true; wait = 500; conn.forEach(f => f(true)); ready(true);
         post({ t: 'join', r: 'lobby' });
-        if (tableCode) post({ t: 'join', r: 'table-' + tableCode, n: window.__mjName || '', v: window.__mjVoice || '', ...memJoin() });
+        if (tableCode) post({ t: 'join', r: 'table-' + tableCode, n: window.__mjName || '', v: window.__mjVoice || '', ...memJoin(), ...sessionJoin(tableCode) });
         return;
       }
       if (m.t === 'lb') { lobbyTables = m.tables || []; lobbySubs.forEach(f => f(lobbyTables)); return; }
-      if (m.t === 'st') { lastSt = m; tableHandler?.(m); return; }
+      if (m.t === 'st') {
+        lastSt = m;
+        if (m.ended || m.roomEnded) clearSession();
+        else if (m.playerToken && (m.code || tableCode)) {
+          writeSession({ roomCode: String(m.code || tableCode).replace(/^table-/, ''), playerToken: m.playerToken, seat: m.seat, nickname: window.__mjName || '', savedAt: Date.now() });
+        }
+        tableHandler?.(m); return;
+      }
       if (m.t === 'arch' || m.t === 'replay') { archHandler?.(m); return; }
       if (m.t === 'wi' || m.t === 'wc' || m.t === 'w0' || m.t === 'wp') { washHandler?.(m); return; }
       if (m.t === 'pong') return;
-      if (m.t === 'no') { rejectHandler?.(m); return; }
-      if (m.t === 'kick') { tableCode = ''; tableHandler = null; kickHandler?.(m); post({ t: 'join', r: 'lobby' }); return; }
+      if (m.t === 'no') { if (/重連憑證/.test(m.why || '')) { clearSession(); tableCode = ''; } rejectHandler?.(m); return; }
+      if (m.t === 'kick') { tableCode = ''; tableHandler = null; clearSession(); kickHandler?.(m); post({ t: 'join', r: 'lobby' }); return; }
       if (String(m.t || '').startsWith('ai_') || String(m.t || '').startsWith('rtc_')) { rtcHandler?.(m); return; }
     };
     ws.onclose = e => {
@@ -2690,7 +2729,7 @@ window.claude = (() => {
     async join(n) {
       const code = String(n).replace(/^table-/, '');
       tableCode = code; lastSt = null; lastPose = null;
-      post({ t: 'join', r: 'table-' + code, n: window.__mjName || '', v: window.__mjVoice || '', ...memJoin() });
+      post({ t: 'join', r: 'table-' + code, n: window.__mjName || '', v: window.__mjVoice || '', ...memJoin(), ...sessionJoin(code) });
       return tableApi;
     }
   };
@@ -2700,7 +2739,7 @@ window.claude = (() => {
     async presence() {},
     onPeers() { return () => {}; },
     onConnection(f) { conn.add(f); setTimeout(() => f(up)); return () => conn.delete(f); },
-    async leave() { post({ t: 'leave' }); tableCode = ''; tableHandler = null; },
+    async leave(abandon) { post({ t: 'leave', abandon: !!abandon }); tableCode = ''; tableHandler = null; },
     send(intent) { post({ t: 'in', ...intent }); },
     kick(target) { post({ t: 'kick', ...(target && typeof target === 'object' ? target : { id: target }) }); },
     onState(f) { tableHandler = f; if (f && lastSt) f(lastSt); },
@@ -2730,7 +2769,8 @@ window.claude = (() => {
   };
   return {
     use: async n => n === 'room' ? (await Promise.race([first, new Promise(r => setTimeout(() => r(false), 8000))])) && lobbyApi : null,
-    me: () => me, token: () => token, table: tableApi
+    me: () => me, token: () => token, table: tableApi,
+    session: readSession, saveSession: writeSession, clearSession
   };
 })();
 
@@ -6253,6 +6293,23 @@ function drawLobby(_, end) {
   }));
   $('net').textContent = kickNotice || (lobby ? (list.size ? '點一桌直接入座。' : '目前沒有開著的桌。開一桌，把桌號給朋友。')
     : settled ? '這裡連不上多人連線，可以先開單人桌試洗。' : '連線中…');
+  paintRejoin();
+}
+const SESSION_TTL = 24 * 60 * 60 * 1000;
+function readPlaySession() {
+  try {
+    const s = window.claude?.session?.() || JSON.parse(localStorage.getItem('mj-session') || 'null');
+    if (s && /^\d{4}$/.test(String(s.roomCode || '')) && s.playerToken && Date.now() - (s.savedAt || 0) < SESSION_TTL) return s;
+  } catch {}
+  return null;
+}
+function clearPlaySession() { try { window.claude?.clearSession?.(); localStorage.removeItem('mj-session'); localStorage.removeItem('mj-room'); } catch {} }
+function paintRejoin() {
+  const btn = $('rejoin'); if (!btn) return;
+  const s = readPlaySession();
+  if (!s || table) { btn.hidden = true; return; }
+  btn.hidden = false;
+  btn.textContent = `回到牌局（桌號 ${s.roomCode}）`;
 }
 
 async function enter(code, create) {
@@ -6297,6 +6354,7 @@ async function enter(code, create) {
   say({ k: 'voice', v: voiceMode });
   try { history.replaceState(null, '', '#table-' + code); } catch {}
   try { localStorage.setItem('mj-room', JSON.stringify({ code, name, token: window.claude?.token?.() || '', at: Date.now() })); } catch {}
+  paintRejoin();
   $('lobby').hidden = $('top').hidden = true; $('room').hidden = false; $('rc').textContent = room ? code : '單人桌'; $('copy').disabled = !room; $('copy').firstChild.textContent = room ? '桌號 ' : '未連線 ';
   fit();
 }
@@ -6307,6 +6365,10 @@ function applyState(st) {
   t.decisionTimer = st.decisionTimer || null;
   t.washTimer = st.washTimer || null;
   t.hist = st.hist || t.hist; t.roomEnded = !!st.roomEnded;
+  if (st.playerToken) {
+    try { localStorage.setItem('mj-session', JSON.stringify({ roomCode: t.code, playerToken: st.playerToken, seat: st.seat, nickname: t.name, savedAt: Date.now() })); } catch {}
+  }
+  if (st.ended || st.roomEnded) clearPlaySession();
   if (Number.isFinite(st.serverNow)) { t.serverNow = st.serverNow; t.serverAt = performance.now(); }
   if (st.wash) applyWashNet({ t: 'st', wash: st.wash });
   if (was !== t.G.ph) { phase(was); t.rd = 0; t.rdHold = 0; if (t.G.ph === PH.dice) { diceInterp?.clear(); diceShown = null; } }
@@ -6739,18 +6801,20 @@ function tickPredict(now, dt) {
   void now; void dt;
   return false;
 }
-function exit() {
-  if (!table) return; $('bye').hidden = true; if ($('kickask')) $('kickask').hidden = true; const t = table; table = null; ptr.clear(); t.unsub(); t.room.leave().catch(() => {});
+function exit(abandon) {
+  if (!table) return; $('bye').hidden = true; if ($('kickask')) $('kickask').hidden = true; const t = table; table = null; ptr.clear(); t.unsub(); t.room.leave(!!abandon).catch(() => {});
+  if (abandon || t.roomEnded || t.G?.ph === 0) clearPlaySession();
   lobby?.presence({ t: null }).catch(() => {});
   try { history.replaceState(null, '', location.pathname + location.search); } catch {}
   target = freshLayout(); simOn = false; rulesOpen = false; fxSeen = null; gatherAnim = null; tilesReady = false; instOf = new Map(); kindAt.fill(-1); predOn = false; predSeeded = false; if (prac) { prac = null; document.body.classList.remove('prac'); $('prac').hidden = true; } drag = peek = null; eKey = ''; handOrder = []; handManual = false; handRound = ''; handAutoSig = ''; diceInterp?.clear(); diceShown = null;   $('res').hidden = true; mine.hands = [0, 0]; voiceReady = false; voicePrev = null; voiceQ.length = 0; phaseVoiceTrack.reset(); roomVoiceTrack.reset(); stopVoice(true);
   if (typeof closeSummary === 'function') closeSummary();
   micSys?.leave();
   handBoostLock = 0; handULimLock = 0; handFitKey = ''; handVisU.clear(); handVisS.clear();
-  $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; fit(); drawLobby();
+  $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; fit(); drawLobby(); paintRejoin();
 }
 function kickedOut(why) {
   kickNotice = why || '你已被房主移出牌桌';
+  clearPlaySession();
   if (!table) { drawLobby(); return; }
   $('bye').hidden = true; if ($('kickask')) $('kickask').hidden = true;
   const t = table; table = null; ptr.clear(); t.unsub?.();
@@ -6761,7 +6825,7 @@ function kickedOut(why) {
   if (typeof closeSummary === 'function') closeSummary();
   micSys?.leave();
   handBoostLock = 0; handULimLock = 0; handFitKey = ''; handVisU.clear(); handVisS.clear();
-  $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; if ($('code')) $('code').value = ''; fit(); drawLobby();
+  $('lobby').hidden = $('top').hidden = false; $('room').hidden = true; if ($('code')) $('code').value = ''; fit(); drawLobby(); paintRejoin();
 }
 const say = p => { const net = window.claude?.table; if (!table || !net) return; if (p.k) net.send(p); else if (p.h !== undefined) net.send({ k: 'h', h: p.h }); else if (p.n) net.send({ k: 'n', n: p.n }); else if (p.rd !== undefined) net.send({ k: 'rd', on: p.on ?? (p.rd ? 1 : 0) }); else if (p.fl) net.send({ k: 'fl', id: p.fl[1] }); else if (p.sl) net.send({ k: 'sl', x: p.sl[1], z: p.sl[2] }); else if (p.pt) net.send({ k: 'pt', w: p.pt[1] }); else if (p.ab) net.send({ k: 'ab', i: p.ab[1] }); else if (p.au !== undefined) net.send({ k: 'au', on: p.au }); else if (p.a) { const a = p.a; net.send({ k: 'a', q: a[1], a: a[2], v: a[3], x: a[4] }); } };
 let readyTapT = 0;
@@ -8392,8 +8456,13 @@ $('ready').onclick = () => { audio(); $('ready').classList.remove('nudge'); nudg
 $('tools').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; tool = +b.dataset.m; for (const x of $('tools').children) x.setAttribute('aria-pressed', x === b); hud(); };
 const askLeave = on => { $('bye').hidden = !on; if (on) $('stay').focus({ preventScroll: true }); };
 $('leave').onclick = () => { const G = table?.G; if (!G) return; const playing = G.ph !== 0 && G.seats.includes(table.me);
-  $('byet').textContent = !playing ? '會回到大廳，之後可以再用桌號進來。' : table.room.solo || G.seats.every(id => !id || isCpu(id) || id === table.me) ? '你是這桌唯一的真人，離開後這一場就結束，輸贏不會保留。' : '離開後由無腦託管接手你的牌。用原本的身分和桌號還可以坐回原位。'; askLeave(true); };
-$('stay').onclick = () => askLeave(false); $('go').onclick = () => { askLeave(false); exit(); };
+  $('byet').textContent = !playing ? '會回到大廳，之後可以再用桌號進來。' : '暫時離開會保留座位，由無腦託管接手；永久離桌後就不能再坐回。';
+  if ($('go')) $('go').textContent = playing ? '暫時離開' : '離桌';
+  if ($('abandon')) $('abandon').hidden = !playing;
+  askLeave(true); };
+$('stay').onclick = () => askLeave(false); $('go').onclick = () => { askLeave(false); exit(false); };
+if ($('abandon')) $('abandon').onclick = () => { askLeave(false); exit(true); };
+if ($('rejoin')) $('rejoin').onclick = () => { const s = readPlaySession(); if (!s) return; audio(); kickNotice = ''; if (s.nickname) $('name').value = s.nickname; enter(s.roomCode, false); };
 $('bye').onclick = e => { if (e.target === $('bye')) askLeave(false); };
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('bye').hidden) askLeave(false); if (e.key === 'Escape' && $('kickask') && !$('kickask').hidden) askKick(false); });
 $('cam').onclick = () => { topView = !topView; $('cam').textContent = topView ? '入座' : '俯視'; };
@@ -8442,11 +8511,17 @@ try {
   const keptRoom = JSON.parse(localStorage.getItem('mj-room') || 'null');
   if (keptRoom?.code && $('code') && !$('code').value) $('code').value = keptRoom.code;
 } catch {}
+paintRejoin();
 
 /* 改版重新載入時，回到原本那一桌 */
 window.claude?.hot?.snapshot?.(() => table ? { code: table.code, G: table.G, s: pack(target), name: table.name } : {});
 const boot = d => { const h = /^#table-(\d{4})$/.exec(location.hash)?.[1]; if (window.MJ_SELF_HOSTED && h) try { const k = JSON.parse(sessionStorage.getItem('mj-keep')); sessionStorage.removeItem('mj-keep'); if (k?.code === h && Date.now()-k.at < 60000) d = k; } catch {} if (d?.name) $('name').value = d.name;
-  if (d?.code) { enter.kept = d; enter(d.code, false); } else if (h) { $('code').value = h; enter(h, false); } };
+  const sess = readPlaySession();
+  const nav = performance.getEntriesByType?.('navigation')?.[0]?.type;
+  const reload = nav === 'reload' || !!h;
+  if (!d?.code && reload && sess?.roomCode) d = { ...(d || {}), code: sess.roomCode, name: sess.nickname || d?.name };
+  if (d?.name) $('name').value = d.name;
+  if (d?.code) { enter.kept = d; enter(d.code, false); } else if (h) { $('code').value = h; enter(h, false); } else paintRejoin(); };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);
 
 fit(); addEventListener('resize', fit);
