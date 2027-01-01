@@ -1734,7 +1734,7 @@ let micSys = null;
 let sfxLive = 0, audioUnlocked = false;
 const audioRetry = makeRetryQueue();
 function syncAudioSession() {
-  applyAudioSession(desiredAudioSessionType(!!micSys?.capturing));
+  applyAudioSession(desiredAudioSessionType(!!(micSys?.wantsCapture || micSys?.capturing)));
 }
 function fillNoise(ctx) {
   nz = ctx.createBuffer(1, 2400, ctx.sampleRate);

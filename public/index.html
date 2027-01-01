@@ -87,6 +87,9 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 #mic.live{background:#1c8a62;color:#fff;animation:micpulse 1.1s ease-in-out infinite}
 #mic.gated{background:#8a5a12;color:#fff}
 #mic.off{opacity:.92}
+#mic.err{background:#8a2233;color:#fff}
+#rtc-audio{position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:.02;pointer-events:none;overflow:hidden;z-index:0}
+#rtcstat{font-size:12px;color:var(--dim);line-height:1.35}
 @keyframes micpulse{50%{filter:brightness(1.18);box-shadow:0 0 0 3px #7dffb388}}
 #sndpanel{position:absolute;top:54px;right:12px;z-index:7;width:min(320px,calc(100% - 24px));max-height:calc(100% - 70px);overflow:auto;padding:10px 12px;border-radius:12px;background:#4a0f1cf2;box-shadow:inset 0 0 0 2px #ffffff24,0 10px 24px #0008;display:grid;gap:8px}
 #sndpanel[hidden]{display:none!important}
@@ -409,6 +412,7 @@ body.shake #stage{animation:shake .42s ease-in-out}
       <button type="button" id="micmode" aria-pressed="false">自由開麥</button>
       <label>人聲／牌咖聊天<input id="chatvol" type="range" min="0" max="100" value="100"></label>
       <label>報牌語音<input id="callvol" type="range" min="0" max="100" value="100"></label>
+      <small id="rtcstat">語音連線檢查中…</small>
     </div>
     <div class="setsec" id="setplay">
       <b>對局輔助</b>
@@ -4892,6 +4896,37 @@ function bindRouteRecovery(onRecover, nav = globalThis.navigator) {
   return kick;
 }
 
+function isInAppBrowser(ua = '') {
+  const s = String(ua || '');
+  if (/Instagram|FBAN|FBAV|FB_IAB|Line\/|MicroMessenger|Twitter|WhatsApp|GSA\/|musical_ly|Bytedance|TikTok|Snapchat|Pinterest|LinkedInApp|Barcelona/i.test(s)) return true;
+  const ios = /iPhone|iPad|iPod/i.test(s);
+  if (!ios) return false;
+  if (/CriOS|FxiOS|EdgiOS|OPiOS/i.test(s)) return false;
+  return !/Safari/i.test(s);
+}
+
+function micEnvironmentIssue(opts = {}) {
+  const ua = opts.ua ?? '';
+  const mediaDevices = opts.mediaDevices;
+  const secure = opts.secureContext;
+  if (isInAppBrowser(ua)) return 'in-app';
+  if (secure === false) return 'insecure';
+  if (!mediaDevices || typeof mediaDevices.getUserMedia !== 'function') return 'unsupported';
+  return '';
+}
+
+function micErrorMessage(err, issue) {
+  if (issue === 'in-app') return '這個 App 內建瀏覽器不能開麥克風。請點右上角選單，改用 Safari 開啟這個頁面。';
+  if (issue === 'insecure') return '麥克風需要 HTTPS 才能使用。';
+  if (issue === 'unsupported') return '這個瀏覽器不支援麥克風。請改用 Safari 或 Chrome。';
+  const name = String(err?.name || '');
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError') return '麥克風權限被拒絕。請到系統設定允許麥克風後再試。';
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') return '找不到麥克風。';
+  if (name === 'NotReadableError' || name === 'TrackStartError') return '麥克風正被其他 App 使用，請關閉後再試。';
+  if (name === 'SecurityError') return '這個頁面不能使用麥克風，請改用 Safari 開啟。';
+  return '無法開啟麥克風，請允許權限後再試。';
+}
+
 /* 共用播放引擎：單一 AudioContext、手勢解鎖、中斷後重試、解碼快取與語音佇列上限。 */
 const TABLE_VOICE_QUEUE_MAX = 6;
 const ROOM_VOICE_QUEUE_MAX = 8;
@@ -5169,22 +5204,53 @@ function scheduleChunk(state, currentTime, sampleCount, sampleRate = PCM_SAMPLE_
   return { start, duration: dur, nextTime: state.nextTime };
 }
 
-/* 真人語音：同桌最多四家的 WebRTC mesh，低座位號負責發 offer。 */
+/* 真人語音：同桌最多四家的 WebRTC mesh。任一方加軌道都要能重新協商。 */
 const DEFAULT_ICE = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun.cloudflare.com:3478' }
 ];
 
+function serializeSdp(desc) {
+  if (!desc) return null;
+  const type = desc.type || '';
+  const sdp = desc.sdp || '';
+  if (!type || !sdp) return null;
+  return { type, sdp };
+}
+
+function serializeCandidate(c) {
+  if (!c) return null;
+  if (typeof c.toJSON === 'function') {
+    try {
+      const j = c.toJSON();
+      if (j && (j.candidate || j.candidate === '')) return j;
+    } catch {}
+  }
+  return {
+    candidate: c.candidate,
+    sdpMid: c.sdpMid ?? null,
+    sdpMLineIndex: c.sdpMLineIndex ?? null,
+    usernameFragment: c.usernameFragment ?? null
+  };
+}
+
 function makeVoiceChat(opts = {}) {
   const send = opts.send || (() => {});
   const onRemoteLevel = opts.onRemoteLevel || (() => {});
+  const onStatus = opts.onStatus || (() => {});
   const peers = new Map();
   let ice = DEFAULT_ICE.slice();
+  let iceReady = null;
+  let hasTurn = false;
   let localStream = null;
   let mySeat = -1;
   let chatVol = 1;
   const audioHost = typeof document !== 'undefined' ? document.createElement('div') : null;
-  if (audioHost) { audioHost.id = 'rtc-audio'; audioHost.hidden = true; document.body.appendChild(audioHost); }
+  if (audioHost) {
+    audioHost.id = 'rtc-audio';
+    audioHost.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(audioHost);
+  }
 
   async function loadIce() {
     try {
@@ -5192,8 +5258,18 @@ function makeVoiceChat(opts = {}) {
       if (r.ok) {
         const j = await r.json();
         if (Array.isArray(j?.iceServers) && j.iceServers.length) ice = j.iceServers;
+        hasTurn = !!j?.hasTurn || ice.some(s => {
+          const urls = [].concat(s?.urls || s?.url || []);
+          return urls.some(u => /^turns?:/i.test(String(u)));
+        });
       }
     } catch {}
+    return ice;
+  }
+
+  function ensureIce() {
+    if (!iceReady) iceReady = loadIce();
+    return iceReady;
   }
 
   function setVolume(v) {
@@ -5210,6 +5286,7 @@ function makeVoiceChat(opts = {}) {
     try { p.pc.close(); } catch {}
     try { p.audio?.remove(); } catch {}
     try { p.src?.disconnect(); p.an?.disconnect(); p.playSrc?.disconnect(); p.playGain?.disconnect(); } catch {}
+    if (p.raf) cancelAnimationFrame(p.raf);
     peers.delete(seat);
     onRemoteLevel(seat, 0);
   }
@@ -5249,6 +5326,7 @@ function makeVoiceChat(opts = {}) {
       if (ac.state === 'suspended' || ac.state === 'interrupted') {
         try { recoverAudioContext(ac); } catch { try { ac.resume?.(); } catch {} }
       }
+      if (ac.state !== 'running') return false;
       try { slot.playSrc?.disconnect(); slot.playGain?.disconnect(); } catch {}
       const src = ac.createMediaStreamSource(stream);
       const gain = ac.createGain();
@@ -5262,14 +5340,27 @@ function makeVoiceChat(opts = {}) {
     }
   }
 
+  function playHtmlAudio(slot) {
+    const audio = slot?.audio;
+    if (!audio) return;
+    audio.muted = !!slot.playSrc;
+    audio.volume = slot.playSrc ? 0 : chatVol;
+    const pending = audio.play?.();
+    if (pending && typeof pending.catch === 'function') {
+      pending.catch(() => { slot.needsPlay = true; });
+    }
+  }
+
   function attachRemote(seat, stream) {
     const p = peers.get(seat); if (!p) return;
+    p.stream = stream;
     let audio = p.audio;
     if (!audio) {
       audio = document.createElement('audio');
       audio.autoplay = true;
       audio.playsInline = true;
       audio.setAttribute('playsinline', '');
+      audio.setAttribute('webkit-playsinline', '');
       audioHost?.appendChild(audio);
       p.audio = audio;
     }
@@ -5277,29 +5368,78 @@ function makeVoiceChat(opts = {}) {
     const viaCtx = playRemoteThroughContext(p, stream);
     audio.muted = !!viaCtx;
     audio.volume = viaCtx ? 0 : chatVol;
-    audio.play?.().catch(() => {});
+    playHtmlAudio(p);
     meter(seat, stream);
+  }
+
+  function unlockRemoteAudio() {
+    const ac = opts.getAudioContext?.();
+    if (ac && (ac.state === 'suspended' || ac.state === 'interrupted')) {
+      try { recoverAudioContext(ac); } catch { try { ac.resume?.(); } catch {} }
+    }
+    for (const slot of peers.values()) {
+      if (slot.stream && (!slot.playSrc || ac?.state === 'running')) {
+        const viaCtx = playRemoteThroughContext(slot, slot.stream);
+        if (slot.audio) {
+          slot.audio.muted = !!viaCtx;
+          slot.audio.volume = viaCtx ? 0 : chatVol;
+        }
+      }
+      playHtmlAudio(slot);
+      slot.needsPlay = false;
+    }
+  }
+
+  async function offerTo(seat, slot, extra) {
+    const pc = slot.pc;
+    slot.makingOffer = true;
+    try {
+      await pc.setLocalDescription(await pc.createOffer(extra || undefined));
+      send({ t: 'rtc_offer', toSeat: seat, sdp: serializeSdp(pc.localDescription) });
+    } finally {
+      slot.makingOffer = false;
+    }
+  }
+
+  async function restartPeer(seat, slot) {
+    if (!slot || slot.restarting) return;
+    slot.restarting = true;
+    onStatus('語音連線不穩，正在重試…');
+    try {
+      slot.pc.restartIce?.();
+      if (mySeat >= 0 && slot.pc.signalingState === 'stable') await offerTo(seat, slot, { iceRestart: true });
+    } catch {
+      closePeer(seat);
+      onStatus(hasTurn ? '語音連線失敗，請關掉麥克風再開一次。' : '語音連線失敗。行動網路通常需要 TURN 中繼，請稍後再試或改用 Wi-Fi。');
+    } finally {
+      slot.restarting = false;
+    }
   }
 
   function ensurePc(seat) {
     if (peers.has(seat)) return peers.get(seat);
     const pc = new RTCPeerConnection({ iceServers: ice });
-    const slot = { pc, makingOffer: false, ignoreOffer: false, polite: mySeat > seat, audio: null, pendingIce: [], playSrc: null, playGain: null };
+    const slot = {
+      pc, makingOffer: false, ignoreOffer: false, polite: mySeat > seat,
+      audio: null, pendingIce: [], playSrc: null, playGain: null, stream: null,
+      needsPlay: false, restarting: false, raf: 0
+    };
     peers.set(seat, slot);
     if (localStream) for (const tr of localStream.getTracks()) pc.addTrack(tr, localStream);
-    pc.onicecandidate = e => { if (e.candidate) send({ t: 'rtc_ice', toSeat: seat, candidate: e.candidate }); };
+    pc.onicecandidate = e => {
+      if (e.candidate) send({ t: 'rtc_ice', toSeat: seat, candidate: serializeCandidate(e.candidate) });
+    };
     pc.ontrack = e => attachRemote(seat, e.streams[0] || new MediaStream([e.track]));
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') closePeer(seat);
+      if (pc.connectionState === 'failed') restartPeer(seat, slot);
+      if (pc.connectionState === 'closed') closePeer(seat);
+    };
+    pc.oniceconnectionstatechange = () => {
+      if (pc.iceConnectionState === 'failed') restartPeer(seat, slot);
     };
     pc.onnegotiationneeded = async () => {
-      if (mySeat < 0 || mySeat > seat) return;
-      try {
-        slot.makingOffer = true;
-        await pc.setLocalDescription(await pc.createOffer());
-        send({ t: 'rtc_offer', toSeat: seat, sdp: pc.localDescription });
-      } catch {}
-      finally { slot.makingOffer = false; }
+      if (mySeat < 0) return;
+      try { await offerTo(seat, slot); } catch {}
     };
     return slot;
   }
@@ -5311,6 +5451,7 @@ function makeVoiceChat(opts = {}) {
 
   async function onSignal(msg) {
     if (!msg) return;
+    await ensureIce();
     if (msg.t === 'rtc_drop') { closePeer(msg.seat); return; }
     if (msg.t === 'rtc_peers') {
       const live = new Set((msg.seats || []).filter(s => s.human && s.seat !== mySeat).map(s => s.seat));
@@ -5331,7 +5472,7 @@ function makeVoiceChat(opts = {}) {
         await pc.setRemoteDescription(msg.sdp);
         await flushIce(slot);
         await pc.setLocalDescription(await pc.createAnswer());
-        send({ t: 'rtc_answer', toSeat: from, sdp: pc.localDescription });
+        send({ t: 'rtc_answer', toSeat: from, sdp: serializeSdp(pc.localDescription) });
       } else if (msg.t === 'rtc_answer') {
         if (pc.signalingState === 'have-local-offer') {
           await pc.setRemoteDescription(msg.sdp);
@@ -5344,29 +5485,41 @@ function makeVoiceChat(opts = {}) {
     } catch {}
   }
 
+  async function attachLocalTracks(slot, stream) {
+    const pc = slot.pc;
+    const tracks = stream ? stream.getAudioTracks() : [];
+    if (!tracks.length) {
+      for (const s of pc.getSenders()) { try { await s.replaceTrack(null); } catch {} }
+      return false;
+    }
+    const sender = pc.getSenders().find(s => !s.track || s.track.kind === 'audio');
+    if (sender) {
+      try { await sender.replaceTrack(tracks[0]); } catch {}
+      const tr = pc.getTransceivers().find(t => t.sender === sender);
+      if (tr && (tr.direction === 'recvonly' || tr.direction === 'inactive')) {
+        try { tr.direction = 'sendrecv'; } catch {}
+      }
+    } else {
+      pc.addTrack(tracks[0], stream);
+    }
+    return true;
+  }
+
   async function setLocalStream(stream) {
+    await ensureIce();
     localStream = stream;
     for (const [seat, slot] of peers) {
-      const senders = slot.pc.getSenders();
-      const tracks = stream ? stream.getAudioTracks() : [];
-      if (!tracks.length) {
-        for (const s of senders) { try { s.replaceTrack(null); } catch {} }
-        continue;
-      }
-      if (senders.length) { try { await senders[0].replaceTrack(tracks[0]); } catch {} }
-      else slot.pc.addTrack(tracks[0], stream);
-      if (mySeat >= 0 && mySeat < seat && slot.pc.signalingState === 'stable') {
-        try {
-          slot.makingOffer = true;
-          await slot.pc.setLocalDescription(await slot.pc.createOffer());
-          send({ t: 'rtc_offer', toSeat: seat, sdp: slot.pc.localDescription });
-        } catch {}
-        finally { slot.makingOffer = false; }
+      const sending = await attachLocalTracks(slot, stream);
+      if (sending && mySeat >= 0 && slot.pc.signalingState === 'stable' && slot.pc.remoteDescription) {
+        try { await offerTo(seat, slot); } catch {}
       }
     }
   }
 
-  function setSeat(seat) { mySeat = seat; }
+  function setSeat(seat) {
+    mySeat = seat;
+    for (const [s, slot] of peers) slot.polite = mySeat > s;
+  }
 
   function syncHumans(seats) {
     const live = (seats || []).filter(s => s !== mySeat && s >= 0);
@@ -5374,8 +5527,22 @@ function makeVoiceChat(opts = {}) {
     if (localStream) for (const seat of live) ensurePc(seat);
   }
 
-  loadIce();
-  return { setLocalStream, setSeat, onSignal, syncHumans, closeAll, closePeer, setVolume, loadIce };
+  function peerStates() {
+    return [...peers.entries()].map(([seat, slot]) => ({
+      seat,
+      connection: slot.pc.connectionState,
+      ice: slot.pc.iceConnectionState,
+      signaling: slot.pc.signalingState,
+      remoteTracks: slot.stream?.getAudioTracks?.().map(t => t.readyState) || []
+    }));
+  }
+
+  ensureIce();
+  return {
+    setLocalStream, setSeat, onSignal, syncHumans, closeAll, closePeer, setVolume,
+    loadIce: ensureIce, unlockRemoteAudio, peerStates,
+    get hasTurn() { return hasTurn; }
+  };
 }
 
 /* 統一房間麥克風：開關、按住說話、語音辨識、AI 對話泡泡與說話光圈。 */
@@ -5407,11 +5574,15 @@ function makeMicSystem(hooks = {}) {
   const chat = makeVoiceChat({
     send: m => hooks.sendRtc?.(m),
     onRemoteLevel: (seat, lv) => { remoteLv[seat] = lv; paintSpeak(); },
-    getAudioContext: () => hooks.getAudioContext?.()
+    getAudioContext: () => hooks.getAudioContext?.(),
+    onStatus: msg => hooks.note?.(msg)
   });
   let stream = null, rec = null, recOn = false, vadTimer = 0, mediaRec = null, chunks = [];
   let micOn = false, ptt = storeGet('mj-ptt', '0') === '1', holding = false;
-  let humanCall = false, captureGen = 0, meterSrc = null;
+  let humanCall = false, captureGen = 0, meterSrc = null, captureWanted = false;
+  let lastHumans = [];
+  let lastRtcNote = '';
+  let sttWarned = false;
   let chatVol = +storeGet('mj-chat-vol', '1') || 1;
   let callVol = +storeGet('mj-call-vol', '1') || 1;
   let aiChat = storeGet('mj-ai-chat', '0') === '1';
@@ -5448,6 +5619,7 @@ function makeMicSystem(hooks = {}) {
     btn.classList.toggle('live', micOn && !g);
     btn.classList.toggle('gated', g);
     btn.classList.toggle('off', !micOn);
+    btn.classList.toggle('err', !!lastRtcNote && !micOn);
   }
 
   function paintSpeak() {
@@ -5513,11 +5685,38 @@ function makeMicSystem(hooks = {}) {
     const ac = hooks.getAudioContext?.();
     if (ac && typeof recoverAudioContext === 'function') recoverAudioContext(ac);
     else if (ac && (ac.state === 'suspended' || ac.state === 'interrupted')) try { ac.resume?.(); } catch {}
+    chat.unlockRemoteAudio?.();
+    if (stream && liveTrackCount(stream) && !localAn) startLocalMeter(stream);
+  }
+
+  function micIssueNow() {
+    return micEnvironmentIssue({
+      ua: navigator.userAgent,
+      mediaDevices: navigator.mediaDevices,
+      secureContext: window.isSecureContext
+    });
+  }
+
+  function paintRtcStat() {
+    const el = $('rtcstat'); if (!el) return;
+    const issue = micIssueNow();
+    if (issue === 'in-app') { el.textContent = '這個 App 內建瀏覽器不能用語音，請改用 Safari 開啟。'; return; }
+    if (issue) { el.textContent = micErrorMessage(null, issue); return; }
+    el.textContent = chat.hasTurn ? '語音中繼已設定，行動網路也可以通話。' : '目前沒有 TURN 中繼。同一 Wi-Fi 通常可用，行動網路可能聽不到對方。';
   }
 
   async function ensureStream() {
     if (stream && liveTrackCount(stream)) return stream;
+    const issue = micIssueNow();
+    if (issue) {
+      const msg = micErrorMessage(null, issue);
+      lastRtcNote = msg;
+      hooks.note?.(msg);
+      throw new Error(issue);
+    }
+    captureWanted = true;
     applyAudioSession(AUDIO_SESSION_CAPTURE);
+    recoverPlayback();
     const gen = ++captureGen;
     const next = await navigator.mediaDevices.getUserMedia(micConstraints(humanCall));
     if (gen !== captureGen || !capturingNow()) {
@@ -5527,10 +5726,13 @@ function makeMicSystem(hooks = {}) {
       return null;
     }
     stream = next;
+    lastRtcNote = '';
     recoverPlayback();
     if (pcmGain) try { pcmGain.gain.value = aiSpeakGain(chatVol) * capturePlaybackGain(true); } catch {}
     startLocalMeter(stream);
     await chat.setLocalStream(stream);
+    chat.syncHumans(lastHumans);
+    if (humanCall && !chat.hasTurn) hooks.note?.('目前沒有 TURN 中繼，行動網路可能聽不到對方。');
     return stream;
   }
 
@@ -5538,6 +5740,10 @@ function makeMicSystem(hooks = {}) {
     try {
       const ac = hooks.getAudioContext?.();
       if (!ac) return;
+      if (ac.state !== 'running') {
+        recoverAudioContext(ac).then(ok => { if (ok && stream === st) startLocalMeter(st); }).catch(() => {});
+        return;
+      }
       try { meterSrc?.disconnect(); } catch {}
       meterSrc = ac.createMediaStreamSource(st);
       localAn = ac.createAnalyser(); localAn.fftSize = 512; meterSrc.connect(localAn);
@@ -5562,6 +5768,7 @@ function makeMicSystem(hooks = {}) {
   }
 
   function stopStream() {
+    captureWanted = false;
     captureGen++;
     stopMediaTracks(stream);
     stream = null; localLv = 0; localAn = null;
@@ -5672,6 +5879,10 @@ function makeMicSystem(hooks = {}) {
 
   function beginChunk() {
     if (mediaRec || !stream) return;
+    if (typeof MediaRecorder === 'undefined') {
+      if (!sttWarned) { sttWarned = true; hooks.note?.('這個瀏覽器不能錄音辨識，請改用 Safari 開啟。'); }
+      return;
+    }
     chunks = [];
     try {
       const mime = typeof recorderMime === 'function' ? recorderMime(t => window.MediaRecorder?.isTypeSupported?.(t)) : '';
@@ -5685,8 +5896,11 @@ function makeMicSystem(hooks = {}) {
         try {
           const r = await fetch('/api/stt', { method: 'POST', headers: { 'content-type': blob.type || type }, body: blob });
           const j = await r.json();
+          if (j?.why && !sttWarned) { sttWarned = true; hooks.note?.(j.why); }
           if (j?.text) { lastTranscriptAt = performance.now(); acceptText(j.text); }
-        } catch {}
+        } catch {
+          if (!sttWarned) { sttWarned = true; hooks.note?.('語音辨識失敗，請再說一次。'); }
+        }
       };
       mediaRec.start();
     } catch { mediaRec = null; }
@@ -5700,10 +5914,12 @@ function makeMicSystem(hooks = {}) {
     micOn = !!on;
     if (micOn && capturingNow()) {
       try { await ensureStream(); }
-      catch {
+      catch (err) {
         micOn = false;
         stopStream();
-        hooks.note?.('無法開啟麥克風，請允許權限後再試。');
+        const msg = lastRtcNote || micErrorMessage(err, micIssueNow());
+        lastRtcNote = msg;
+        hooks.note?.(msg);
       }
     } else {
       pauseListen(); endChunk(); stopStream(); holding = false;
@@ -5750,8 +5966,12 @@ function makeMicSystem(hooks = {}) {
         e.preventDefault();
         holding = true;
         if (aiSpeaking) bargeInNow();
-        ensureStream().then(() => { if (capturingNow()) resumeListen(); paintMicBtn(); }).catch(() => {
-          holding = false; stopStream(); hooks.note?.('無法開啟麥克風，請允許權限後再試。'); paintMicBtn();
+        ensureStream().then(() => { if (capturingNow()) resumeListen(); paintMicBtn(); }).catch(err => {
+          holding = false; stopStream();
+          const msg = lastRtcNote || micErrorMessage(err, micIssueNow());
+          lastRtcNote = msg;
+          hooks.note?.(msg);
+          paintMicBtn();
         });
         paintMicBtn();
       };
@@ -5830,7 +6050,8 @@ function makeMicSystem(hooks = {}) {
     $('roster')?.addEventListener('input', onRosterEdit);
     $('memview')?.addEventListener('click', onMemoryDelete);
     $('memview')?.addEventListener('toggle', e => { if (e.target?.open) refreshMemoryUi(); }, true);
-    paintPanel(); paintMicBtn(); paintAiPower();
+    paintPanel(); paintMicBtn(); paintAiPower(); paintRtcStat();
+    chat.loadIce?.().then(() => paintRtcStat()).catch(() => paintRtcStat());
     chat.setVolume(chatVol);
     hooks.setChatVol?.(chatVol);
     hooks.setCallVol?.(callVol);
@@ -5981,8 +6202,19 @@ function makeMicSystem(hooks = {}) {
     try {
       const st = await fetch('/api/ai-status').then(r => r.json());
       if (!aiChat) return;
-      if (st.readyState === 'ready') { aiState = 'ready'; paintAiPower(); greetReady(); return; }
-      if (st.readyState === 'error') { aiState = 'error'; paintAiPower(); return; }
+      if (st.readyState === 'ready') {
+        aiState = 'ready'; paintAiPower(); greetReady();
+        if (st.ttsReady === false) hooks.note?.('AI 可以聊天，但語音合成未設定，只會顯示對話泡泡。');
+        else if (st.sttReady === false && preferVadStt(navigator.userAgent, navigator.platform, navigator.maxTouchPoints)) {
+          hooks.note?.('這支手機要用伺服器語音辨識，但尚未設定，AI 可能聽不到你說話。');
+        }
+        return;
+      }
+      if (st.readyState === 'error') {
+        aiState = 'error'; paintAiPower();
+        hooks.note?.(st.why || 'AI 啟動失敗，請稍後再按一次 AI 互動。');
+        return;
+      }
       aiState = st.readyState === 'warming' ? 'starting' : 'starting';
       paintAiPower();
     } catch {}
@@ -6264,7 +6496,10 @@ function makeMicSystem(hooks = {}) {
     if (msg.t === 'ai_ready') {
       if (!aiChat) return;
       if (msg.readyState === 'ready' || msg.ok) { aiState = 'ready'; paintAiPower(); greetReady(); }
-      else if (msg.readyState === 'error') { aiState = 'error'; paintAiPower(); }
+      else if (msg.readyState === 'error') {
+        aiState = 'error'; paintAiPower();
+        hooks.note?.(msg.why || 'AI 啟動失敗，請稍後再按一次 AI 互動。');
+      }
       return;
     }
     if (msg.t === 'ai_stream_start') { onStreamStart(msg); return; }
@@ -6285,7 +6520,9 @@ function makeMicSystem(hooks = {}) {
     const humans = [];
     (G?.seats || []).forEach((id, s) => { if (id && !/^bot\d$/.test(id) && !/^ap\d$/.test(id)) humans.push(s); });
     humanCall = humans.some(s => s !== seat);
+    lastHumans = humans;
     chat.syncHumans(humans);
+    paintRtcStat();
   }
 
   function leave() {
@@ -6304,6 +6541,8 @@ function makeMicSystem(hooks = {}) {
     gate, noteGameVoice, noteAiVoice, onNet, onTable, leave, showBubble, setMic,
     get micOn() { return micOn; },
     get capturing() { return !!(stream && liveTrackCount(stream)); },
+    get wantsCapture() { return !!(captureWanted || (stream && liveTrackCount(stream))); },
+    get peerStates() { return chat.peerStates?.() || []; },
     get captureLive() { return liveTrackCount(stream); },
     get audioSessionType() { try { return navigator.audioSession?.type || desiredAudioSessionType(!!stream); } catch { return desiredAudioSessionType(!!stream); } },
     get callVol() { return callVol; },
@@ -8112,7 +8351,7 @@ let micSys = null;
 let sfxLive = 0, audioUnlocked = false;
 const audioRetry = makeRetryQueue();
 function syncAudioSession() {
-  applyAudioSession(desiredAudioSessionType(!!micSys?.capturing));
+  applyAudioSession(desiredAudioSessionType(!!(micSys?.wantsCapture || micSys?.capturing)));
 }
 function fillNoise(ctx) {
   nz = ctx.createBuffer(1, 2400, ctx.sampleRate);

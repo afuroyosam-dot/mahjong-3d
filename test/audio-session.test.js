@@ -4,7 +4,8 @@ import {
   AUDIO_SESSION_PLAYBACK, AUDIO_SESSION_CAPTURE, CAPTURE_PLAYBACK_BOOST,
   audioSessionSupported, desiredAudioSessionType, applyAudioSession,
   shouldCaptureNow, micConstraints, capturePlaybackGain, stopMediaTracks,
-  liveTrackCount, recoverAudioContext, bindAudioContextRecovery, unlockAudioContext
+  liveTrackCount, recoverAudioContext, bindAudioContextRecovery, unlockAudioContext,
+  isInAppBrowser, micEnvironmentIssue, micErrorMessage
 } from '../src/audioSession.js';
 import { audioNeedsResume } from '../src/voicePlay.js';
 
@@ -121,5 +122,15 @@ assert.equal(audioNeedsResume('running'), false);
   };
   assert.equal(await unlockAudioContext(ac, false), true, '非手勢也要能 resume');
 }
+
+assert.equal(isInAppBrowser('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'), false);
+assert.equal(isInAppBrowser('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 312.0.0.0.0'), true);
+assert.equal(isInAppBrowser('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Line/14.0.0'), true);
+assert.equal(isInAppBrowser('Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/123.0.6312.52 Mobile/15E148 Safari/604.1'), false);
+assert.equal(micEnvironmentIssue({ ua: 'Instagram 1.0', mediaDevices: { getUserMedia() {} }, secureContext: true }), 'in-app');
+assert.equal(micEnvironmentIssue({ ua: 'Safari', mediaDevices: null, secureContext: true }), 'unsupported');
+assert.equal(micEnvironmentIssue({ ua: 'Safari', mediaDevices: { getUserMedia() {} }, secureContext: false }), 'insecure');
+assert.match(micErrorMessage(null, 'in-app'), /Safari/);
+assert.match(micErrorMessage({ name: 'NotAllowedError' }), /權限/);
 
 console.log('audio session ok');

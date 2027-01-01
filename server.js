@@ -10,7 +10,7 @@ import { Table, nick, restoreTable } from './src/table.js';
 import {
   roomDataDir, loadRoomSnapshots, saveRoomSnapshot, deleteRoomSnapshot, pruneRoomSnapshots, ROOM_TTL_MS
 } from './server/roomStore.js';
-import { iceServersFromEnv, relayRtc, micSnapshot, dropSeat, humanSeatOf } from './server/rtc.js';
+import { iceServersFromEnv, resolveIceServers, hasTurnServer, relayRtc, micSnapshot, dropSeat, humanSeatOf } from './server/rtc.js';
 import { makeDirector, warmupLlm, aiPublicStatus, requestAiWarmup, setAiChatDemand } from './server/aiChat.js';
 import { transcribeScribe } from './server/tts.js';
 import {
@@ -74,7 +74,8 @@ const server = http.createServer(async (q, s) => {
     return;
   }
   if (p === '/api/rtc-config') {
-    s.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' }).end(JSON.stringify({ iceServers: iceServersFromEnv() }));
+    const iceServers = await resolveIceServers();
+    s.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' }).end(JSON.stringify({ iceServers, hasTurn: hasTurnServer(iceServers) }));
     return;
   }
   if (p === '/api/ai-status') {
@@ -156,13 +157,17 @@ const server = http.createServer(async (q, s) => {
   if (p === '/api/stt') {
     if (q.method !== 'POST') { s.writeHead(405).end(); return; }
     try {
+      if (!process.env.ELEVENLABS_API_KEY) {
+        s.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' }).end(JSON.stringify({ text: '', ok: false, why: '語音辨識尚未設定' }));
+        return;
+      }
       const buf = await readBody(q, STT_MAX);
       const mime = q.headers['content-type'] || 'audio/webm';
       console.log('[aiChat] stt recv', { mime, bytes: buf.length });
       const text = await transcribeScribe(buf, mime);
-      s.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' }).end(JSON.stringify({ text: text || '' }));
+      s.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' }).end(JSON.stringify({ text: text || '', ok: true }));
     } catch {
-      s.writeHead(400, { 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify({ text: '' }));
+      s.writeHead(400, { 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify({ text: '', ok: false, why: '語音辨識失敗' }));
     }
     return;
   }

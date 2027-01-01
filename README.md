@@ -43,8 +43,12 @@ npm test
 | `MEMORY_DATA_DIR` | 每位玩家的私人角色記憶 JSON 目錄 | `data/memory` |
 | `ROOM_DATA_DIR` | 進行中牌桌快照目錄。未設時：有 `MEMORY_DATA_DIR` 則用其上層的 `rooms`；否則若存在 `/data` 則用 `/data/rooms`；本機則用 `data/rooms` | `data/rooms` |
 | `ICE_SERVERS_JSON` | WebRTC STUN/TURN 清單 JSON | Google / Cloudflare STUN |
+| `TURN_URL` / `TURN_URLS` | TURN 位址，多個用逗號分隔，例如 `turn:turn.example.com:3478` | 無（只有 STUN） |
+| `TURN_USERNAME` / `TURN_CREDENTIAL` | TURN 帳密。也可用 `TURN_PASSWORD` | 無 |
+| `CLOUDFLARE_TURN_KEY_ID` + `CLOUDFLARE_TURN_API_TOKEN` | 向 Cloudflare 動態申請 TURN 憑證 | 無 |
+| `METERED_APP_NAME` + `METERED_TURN_API_KEY` | 向 Metered 動態申請 TURN 憑證 | 無 |
 
-`GET /healthz` 回 `ok`，可給主機做健康檢查。`GET /api/ai-status` 回 `{ llmProvider, ttsProvider, memoryEnabled, readyState, readyAt }`，不含任何金鑰。`POST /api/ai-warmup` 會預熱目前設定的對話模型，並回報 `idle | warming | ready | error`。`GET /api/ai-templates` 回六位牌咖模板。`GET/PUT /api/ai-memory/:playerMemoryId` 讀寫該玩家的私人陣容與角色記憶；`PUT /api/ai-memory/:playerMemoryId/roster` 儲存三個座位模板；`DELETE /api/ai-memory/:playerMemoryId/entry` 刪除單則事實或恩怨。
+`GET /healthz` 回 `ok`，可給主機做健康檢查。`GET /api/ai-status` 回 `{ llmProvider, ttsProvider, ttsReady, sttReady, memoryEnabled, readyState, readyAt, why }`，不含任何金鑰。`GET /api/rtc-config` 回 `{ iceServers, hasTurn }`。行動網路語音通常需要 TURN；請在 Fly.io 設定上面其中一組 TURN 變數，不要把密鑰寫進程式。`POST /api/ai-warmup` 會預熱目前設定的對話模型，並回報 `idle | warming | ready | error`。`GET /api/ai-templates` 回六位牌咖模板。`GET/PUT /api/ai-memory/:playerMemoryId` 讀寫該玩家的私人陣容與角色記憶；`PUT /api/ai-memory/:playerMemoryId/roster` 儲存三個座位模板；`DELETE /api/ai-memory/:playerMemoryId/entry` 刪除單則事實或恩怨。
 
 語音合成只把 AI 要唸的那一句台詞送給 TTS；角色記憶留在伺服器磁碟，不會寫進 TTS 請求。
 
