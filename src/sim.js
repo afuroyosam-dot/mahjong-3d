@@ -267,7 +267,7 @@ function makeSim(R) {
   const twIds = [];
   function tick(h) {
     for (let i = 0; i < N; i++) { const t = B[i].translation(); T[i].x = t.x; T[i].y = t.y; T[i].z = t.z; }
-    const RP = bowl ? 9.0 : 7.2; let stir = 0; for (const o of hands.values()) stir = Math.max(stir, o.sp || 0);
+    const RP = bowl ? 11.6 : 11.2; let stir = 0; for (const o of hands.values()) stir = Math.max(stir, o.sp || 0);
     if (bowl) freezeIdle(WINDS); // 搓風時其餘 140 張每幀重新鎖死
     if (bowl) for (const i of WINDS) {
       const r = Math.hypot(T[i].x, T[i].z); if (r > 8.2) { const v = B[i].linvel(); B[i].setTranslation({ x: T[i].x * 8.2 / r, y: T[i].y, z: T[i].z * 8.2 / r }, true); B[i].setLinvel({ x: v.x * .35, y: 0, z: v.z * .35 }, true); }
@@ -281,7 +281,7 @@ function makeSim(R) {
     if (bowl && stir > 4) for (const i of WINDS) { const r = Math.hypot(T[i].x, T[i].z), k = Math.max(0, r - 5); if (k && r) { const v = B[i].linvel(), f = Math.min(420, k*55)*h; B[i].applyImpulse({ x: -T[i].x/r*f - v.x*1.2*h, y: 0, z: -T[i].z/r*f - v.z*1.2*h }, true); } }
     for (const o of hands.values()) {
       if (o.x === undefined) { o.x = o.tx; o.z = o.tz; }
-      const f = 1 - Math.exp(-28*h); let dx = (o.tx-o.x)*f, dz = (o.tz-o.z)*f; const m = Math.hypot(dx, dz), cap = 128*h;
+      const f = 1 - Math.exp(-46*h); let dx = (o.tx-o.x)*f, dz = (o.tz-o.z)*f; const m = Math.hypot(dx, dz), cap = 196*h;
       if (m > cap) { dx *= cap/m; dz *= cap/m; }
       o.x += dx; o.z += dz; const vx = dx/h, vz = dz/h, sp = Math.hypot(vx, vz); o.sp = sp;
       if (o.m === 1) { // 捏著一張
@@ -302,9 +302,13 @@ function makeSim(R) {
         if (part && !WINDS.includes(i)) continue; // 洗風牌時手只能推動四張風牌
         if (!Col[i].isEnabled() || B[i].isFixed()) continue;
         const dx = T[i].x-o.x, dz = T[i].z-o.z, d2 = (dx*dx + dz*dz)/(RP*RP);
-        if (d2 > 1 || T[i].y > 7 || sp < 1.5) continue;
-        const w = 1 - d2, v = B[i].linvel(), k = Math.min(1, (bowl ? 34 : 19.5)*h*(.45 + w)); // 搓風要更跟手
-        const capH = (ix, iz) => { const nx = v.x + ix, nz = v.z + iz, hs = Math.hypot(nx, nz), vmax = bowl ? 92 : 68; if (hs > vmax) { const s = vmax / hs; return [nx*s - v.x, nz*s - v.z]; } return [ix, iz]; };
+        if (d2 > 1 || T[i].y > 7) continue;
+        if (sp < 0.28) {
+          const l = Math.hypot(dx, dz) || 1, shove = (bowl ? 28 : 22) * h * (0.4 + (1 - d2));
+          B[i].applyImpulse({ x: dx / l * shove, y: 0, z: dz / l * shove }, true); continue;
+        }
+        const w = 1 - d2, v = B[i].linvel(), k = Math.min(1, (bowl ? 48 : 36)*h*(.5 + w)); // 搓風要更跟手
+        const capH = (ix, iz) => { const nx = v.x + ix, nz = v.z + iz, hs = Math.hypot(nx, nz), vmax = bowl ? 108 : 94; if (hs > vmax) { const s = vmax / hs; return [nx*s - v.x, nz*s - v.z]; } return [ix, iz]; };
         if (bowl) { // 抽位：掌心轉動，四張牌在掌下互相繞開，不會整團平移
           const l = Math.hypot(dx, dz) || 1, g = 1.15*(.45 + .55*w), c = 1.35*sp*Math.min(1, l/2.4), [ix, iz] = capH((vx*g - dz/l*c - v.x)*k, (vz*g + dx/l*c - v.z)*k); B[i].applyImpulse({ x: ix, y: 0, z: iz }, true); continue; }
         const [ix, iz] = capH((vx-v.x)*k, (vz-v.z)*k);

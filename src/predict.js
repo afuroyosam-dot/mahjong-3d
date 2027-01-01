@@ -1,13 +1,13 @@
 /* 洗牌客戶端預測：60 FPS 平面物理，規則對齊伺服器掌推／桌緣／摩擦。伺服器仍是權威。 */
 export const PRED_N = 144, PRED_HZ = 60, PRED_DT = 1 / 60;
 export const PRED_TW = 2.7, PRED_TL = 3.6, PRED_TH = 2.0, PRED_HALF = 35;
-export const PRED_RP = 7.2, PRED_RP_STIR = 9.0;
+export const PRED_RP = 11.2, PRED_RP_STIR = 11.6;
 const WINDS_PRED = [108, 112, 116, 120];
 export const PRED_PUSH_MS = 250;
 export const PRED_RATE_PALM = 1.55, PRED_RATE_REMOTE = 9.2, PRED_RATE_UP = 16, PRED_RATE_END = 22;
 
 const CELL = 4.4, GW = 20, GH = 20, G0 = -44;
-const RAD = 1.62, REST = 0.12, DAMP = 3.55, ADAMP = 8.4;
+const RAD = 1.62, REST = 0.12, DAMP = 3.55, ADAMP = 9.2;
 const VR_MAX = 2.4, REST_Y = PRED_TH / 2;
 const DOWNX = 0, DOWNY = 0, DOWNZ = 1, DOWNW = 0;
 
@@ -95,21 +95,21 @@ export function makePredict() {
       const o = palms[p];
       if (!o.on) { o.placed = 0; o.sp = 0; continue; }
       if (!o.placed) { o.x = o.tx; o.z = o.tz; o.placed = 1; o.sp = 0; }
-      const f = 1 - Math.exp(-28 * h);
+      const f = 1 - Math.exp(-46 * h);
       let dx = (o.tx - o.x) * f, dz = (o.tz - o.z) * f;
-      const m = hypot2(dx, dz), cap = 128 * h;
+      const m = hypot2(dx, dz), cap = 196 * h;
       if (m > cap) { dx *= cap / m; dz *= cap / m; }
       o.x += dx; o.z += dz;
       const pvx = dx / h, pvz = dz / h, sp = hypot2(pvx, pvz);
       o.sp = sp;
-      if (sp < 1.5) continue;
+      if (sp < 0.28) continue;
       for (let i = 0; i < N; i++) {
         if (!live[i] || frozen[i] || y[i] > 7) continue;
         const ddx = x[i] - o.x, ddz = z[i] - o.z, d2 = (ddx * ddx + ddz * ddz) / R2;
         if (d2 > 1) continue;
-        const w = 1 - d2, k = Math.min(1, 19.5 * h * (0.35 + w));
+        const w = 1 - d2, k = Math.min(1, 36 * h * (0.5 + w));
         let ix = (pvx - vx[i]) * k, iz = (pvz - vz[i]) * k;
-        const nx = vx[i] + ix, nz = vz[i] + iz, hs = hypot2(nx, nz), vmax = 68;
+        const nx = vx[i] + ix, nz = vz[i] + iz, hs = hypot2(nx, nz), vmax = 94;
         if (hs > vmax) { const s = vmax / hs; ix = nx * s - vx[i]; iz = nz * s - vz[i]; }
         vx[i] += ix; vz[i] += iz;
         if (stir) {

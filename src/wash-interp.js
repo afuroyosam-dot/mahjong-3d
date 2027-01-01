@@ -1,8 +1,8 @@
 /* 洗牌畫面：只內插伺服器快照，不做客戶端物理、checksum 或回滾。 */
 const WASH_INTERP_N = 144;
-const WASH_INTERP_DELAY = 96;
-const WASH_INTERP_DELAY_MIN = 72;
-const WASH_INTERP_DELAY_MAX = 148;
+const WASH_INTERP_DELAY = 88;
+const WASH_INTERP_DELAY_MIN = 64;
+const WASH_INTERP_DELAY_MAX = 136;
 const WASH_INTERP_RING = 32;
 const WASH_POSE_SCALE = 50;
 const WASH_YAW_MOD = 1024;
@@ -146,7 +146,7 @@ function makeWashInterp() {
         if (haveOut) {
           const jump = Math.hypot(t.x - lastOut[i].x, t.z - lastOut[i].z);
           if (jump > 3.2) {
-            const ease = Math.min(1, Math.max(0.18, dt / 90));
+            const ease = Math.min(1, Math.max(0.16, dt / 95));
             t.x = lastOut[i].x + (t.x - lastOut[i].x) * ease;
             t.z = lastOut[i].z + (t.z - lastOut[i].z) * ease;
             t.yaw = washRadToYaw(lerpAngle(washYawToRad(lastOut[i].yaw), washYawToRad(t.yaw), ease));
@@ -166,7 +166,7 @@ function washInterpMotion(samples) {
     const prev = samples[i - 1], cur = samples[i];
     for (let k = 0; k < WASH_INTERP_N; k++) {
       const d = Math.hypot(cur[k].x - prev[k].x, cur[k].z - prev[k].z);
-      if (d > 2.4) teleport++;
+      if (d > 4.2) teleport++;
     }
   }
   for (let i = 2; i < samples.length; i++) {
