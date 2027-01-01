@@ -1611,7 +1611,7 @@ const stats0 = G => { if (G.ph === PH.wash) { G.st = [0, 0, 0]; hitSeen = 0; } }
 let ac, nz;
 let micSys = null;
 function syncAudioSession() {
-  applyAudioSession(desiredAudioSessionType(!!micSys?.capturing));
+  applyAudioSession(desiredAudioSessionType(!!(micSys?.wantsCapture || micSys?.capturing)));
 }
 function audio() {
   try {

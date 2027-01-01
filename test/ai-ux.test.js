@@ -113,6 +113,9 @@ try {
   const live = await fetch(`http://127.0.0.1:${PORT}/api/ai-status`);
   const body = await live.json();
   assert.ok(['idle', 'warming', 'ready', 'error'].includes(body.readyState));
+  assert.equal(typeof body.ttsReady, 'boolean');
+  assert.equal(typeof body.sttReady, 'boolean');
+  assert.equal(typeof body.why, 'string');
   const warm = await fetch(`http://127.0.0.1:${PORT}/api/ai-warmup`, { method: 'POST' });
   assert.equal(warm.status, 200);
   const warmed = await warm.json();
