@@ -14,6 +14,8 @@ npm start
 
 打開 http://localhost:3000 。同一個 Wi-Fi 的手機，用 `http://電腦的區網 IP:3000` 就能進同一桌（Windows 防火牆跳出詢問時要允許）。
 
+手機可用瀏覽器「加到主畫面」安裝成 App。大廳會提示安裝；LINE / Instagram / Facebook 內建瀏覽器請改用 Safari 或 Chrome 開啟。
+
 改了 `src/` 之後要重新執行 `npm run build`。不要直接改 `public/index.html`，它是產生出來的。
 
 ## 測試

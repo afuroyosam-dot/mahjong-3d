@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="麻將">
+  <rect width="64" height="64" rx="12" fill="#240b13"/>
+  <g transform="translate(32 34) rotate(-8)">
+    <rect x="-18" y="-22" width="36" height="44" rx="7" fill="#0b4a3c"/>
+    <rect x="-18" y="-26" width="36" height="44" rx="7" fill="#fbf3df"/>
+    <text x="0" y="8" text-anchor="middle" font-family="Noto Serif TC, Songti TC, serif" font-size="26" font-weight="900" fill="#b51f2a">中</text>
+  </g>
+</svg>
