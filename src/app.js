@@ -2601,13 +2601,23 @@ paintRejoin();
 
 /* 改版重新載入時，回到原本那一桌 */
 window.claude?.hot?.snapshot?.(() => table ? { code: table.code, G: table.G, s: pack(target), name: table.name } : {});
-const boot = d => { const h = /^#table-(\d{4})$/.exec(location.hash)?.[1]; if (window.MJ_SELF_HOSTED && h) try { const k = JSON.parse(sessionStorage.getItem('mj-keep')); sessionStorage.removeItem('mj-keep'); if (k?.code === h && Date.now()-k.at < 60000) d = k; } catch {} if (d?.name) $('name').value = d.name;
+const bootNow = d => { const h = /^#table-(\d{4})$/.exec(location.hash)?.[1]; if (window.MJ_SELF_HOSTED && h) try { const k = JSON.parse(sessionStorage.getItem('mj-keep')); sessionStorage.removeItem('mj-keep'); if (k?.code === h && Date.now()-k.at < 60000) d = k; } catch {} if (d?.name) $('name').value = d.name;
   const sess = readPlaySession();
   const nav = performance.getEntriesByType?.('navigation')?.[0]?.type;
   const reload = nav === 'reload' || !!h;
   if (!d?.code && reload && sess?.roomCode) d = { ...(d || {}), code: sess.roomCode, name: sess.nickname || d?.name };
   if (d?.name) $('name').value = d.name;
   if (d?.code) { enter.kept = d; enter(d.code, false); } else if (h) { $('code').value = h; enter(h, false); } else paintRejoin(); };
+const boot = d => {
+  if (window.mjTutorial?.shouldHold?.()) {
+    const code = window.mjTutorial.readInvite?.();
+    if (code && $('code') && !$('code').value) $('code').value = code;
+    paintRejoin();
+    window.mjTutorial.whenPlay(() => bootNow(d));
+    return;
+  }
+  bootNow(d);
+};
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);
 
 fit(); addEventListener('resize', fit);

@@ -52,7 +52,7 @@ const hand16 = idsFor(tenpai0);
 const pub = Array(34).fill(0); pub[23] = 2; pub[26] = 1;
 
 async function enterPlay(page, name) {
-  await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.goto(`http://127.0.0.1:${PORT}/?play=1`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(() => document.getElementById('net')?.textContent !== '連線中…', { timeout: 25000 });
   await page.click('#name', { clickCount: 3 });
   await page.type('#name', name);

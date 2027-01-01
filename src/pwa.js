@@ -4,7 +4,7 @@
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
   const ua = navigator.userAgent || '';
   const standalone = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
-  const inApp = () => /Instagram|Line\/|FBAV|FBAN|FB_IAB|FB4A|Twitter|MicroMessenger|BytedanceWebview|musical_ly/i.test(ua);
+  const inApp = () => /Instagram|Line\/|FBAV|FBAN|FB_IAB|FB4A|Messenger|Barcelona|Threads|Twitter|MicroMessenger|BytedanceWebview|musical_ly/i.test(ua);
   const iOS = () => /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
   const iOSSafari = () => iOS() && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|OPT\//i.test(ua);
   const inLobby = () => { const lobby = $('lobby'); return lobby && !lobby.hidden; };
@@ -21,14 +21,14 @@
     $('pwacopy').hidden = kind !== 'inapp';
   }
   function refreshInstall() {
-    if (standalone() || store('mj-pwa-hide') === '1' || !inLobby()) { hideInstall(); return; }
+    if (standalone() || store('mj-pwa-hide') === '1' || !inLobby() || document.documentElement.classList.contains('tut-boot')) { hideInstall(); return; }
     if (inApp()) { showInstall('inapp'); return; }
     if (deferred) { showInstall('android'); return; }
     if (iOSSafari() || iOS()) { showInstall('ios'); return; }
     hideInstall();
   }
 
-  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; refreshInstall(); });
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; window.__mjInstallPrompt = e; refreshInstall(); });
   window.addEventListener('appinstalled', () => { deferred = null; store('mj-pwa-hide', '1'); hideInstall(); });
 
   function bindUi() {
@@ -40,7 +40,7 @@
       deferred = null; hideInstall();
     });
     $('pwacopy')?.addEventListener('click', async () => {
-      const url = location.href.split('#')[0];
+      const url = location.href;
       try { await navigator.clipboard.writeText(url); $('pwacopy').textContent = '已複製連結'; }
       catch {
         const t = document.createElement('textarea'); t.value = url; document.body.append(t); t.select();

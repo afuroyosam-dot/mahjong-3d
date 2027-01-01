@@ -42,7 +42,7 @@ async function waitPh(page, ph, ms, label) {
 }
 
 async function openTable(page, name) {
-  await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.goto(`http://127.0.0.1:${PORT}/?play=1`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(() => document.getElementById('net')?.textContent !== '連線中…', { timeout: 20000 });
   await page.click('#name', { clickCount: 3 });
   await page.fill('#name', name);

@@ -29,7 +29,7 @@ async function openPage(browser, { ua, w, h }) {
   await page.setViewport({ width: w, height: h, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   if (ua) await page.setUserAgent(ua);
   page.on('pageerror', err => console.error(err));
-  await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.goto(`http://127.0.0.1:${PORT}/?play=1`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(() => !!window.mjPwa && document.getElementById('lobby'), { timeout: 15000 });
   return { ctx, page };
 }
@@ -60,7 +60,7 @@ try {
     await fireInstall(page);
     await page.waitForFunction(() => {
       const box = document.getElementById('pwa'), btn = document.getElementById('pwainstall');
-      return box && !box.hidden && btn && !btn.hidden && btn.textContent.includes('安裝到主畫面');
+      return box && !box.hidden && btn && !btn.hidden && btn.textContent.includes('安裝 3D搓麻將');
     }, { timeout: 8000 });
     const sw = await page.evaluate(async () => {
       const reg = await navigator.serviceWorker.register('/sw.js');
@@ -68,7 +68,7 @@ try {
     });
     assert.ok(sw.hasSw, '應註冊 service worker');
     const man = await page.evaluate(async () => (await fetch('/manifest.webmanifest')).json());
-    assert.equal(man.short_name, '麻將');
+    assert.equal(man.short_name, '3D搓麻將');
     await page.click('#pwahide');
     await page.waitForFunction(() => document.getElementById('pwa')?.hidden === true, { timeout: 3000 });
     assert.equal(await page.evaluate(() => localStorage.getItem('mj-pwa-hide')), '1');

@@ -24,7 +24,7 @@ async function launch() {
 }
 
 async function openJoin(page, name, code) {
-  await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.goto(`http://127.0.0.1:${PORT}/?play=1`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(() => document.getElementById('net')?.textContent !== '連線中…', { timeout: 15000 });
   await page.click('#name', { clickCount: 3 });
   await page.type('#name', name);
