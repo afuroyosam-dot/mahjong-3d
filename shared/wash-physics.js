@@ -867,7 +867,7 @@ export function makeStirSim(windIds) {
   const yaw = new Int32Array(N), face = new Int8Array(N);
   const frozenX = new Int32Array(N), frozenZ = new Int32Array(N), frozenY = new Int32Array(N), frozenYaw = new Int32Array(N);
   const palms = Array.from({ length: 16 }, () => ({ on: 0, x: 0, z: 0, vx: 0, vz: 0, hold: 0 }));
-  let tick = 0;
+  let tick = 0, poseFull = true;
 
   function pinFrozen() {
     for (let i = 0; i < N; i++) {
@@ -886,17 +886,23 @@ export function makeStirSim(windIds) {
       face[i] = STIR_SET.has(i) ? -1 : (upFromQuat(P[o + 3], P[o + 5]) >= 0 ? 1 : -1);
       vx[i] = 0; vz[i] = 0;
     }
-    tick = 0;
+    tick = 0; poseFull = true;
+  }
+  function writeTile(P, i) {
+    const o = i * 7;
+    P[o] = fromQ(x[i]); P[o + 1] = WASH_TH / 2; P[o + 2] = fromQ(z[i]);
+    const half = yawToIdx(Math.trunc(yaw[i] / 2));
+    const s = SIN[half] / ONE, c = COS[half] / ONE;
+    if (face[i] >= 0) { P[o + 3] = 0; P[o + 4] = s; P[o + 5] = 0; P[o + 6] = c; }
+    else { P[o + 3] = s; P[o + 4] = 0; P[o + 5] = c; P[o + 6] = 0; }
   }
   function writePose(P) {
     pinFrozen();
-    for (let i = 0; i < N; i++) {
-      const o = i * 7;
-      P[o] = fromQ(x[i]); P[o + 1] = WASH_TH / 2; P[o + 2] = fromQ(z[i]);
-      const half = yawToIdx(Math.trunc(yaw[i] / 2));
-      const s = SIN[half] / ONE, c = COS[half] / ONE;
-      if (face[i] >= 0) { P[o + 3] = 0; P[o + 4] = s; P[o + 5] = 0; P[o + 6] = c; }
-      else { P[o + 3] = s; P[o + 4] = 0; P[o + 5] = c; P[o + 6] = 0; }
+    if (poseFull) {
+      for (let i = 0; i < N; i++) writeTile(P, i);
+      poseFull = false;
+    } else {
+      for (let k = 0; k < WINDS.length; k++) writeTile(P, WINDS[k]);
     }
     return P;
   }

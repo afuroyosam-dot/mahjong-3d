@@ -1,5 +1,5 @@
 /* 手洗麻將 service worker。CACHE 由 build.js 寫入建置雜湊。 */
-const BUILD = '7bba3e4435b7';
+const BUILD = '809c8a2a2cf0';
 const PRECACHE = 'mj-precache-' + BUILD;
 const PAGES = 'mj-pages-' + BUILD;
 const STATIC = 'mj-static-' + BUILD;

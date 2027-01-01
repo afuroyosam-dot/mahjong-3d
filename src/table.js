@@ -1133,7 +1133,13 @@ export class Table {
       }
       out.push([h[0], h[1], 0, 0, vx, vz]);
     }
-    this.stirPrevH[s] = hs.map(h => Array.isArray(h) ? h.slice() : 0);
+    const prevOut = this.stirPrevH[s] || (this.stirPrevH[s] = [0, 0]);
+    for (let i = 0; i < 2; i++) {
+      const h = hs[i];
+      if (!Array.isArray(h)) { prevOut[i] = 0; continue; }
+      const slot = Array.isArray(prevOut[i]) ? prevOut[i] : (prevOut[i] = [0, 0, 0, 0]);
+      slot[0] = h[0]; slot[1] = h[1]; slot[2] = h[2] || 0; slot[3] = h[3] || 0;
+    }
     return out;
   }
   stepStir(dt) {

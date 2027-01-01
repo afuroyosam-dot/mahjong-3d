@@ -198,20 +198,22 @@ async function runView(browser, viewport, name, useTouch) {
   await nap(200);
   const autoPressed = await page.$eval('#autob', el => el.getAttribute('aria-pressed'));
   assert.equal(autoPressed, 'true', name + ' 自動代搓應能打開');
+  assert.equal(await page.evaluate(() => window.mj?.table?.G?.ph), 2, name + ' 自動代搓開始時仍應在洗牌');
   const autoBefore = await poseSum(page);
   const tick0 = await page.evaluate(() => window.mj.washServerTick || 0);
-  let autoMoved = 0, autoAfter = autoBefore;
+  let autoMoved = 0, autoAfter = autoBefore, autoShift = tileShift(autoBefore, autoBefore);
   const autoT0 = Date.now();
-  while (Date.now() - autoT0 < 3500) {
+  while (Date.now() - autoT0 < 5000) {
     await nap(200);
     autoAfter = await poseSum(page);
     autoMoved = Math.max(autoMoved, Math.hypot(autoAfter.x - autoBefore.x, autoAfter.z - autoBefore.z));
-    if (autoMoved > 4) break;
+    autoShift = tileShift(autoBefore, autoAfter);
+    if (autoMoved > 4 && autoShift.n >= 4) break;
   }
   const tick1 = await page.evaluate(() => window.mj.washServerTick || 0);
+  assert.equal(await page.evaluate(() => window.mj?.table?.G?.ph), 2, name + ' 自動代搓結束時仍應在洗牌');
   assert.ok(tick1 > tick0, name + ' 自動代搓應推進伺服器洗牌 tick');
   assert.ok(autoMoved > 4, name + ' 自動代搓應推動牌，moved=' + autoMoved.toFixed(1));
-  const autoShift = tileShift(autoBefore, autoAfter);
   assert.ok(autoShift.n >= 4, name + ' 自動代搓在沒有幽靈掌時應推動多張牌，movedTiles=' + autoShift.n);
 
   await page.screenshot({ path: `/opt/cursor/artifacts/wash-drag-${name}.png` });

@@ -94,6 +94,8 @@ async function measure(page) {
     return {
       W, H, box, river,
       self: rect('seat' + me),
+      left: rect('seat' + ((me + 3) % 4)),
+      right: rect('seat' + ((me + 1) % 4)),
       sortb: rect('sortb'),
       playauto: rect('playauto'),
       tingbtn: rect('tingbtn'),
@@ -129,6 +131,9 @@ async function runViewport(browser, vp, tag, mobile) {
     const box = window.mj.handBox && window.mj.handBox();
     return !!(box && (window.mj.handScreen() || []).length >= 13);
   }, 8000, tag + ' 手牌定位');
+  if (mobile) {
+    await waitUntil(page, () => [...document.querySelectorAll('#acts .tile')].filter(el => el.getBoundingClientRect().width > 8).length >= 5, 4000, tag + ' 吃碰按鈕');
+  }
   const m = await measure(page);
   const buttons = await page.evaluate(() => {
     const stage = document.getElementById('stage');
@@ -168,6 +173,11 @@ async function runViewport(browser, vp, tag, mobile) {
   if (mobile && onTable('tingbtn')) {
     assert.equal(rectsOverlap(hand, m.tingbtn), false, tag + ' 聽不可重疊手牌');
     if (m.self) assert.equal(rectsOverlap(m.self, m.tingbtn), false, tag + ' 聽不可重疊本家名牌');
+  }
+  if (mobile && m.left && m.right) {
+    assert.ok(Math.abs(((m.left.t + m.left.b) / 2) - ((m.right.t + m.right.b) / 2)) <= 6, tag + ' 左右名牌應對齊 ' + JSON.stringify({ left: m.left, right: m.right }));
+    assert.equal(rectsOverlap(hand, m.left), false, tag + ' 左側名牌不可重疊手牌');
+    assert.equal(rectsOverlap(hand, m.right), false, tag + ' 右側名牌不可重疊手牌');
   }
   assert.ok(m.river[0] > 40 && m.river[0] < m.W - 40 && m.river[1] > 70 && m.river[1] < m.box.top - 8, tag + ' 海底牌應仍看得到且不被手牌擋住 ' + JSON.stringify(m.river));
   assert.ok(m.box.top > 8 && m.box.bot < m.H - 4, tag + ' 手牌應留在畫面內');
