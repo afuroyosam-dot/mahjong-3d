@@ -29,7 +29,7 @@ async function openPage(browser, { ua, w, h }) {
   await page.setViewport({ width: w, height: h, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   if (ua) await page.setUserAgent(ua);
   page.on('pageerror', err => console.error(err));
-  await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.goto(`http://127.0.0.1:${PORT}/?play=1`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(() => !!window.mjPwa && document.getElementById('lobby'), { timeout: 15000 });
   return { ctx, page };
 }

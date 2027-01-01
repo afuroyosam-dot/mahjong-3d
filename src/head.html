@@ -15,6 +15,23 @@
 <link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&family=Noto+Sans+TC:wght@500;700&display=swap">
+<script>
+(() => {
+  try {
+    const standalone = matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
+    const play = new URLSearchParams(location.search).get('play') === '1';
+    let skip = false;
+    try { skip = sessionStorage.getItem('mj-tut-skip') === '1'; } catch {}
+    const nav = performance.getEntriesByType?.('navigation')?.[0]?.type;
+    let resume = false;
+    if (nav === 'reload') {
+      try { const s = JSON.parse(localStorage.getItem('mj-session') || 'null'); resume = !!(s && /^\d{4}$/.test(String(s.roomCode || '')) && s.playerToken); } catch {}
+      if (/^#table-\d{4}$/.test(location.hash)) resume = true;
+    }
+    if (!standalone && !play && !skip && !resume) document.documentElement.classList.add('tut-boot');
+  } catch {}
+})();
+</script>
 <style>
 :root{color-scheme:dark;--bg:#240b13;--felt:#8a2233;--ink:#fff6e6;--dim:#e3bfb4;--tile:#fbf3df;--tink:#3a0f1a;--jade:#1c8a62;--jade2:#0f5f43;--line:#ffffff2b;
 --sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;--serif:"Noto Serif TC","Songti TC","PMingLiU",serif}
@@ -36,6 +53,9 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 .tile:disabled{opacity:.6;cursor:default}
 .flat{background:#3a0f1acc;border-radius:10px;padding:8px 14px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+html.tut-boot,html.tut-boot body{background:#10241f}
+html.tut-boot #stage,html.tut-boot #lobby,html.tut-boot #top{visibility:hidden}
+html.tut-boot #tut{display:flex!important}
 </style>
 </head>
 <body>
@@ -604,6 +624,153 @@ input::placeholder{color:#c99a93}
   </aside>
 </main>
 <button type="button" id="pwaupdate" hidden>有新版本，點此更新</button>
+
+<style>
+#tut{position:fixed;inset:0;z-index:40;display:none;flex-direction:column;overflow:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;background:
+  radial-gradient(1200px 600px at 50% -10%,#1f6a58 0%,transparent 55%),
+  linear-gradient(180deg,#16352e 0%,#10241f 42%,#1a120c 100%);
+  color:#fff6e6;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+#tut[hidden]{display:none!important}
+#tut:not([hidden]){display:flex}
+#tut .tutwrap{width:min(720px,100%);margin:0 auto;display:grid;gap:14px;padding-bottom:8px}
+#tut .tuthero{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;background:#fbf3df;color:#3a2418;border-radius:22px;padding:14px 16px;box-shadow:0 10px 0 #6b3f2a,0 16px 28px #0006}
+#tut .tuthero svg{width:64px;height:64px}
+#tut h1{font:900 clamp(26px,7vw,36px)/1.1 "Noto Serif TC","Songti TC",serif;margin:0;color:#1a3d34}
+#tut .tuthero p{margin:4px 0 0;color:#6b3f2a;font-size:14px}
+#tutinvite{margin:0;padding:10px 12px;border-radius:14px;background:#1c8a6244;color:#e7ffe9;font-size:14px}
+#tuttabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none}
+#tuttabs::-webkit-scrollbar{display:none}
+#tuttabs button{flex:1 0 auto;min-height:42px;padding:8px 12px;border-radius:999px;background:#2a1b14;color:#f3e2c0;font-weight:700;box-shadow:inset 0 0 0 1px #ffffff22}
+#tuttabs button.on{background:#fbf3df;color:#1a3d34;box-shadow:0 4px 0 #6b3f2a}
+#tut .tutpane{display:grid;gap:10px}
+#tut .tutpane[hidden]{display:none!important}
+#tut h2{font:900 22px/1.2 "Noto Serif TC","Songti TC",serif;margin:0;color:#fbf3df}
+#tut .tuthint{margin:0;color:#d7c4a4;font-size:14px}
+#tut .tutsteps{display:grid;gap:10px}
+#tut .tutstep{display:grid;grid-template-columns:92px 1fr;gap:10px;align-items:center;background:#1b2f29;border-radius:18px;padding:10px;box-shadow:inset 0 0 0 1px #ffffff18}
+#tut .tutstep svg{width:92px;height:92px;border-radius:14px;background:#10241f}
+#tut .tutstep b{display:block;font:900 16px/1.2 "Noto Serif TC",serif;color:#fbf3df}
+#tut .tutstep span{display:block;margin-top:4px;color:#d7c4a4;font-size:13px;line-height:1.4}
+#tut .tutactions{display:flex;flex-wrap:wrap;gap:8px}
+#tut .tile{box-shadow:0 6px 0 #0f5f43,0 9px 0 #0b3d32,0 14px 18px #0006}
+#tut .flat{background:#2a1b14;color:#fbf3df}
+#tutqr{display:grid;place-items:center;padding:12px;border-radius:18px;background:#fbf3df;box-shadow:0 8px 0 #6b3f2a}
+#tutqr svg{width:min(188px,70vw);height:auto}
+#tutplay{justify-self:center;color:#f3e2c0;text-decoration:underline;text-underline-offset:3px;font-weight:700;min-height:44px;display:inline-flex;align-items:center}
+#tut .tutfoot{display:grid;justify-items:center;gap:6px;padding-top:4px}
+@media (orientation:landscape) and (min-width:640px){
+  #tut .tutwrap{width:min(920px,100%)}
+  #tut .tutsteps{grid-template-columns:1fr 1fr}
+  #tut .tutstep{grid-template-columns:80px 1fr}
+  #tut .tutstep svg{width:80px;height:80px}
+}
+@media (max-height:430px){
+  #tut{padding-top:max(6px,env(safe-area-inset-top));padding-bottom:max(8px,env(safe-area-inset-bottom))}
+  #tut .tutwrap{gap:6px}
+  #tut .tuthero{padding:6px 10px}
+  #tut .tuthero svg{width:40px;height:40px}
+  #tut .tuthero p{display:none}
+  #tut h1{font-size:20px}
+  #tut h2{font-size:16px}
+  #tut .tuthint{display:none}
+  #tuttabs button{min-height:36px;padding:6px 10px}
+  #tut .tutsteps{gap:6px}
+  #tut .tutstep{grid-template-columns:52px 1fr;padding:6px}
+  #tut .tutstep svg{width:52px;height:52px}
+  #tut .tutstep span{display:none}
+}
+</style>
+<main id="tut" hidden>
+  <div class="tutwrap">
+    <header class="tuthero">
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <rect x="8" y="6" width="48" height="52" rx="10" fill="#1c8a62"/>
+        <rect x="12" y="10" width="40" height="40" rx="8" fill="#fff8ea"/>
+        <text x="32" y="38" text-anchor="middle" font-size="22" font-family="Noto Serif TC,serif" font-weight="900" fill="#b51f2a">中</text>
+      </svg>
+      <div>
+        <h1>先加到主畫面</h1>
+        <p>下次點圖示就能開桌，比較不會被瀏覽器工具列擋住。</p>
+      </div>
+    </header>
+    <p id="tutinvite" hidden></p>
+    <div id="tuttabs" role="tablist" aria-label="選擇你的裝置">
+      <button type="button" role="tab" data-tab="ios">iPhone</button>
+      <button type="button" role="tab" data-tab="android">Android</button>
+      <button type="button" role="tab" data-tab="inapp">LINE / IG / FB</button>
+      <button type="button" role="tab" data-tab="desktop">電腦</button>
+    </div>
+
+    <section class="tutpane" data-pane="ios" hidden>
+      <h2>iPhone 用 Safari 加入主畫面</h2>
+      <p class="tuthint">請用 Safari 打開這一頁，再照下面三步做。</p>
+      <div class="tutsteps">
+        <article class="tutstep">
+          <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="28" y="8" width="36" height="76" rx="8" fill="#fbf3df"/><rect x="32" y="16" width="28" height="52" rx="3" fill="#1c8a62"/><rect x="40" y="72" width="12" height="4" rx="2" fill="#6b3f2a"/><circle cx="46" cy="42" r="10" fill="#fff8ea"/><path d="M46 36v10M41 41h10" stroke="#1a3d34" stroke-width="2.4" stroke-linecap="round"/><path d="M46 50v8" stroke="#ffd86b" stroke-width="2.4"/><path d="M42 55l4 5 4-5" fill="none" stroke="#ffd86b" stroke-width="2.4"/></svg>
+          <div><b>1. 點分享</b><span>Safari 下方或上方的分享按鈕，是一個方框加上往上的箭頭。</span></div>
+        </article>
+        <article class="tutstep">
+          <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="18" y="14" width="56" height="64" rx="10" fill="#fbf3df"/><rect x="26" y="24" width="40" height="10" rx="3" fill="#d7c4a4"/><rect x="26" y="40" width="40" height="10" rx="3" fill="#1c8a62"/><rect x="26" y="56" width="40" height="10" rx="3" fill="#d7c4a4"/><text x="46" y="48" text-anchor="middle" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">加入主畫面</text></svg>
+          <div><b>2. 加入主畫面</b><span>在分享選單往下找「加入主畫面」。</span></div>
+        </article>
+        <article class="tutstep">
+          <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="28" y="8" width="36" height="76" rx="8" fill="#fbf3df"/><rect x="34" y="18" width="24" height="24" rx="6" fill="#1c8a62"/><text x="46" y="34" text-anchor="middle" font-size="12" fill="#fff8ea" font-family="Noto Serif TC,serif">麻</text><rect x="34" y="50" width="24" height="10" rx="4" fill="#6b3f2a"/><text x="46" y="58" text-anchor="middle" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">新增</text></svg>
+          <div><b>3. 按新增</b><span>右上角按「新增」，主畫面就會出現麻將圖示。</span></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="tutpane" data-pane="android" hidden>
+      <h2>Android 用 Chrome 安裝</h2>
+      <p class="tuthint">可以一鍵安裝；如果沒看到按鈕，就用瀏覽器選單。</p>
+      <div class="tutactions">
+        <button type="button" class="tile" id="tutinstall" hidden>安裝到主畫面</button>
+      </div>
+      <div class="tutsteps" id="tutandroidfall">
+        <article class="tutstep">
+          <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="28" y="8" width="36" height="76" rx="8" fill="#fbf3df"/><rect x="32" y="16" width="28" height="52" rx="3" fill="#1c8a62"/><circle cx="54" cy="22" r="2.2" fill="#fff8ea"/><circle cx="54" cy="28" r="2.2" fill="#fff8ea"/><circle cx="54" cy="34" r="2.2" fill="#fff8ea"/></svg>
+          <div><b>1. 點右上角 ⋮</b><span>Chrome 右上角的三個點。</span></div>
+        </article>
+        <article class="tutstep">
+          <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="16" y="18" width="60" height="56" rx="10" fill="#fbf3df"/><rect x="24" y="28" width="44" height="10" rx="3" fill="#d7c4a4"/><rect x="24" y="44" width="44" height="16" rx="4" fill="#1c8a62"/><text x="46" y="55" text-anchor="middle" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">安裝應用程式</text></svg>
+          <div><b>2. 安裝應用程式</b><span>選「安裝應用程式」或「加到主畫面」。</span></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="tutpane" data-pane="inapp" hidden>
+      <h2>請先用 Safari / Chrome 開啟</h2>
+      <p class="tuthint">LINE、Instagram、Facebook、Messenger 裡面不能加到主畫面。</p>
+      <div class="tutactions">
+        <button type="button" class="tile" id="tutcopy">複製連結</button>
+      </div>
+      <div class="tutsteps">
+        <article class="tutstep">
+          <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="28" y="8" width="36" height="76" rx="8" fill="#fbf3df"/><rect x="32" y="16" width="28" height="52" rx="3" fill="#6b3f2a"/><circle cx="54" cy="22" r="2" fill="#fff8ea"/><circle cx="54" cy="28" r="2" fill="#fff8ea"/><circle cx="54" cy="34" r="2" fill="#fff8ea"/><text x="46" y="58" text-anchor="middle" font-size="8" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">⋯</text></svg>
+          <div><b>1. 打開右上角選單</b><span>LINE / IG / FB / Messenger 都在右上角。</span></div>
+        </article>
+        <article class="tutstep">
+          <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="16" y="18" width="60" height="56" rx="10" fill="#fbf3df"/><rect x="24" y="30" width="44" height="14" rx="4" fill="#1c8a62"/><text x="46" y="40" text-anchor="middle" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">用瀏覽器開啟</text><rect x="24" y="50" width="44" height="12" rx="4" fill="#d7c4a4"/></svg>
+          <div><b>2. 用瀏覽器開啟</b><span>選「用 Safari 開啟」「用 Chrome 開啟」或「在瀏覽器中開啟」。也可以先複製連結，再貼到 Safari 或 Chrome。</span></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="tutpane" data-pane="desktop" hidden>
+      <h2>用手機掃描，再到主畫面</h2>
+      <p class="tuthint">這桌比較適合手機橫著玩。用手機相機掃 QR Code，就能打開同一頁。</p>
+      <div id="tutqr" aria-live="polite"></div>
+      <div class="tutactions">
+        <button type="button" class="flat" id="tutcopy2">複製連結</button>
+        <button type="button" class="tile" id="tutdeskinstall" hidden>在這台電腦安裝</button>
+      </div>
+    </section>
+
+    <div class="tutfoot">
+      <a id="tutplay" href="?play=1">先直接玩</a>
+    </div>
+  </div>
+</main>
 
 <div id="top"><claude-people></claude-people><claude-share></claude-share></div>
 

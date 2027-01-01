@@ -133,7 +133,7 @@ async function tapSeat(page, seat) {
 }
 
 async function enterTable(page, name) {
-  await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.goto(`http://127.0.0.1:${PORT}/?play=1`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await waitUntil(page, () => document.getElementById('net')?.textContent !== '連線中…', 25000, '連線');
   await page.evaluate(n => {
     const el = document.getElementById('name');

@@ -15,6 +15,23 @@
 <link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&family=Noto+Sans+TC:wght@500;700&display=swap">
+<script>
+(() => {
+  try {
+    const standalone = matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
+    const play = new URLSearchParams(location.search).get('play') === '1';
+    let skip = false;
+    try { skip = sessionStorage.getItem('mj-tut-skip') === '1'; } catch {}
+    const nav = performance.getEntriesByType?.('navigation')?.[0]?.type;
+    let resume = false;
+    if (nav === 'reload') {
+      try { const s = JSON.parse(localStorage.getItem('mj-session') || 'null'); resume = !!(s && /^\d{4}$/.test(String(s.roomCode || '')) && s.playerToken); } catch {}
+      if (/^#table-\d{4}$/.test(location.hash)) resume = true;
+    }
+    if (!standalone && !play && !skip && !resume) document.documentElement.classList.add('tut-boot');
+  } catch {}
+})();
+</script>
 <style>
 :root{color-scheme:dark;--bg:#240b13;--felt:#8a2233;--ink:#fff6e6;--dim:#e3bfb4;--tile:#fbf3df;--tink:#3a0f1a;--jade:#1c8a62;--jade2:#0f5f43;--line:#ffffff2b;
 --sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;--serif:"Noto Serif TC","Songti TC","PMingLiU",serif}
@@ -36,6 +53,9 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 .tile:disabled{opacity:.6;cursor:default}
 .flat{background:#3a0f1acc;border-radius:10px;padding:8px 14px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+html.tut-boot,html.tut-boot body{background:#10241f}
+html.tut-boot #stage,html.tut-boot #lobby,html.tut-boot #top{visibility:hidden}
+html.tut-boot #tut{display:flex!important}
 </style>
 </head>
 <body>
@@ -604,6 +624,153 @@ input::placeholder{color:#c99a93}
   </aside>
 </main>
 <button type="button" id="pwaupdate" hidden>有新版本，點此更新</button>
+
+<style>
+#tut{position:fixed;inset:0;z-index:40;display:none;flex-direction:column;overflow:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;background:
+  radial-gradient(1200px 600px at 50% -10%,#1f6a58 0%,transparent 55%),
+  linear-gradient(180deg,#16352e 0%,#10241f 42%,#1a120c 100%);
+  color:#fff6e6;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+#tut[hidden]{display:none!important}
+#tut:not([hidden]){display:flex}
+#tut .tutwrap{width:min(720px,100%);margin:0 auto;display:grid;gap:14px;padding-bottom:8px}
+#tut .tuthero{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;background:#fbf3df;color:#3a2418;border-radius:22px;padding:14px 16px;box-shadow:0 10px 0 #6b3f2a,0 16px 28px #0006}
+#tut .tuthero svg{width:64px;height:64px}
+#tut h1{font:900 clamp(26px,7vw,36px)/1.1 "Noto Serif TC","Songti TC",serif;margin:0;color:#1a3d34}
+#tut .tuthero p{margin:4px 0 0;color:#6b3f2a;font-size:14px}
+#tutinvite{margin:0;padding:10px 12px;border-radius:14px;background:#1c8a6244;color:#e7ffe9;font-size:14px}
+#tuttabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none}
+#tuttabs::-webkit-scrollbar{display:none}
+#tuttabs button{flex:1 0 auto;min-height:42px;padding:8px 12px;border-radius:999px;background:#2a1b14;color:#f3e2c0;font-weight:700;box-shadow:inset 0 0 0 1px #ffffff22}
+#tuttabs button.on{background:#fbf3df;color:#1a3d34;box-shadow:0 4px 0 #6b3f2a}
+#tut .tutpane{display:grid;gap:10px}
+#tut .tutpane[hidden]{display:none!important}
+#tut h2{font:900 22px/1.2 "Noto Serif TC","Songti TC",serif;margin:0;color:#fbf3df}
+#tut .tuthint{margin:0;color:#d7c4a4;font-size:14px}
+#tut .tutsteps{display:grid;gap:10px}
+#tut .tutstep{display:grid;grid-template-columns:92px 1fr;gap:10px;align-items:center;background:#1b2f29;border-radius:18px;padding:10px;box-shadow:inset 0 0 0 1px #ffffff18}
+#tut .tutstep svg{width:92px;height:92px;border-radius:14px;background:#10241f}
+#tut .tutstep b{display:block;font:900 16px/1.2 "Noto Serif TC",serif;color:#fbf3df}
+#tut .tutstep span{display:block;margin-top:4px;color:#d7c4a4;font-size:13px;line-height:1.4}
+#tut .tutactions{display:flex;flex-wrap:wrap;gap:8px}
+#tut .tile{box-shadow:0 6px 0 #0f5f43,0 9px 0 #0b3d32,0 14px 18px #0006}
+#tut .flat{background:#2a1b14;color:#fbf3df}
+#tutqr{display:grid;place-items:center;padding:12px;border-radius:18px;background:#fbf3df;box-shadow:0 8px 0 #6b3f2a}
+#tutqr svg{width:min(188px,70vw);height:auto}
+#tutplay{justify-self:center;color:#f3e2c0;text-decoration:underline;text-underline-offset:3px;font-weight:700;min-height:44px;display:inline-flex;align-items:center}
+#tut .tutfoot{display:grid;justify-items:center;gap:6px;padding-top:4px}
+@media (orientation:landscape) and (min-width:640px){
+  #tut .tutwrap{width:min(920px,100%)}
+  #tut .tutsteps{grid-template-columns:1fr 1fr}
+  #tut .tutstep{grid-template-columns:80px 1fr}
+  #tut .tutstep svg{width:80px;height:80px}
+}
+@media (max-height:430px){
+  #tut{padding-top:max(6px,env(safe-area-inset-top));padding-bottom:max(8px,env(safe-area-inset-bottom))}
+  #tut .tutwrap{gap:6px}
+  #tut .tuthero{padding:6px 10px}
+  #tut .tuthero svg{width:40px;height:40px}
+  #tut .tuthero p{display:none}
+  #tut h1{font-size:20px}
+  #tut h2{font-size:16px}
+  #tut .tuthint{display:none}
+  #tuttabs button{min-height:36px;padding:6px 10px}
+  #tut .tutsteps{gap:6px}
+  #tut .tutstep{grid-template-columns:52px 1fr;padding:6px}
+  #tut .tutstep svg{width:52px;height:52px}
+  #tut .tutstep span{display:none}
+}
+</style>
+<main id="tut" hidden>
+  <div class="tutwrap">
+    <header class="tuthero">
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <rect x="8" y="6" width="48" height="52" rx="10" fill="#1c8a62"/>
+        <rect x="12" y="10" width="40" height="40" rx="8" fill="#fff8ea"/>
+        <text x="32" y="38" text-anchor="middle" font-size="22" font-family="Noto Serif TC,serif" font-weight="900" fill="#b51f2a">中</text>
+      </svg>
+      <div>
+        <h1>先加到主畫面</h1>
+        <p>下次點圖示就能開桌，比較不會被瀏覽器工具列擋住。</p>
+      </div>
+    </header>
+    <p id="tutinvite" hidden></p>
+    <div id="tuttabs" role="tablist" aria-label="選擇你的裝置">
+      <button type="button" role="tab" data-tab="ios">iPhone</button>
+      <button type="button" role="tab" data-tab="android">Android</button>
+      <button type="button" role="tab" data-tab="inapp">LINE / IG / FB</button>
+      <button type="button" role="tab" data-tab="desktop">電腦</button>
+    </div>
+
+    <section class="tutpane" data-pane="ios" hidden>
+      <h2>iPhone 用 Safari 加入主畫面</h2>
+      <p class="tuthint">請用 Safari 打開這一頁，再照下面三步做。</p>
+      <div class="tutsteps">
+        <article class="tutstep">
+          <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="28" y="8" width="36" height="76" rx="8" fill="#fbf3df"/><rect x="32" y="16" width="28" height="52" rx="3" fill="#1c8a62"/><rect x="40" y="72" width="12" height="4" rx="2" fill="#6b3f2a"/><circle cx="46" cy="42" r="10" fill="#fff8ea"/><path d="M46 36v10M41 41h10" stroke="#1a3d34" stroke-width="2.4" stroke-linecap="round"/><path d="M46 50v8" stroke="#ffd86b" stroke-width="2.4"/><path d="M42 55l4 5 4-5" fill="none" stroke="#ffd86b" stroke-width="2.4"/></svg>
+          <div><b>1. 點分享</b><span>Safari 下方或上方的分享按鈕，是一個方框加上往上的箭頭。</span></div>
+        </article>
+        <article class="tutstep">
+          <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="18" y="14" width="56" height="64" rx="10" fill="#fbf3df"/><rect x="26" y="24" width="40" height="10" rx="3" fill="#d7c4a4"/><rect x="26" y="40" width="40" height="10" rx="3" fill="#1c8a62"/><rect x="26" y="56" width="40" height="10" rx="3" fill="#d7c4a4"/><text x="46" y="48" text-anchor="middle" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">加入主畫面</text></svg>
+          <div><b>2. 加入主畫面</b><span>在分享選單往下找「加入主畫面」。</span></div>
+        </article>
+        <article class="tutstep">
+          <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="28" y="8" width="36" height="76" rx="8" fill="#fbf3df"/><rect x="34" y="18" width="24" height="24" rx="6" fill="#1c8a62"/><text x="46" y="34" text-anchor="middle" font-size="12" fill="#fff8ea" font-family="Noto Serif TC,serif">麻</text><rect x="34" y="50" width="24" height="10" rx="4" fill="#6b3f2a"/><text x="46" y="58" text-anchor="middle" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">新增</text></svg>
+          <div><b>3. 按新增</b><span>右上角按「新增」，主畫面就會出現麻將圖示。</span></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="tutpane" data-pane="android" hidden>
+      <h2>Android 用 Chrome 安裝</h2>
+      <p class="tuthint">可以一鍵安裝；如果沒看到按鈕，就用瀏覽器選單。</p>
+      <div class="tutactions">
+        <button type="button" class="tile" id="tutinstall" hidden>安裝到主畫面</button>
+      </div>
+      <div class="tutsteps" id="tutandroidfall">
+        <article class="tutstep">
+          <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="28" y="8" width="36" height="76" rx="8" fill="#fbf3df"/><rect x="32" y="16" width="28" height="52" rx="3" fill="#1c8a62"/><circle cx="54" cy="22" r="2.2" fill="#fff8ea"/><circle cx="54" cy="28" r="2.2" fill="#fff8ea"/><circle cx="54" cy="34" r="2.2" fill="#fff8ea"/></svg>
+          <div><b>1. 點右上角 ⋮</b><span>Chrome 右上角的三個點。</span></div>
+        </article>
+        <article class="tutstep">
+          <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="16" y="18" width="60" height="56" rx="10" fill="#fbf3df"/><rect x="24" y="28" width="44" height="10" rx="3" fill="#d7c4a4"/><rect x="24" y="44" width="44" height="16" rx="4" fill="#1c8a62"/><text x="46" y="55" text-anchor="middle" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">安裝應用程式</text></svg>
+          <div><b>2. 安裝應用程式</b><span>選「安裝應用程式」或「加到主畫面」。</span></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="tutpane" data-pane="inapp" hidden>
+      <h2>請先用 Safari / Chrome 開啟</h2>
+      <p class="tuthint">LINE、Instagram、Facebook、Messenger 裡面不能加到主畫面。</p>
+      <div class="tutactions">
+        <button type="button" class="tile" id="tutcopy">複製連結</button>
+      </div>
+      <div class="tutsteps">
+        <article class="tutstep">
+          <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="28" y="8" width="36" height="76" rx="8" fill="#fbf3df"/><rect x="32" y="16" width="28" height="52" rx="3" fill="#6b3f2a"/><circle cx="54" cy="22" r="2" fill="#fff8ea"/><circle cx="54" cy="28" r="2" fill="#fff8ea"/><circle cx="54" cy="34" r="2" fill="#fff8ea"/><text x="46" y="58" text-anchor="middle" font-size="8" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">⋯</text></svg>
+          <div><b>1. 打開右上角選單</b><span>LINE / IG / FB / Messenger 都在右上角。</span></div>
+        </article>
+        <article class="tutstep">
+          <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="16" y="18" width="60" height="56" rx="10" fill="#fbf3df"/><rect x="24" y="30" width="44" height="14" rx="4" fill="#1c8a62"/><text x="46" y="40" text-anchor="middle" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">用瀏覽器開啟</text><rect x="24" y="50" width="44" height="12" rx="4" fill="#d7c4a4"/></svg>
+          <div><b>2. 用瀏覽器開啟</b><span>選「用 Safari 開啟」「用 Chrome 開啟」或「在瀏覽器中開啟」。也可以先複製連結，再貼到 Safari 或 Chrome。</span></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="tutpane" data-pane="desktop" hidden>
+      <h2>用手機掃描，再到主畫面</h2>
+      <p class="tuthint">這桌比較適合手機橫著玩。用手機相機掃 QR Code，就能打開同一頁。</p>
+      <div id="tutqr" aria-live="polite"></div>
+      <div class="tutactions">
+        <button type="button" class="flat" id="tutcopy2">複製連結</button>
+        <button type="button" class="tile" id="tutdeskinstall" hidden>在這台電腦安裝</button>
+      </div>
+    </section>
+
+    <div class="tutfoot">
+      <a id="tutplay" href="?play=1">先直接玩</a>
+    </div>
+  </div>
+</main>
 
 <div id="top"><claude-people></claude-people><claude-share></claude-share></div>
 
@@ -2854,14 +3021,14 @@ window.claude = (() => {
     $('pwacopy').hidden = kind !== 'inapp';
   }
   function refreshInstall() {
-    if (standalone() || store('mj-pwa-hide') === '1' || !inLobby()) { hideInstall(); return; }
+    if (standalone() || store('mj-pwa-hide') === '1' || !inLobby() || document.documentElement.classList.contains('tut-boot')) { hideInstall(); return; }
     if (inApp()) { showInstall('inapp'); return; }
     if (deferred) { showInstall('android'); return; }
     if (iOSSafari() || iOS()) { showInstall('ios'); return; }
     hideInstall();
   }
 
-  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; refreshInstall(); });
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; window.__mjInstallPrompt = e; refreshInstall(); });
   window.addEventListener('appinstalled', () => { deferred = null; store('mj-pwa-hide', '1'); hideInstall(); });
 
   function bindUi() {
@@ -2873,7 +3040,7 @@ window.claude = (() => {
       deferred = null; hideInstall();
     });
     $('pwacopy')?.addEventListener('click', async () => {
-      const url = location.href.split('#')[0];
+      const url = location.href;
       try { await navigator.clipboard.writeText(url); $('pwacopy').textContent = '已複製連結'; }
       catch {
         const t = document.createElement('textarea'); t.value = url; document.body.append(t); t.select();
@@ -2925,6 +3092,352 @@ window.claude = (() => {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindUi);
   else bindUi();
   window.mjPwa = { refreshInstall, standalone, inApp, iOS, showInstall };
+})();
+
+</script>
+<script>
+/* 把網址畫成可掃描的 QR Code（SVG）。位元組模式、錯誤更正 M，給電腦版教學用。 */
+function qrSvg(text, size) {
+  const raw = unescape(encodeURIComponent(String(text || ' ')));
+  const bytes = Array.from(raw, c => c.charCodeAt(0) & 255);
+  const spec = pickSpec(bytes.length);
+  const bits = [];
+  const put = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+  put(0b0100, 4);
+  put(bytes.length, spec.cc);
+  for (const b of bytes) put(b, 8);
+  const cap = spec.dc * 8;
+  put(0, Math.min(4, Math.max(0, cap - bits.length)));
+  while (bits.length % 8) bits.push(0);
+  const dataCw = [];
+  for (let i = 0; i < bits.length; i += 8) dataCw.push(bits.slice(i, i + 8).reduce((a, b) => (a << 1) | b, 0));
+  const pad = [0xec, 0x11];
+  for (let i = 0; dataCw.length < spec.dc; i++) dataCw.push(pad[i & 1]);
+  const code = interleave(dataCw, spec);
+  const n = spec.n;
+  const m = Array.from({ length: n }, () => Array(n).fill(null));
+  const setF = (x, y, v) => { if (x >= 0 && y >= 0 && x < n && y < n) m[y][x] = v ? 1 : 0; };
+  const finder = (x, y) => {
+    for (let dy = -1; dy <= 7; dy++) for (let dx = -1; dx <= 7; dx++) {
+      const xx = x + dx, yy = y + dy;
+      if (xx < 0 || yy < 0 || xx >= n || yy >= n) continue;
+      const on = dx >= 0 && dx <= 6 && dy >= 0 && dy <= 6 && (dx === 0 || dx === 6 || dy === 0 || dy === 6 || (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4));
+      setF(xx, yy, on);
+    }
+  };
+  finder(0, 0); finder(n - 7, 0); finder(0, n - 7);
+  for (let i = 8; i < n - 8; i++) { setF(i, 6, i % 2 === 0); setF(6, i, i % 2 === 0); }
+  for (const ay of spec.align) for (const ax of spec.align) {
+    if (m[ay][ax] !== null) continue;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) setF(ax + dx, ay + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+  }
+  setF(8, n - 8, 1);
+  const formatBits = fmt => {
+    const bitsF = [];
+    for (let i = 14; i >= 0; i--) bitsF.push((fmt >>> i) & 1);
+    [[8, 0], [8, 1], [8, 2], [8, 3], [8, 4], [8, 5], [8, 7], [8, 8], [7, 8], [5, 8], [4, 8], [3, 8], [2, 8], [1, 8], [0, 8]]
+      .forEach(([x, y], i) => setF(x, y, bitsF[i]));
+    for (let i = 0; i < 8; i++) setF(n - 1 - i, 8, bitsF[i]);
+    for (let i = 8; i < 15; i++) setF(8, n - 15 + i, bitsF[i]);
+  };
+  formatBits(0x5412);
+  const reserved = m.map(row => row.map(v => v !== null));
+  let bi = 0;
+  const totalBits = code.length * 8;
+  const bitAt = i => i < totalBits ? (code[i >> 3] >>> (7 - (i & 7))) & 1 : 0;
+  for (let right = n - 1; right >= 1; right -= 2) {
+    if (right === 6) right = 5;
+    for (let vert = 0; vert < n; vert++) {
+      for (let j = 0; j < 2; j++) {
+        const x = right - j;
+        const upward = ((right + 1) & 2) === 0;
+        const y = upward ? n - 1 - vert : vert;
+        if (reserved[y][x]) continue;
+        let dark = bitAt(bi++);
+        if (((x + y) & 1) === 0) dark ^= 1;
+        m[y][x] = dark;
+      }
+    }
+  }
+  const dim = size || 196, quiet = 2, cells = n + quiet * 2, scale = dim / cells;
+  let d = '';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (m[y][x]) d += `M${(x + quiet) * scale} ${(y + quiet) * scale}h${scale}v${scale}h${-scale}z`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${dim} ${dim}" width="${dim}" height="${dim}" role="img" aria-label="用手機掃描這個 QR Code"><rect width="${dim}" height="${dim}" rx="12" fill="#fff8ea"/><path d="${d}" fill="#1a120c"/></svg>`;
+}
+function pickSpec(len) {
+  const table = [
+    { v: 1, n: 21, dc: 16, cc: 8, align: [], ec: 10, groups: [[1, 16]] },
+    { v: 2, n: 25, dc: 28, cc: 8, align: [6, 18], ec: 16, groups: [[1, 28]] },
+    { v: 3, n: 29, dc: 44, cc: 8, align: [6, 22], ec: 26, groups: [[1, 44]] },
+    { v: 4, n: 33, dc: 64, cc: 8, align: [6, 26], ec: 18, groups: [[2, 32]] },
+    { v: 5, n: 37, dc: 86, cc: 8, align: [6, 30], ec: 24, groups: [[2, 43]] },
+    { v: 6, n: 41, dc: 108, cc: 8, align: [6, 34], ec: 16, groups: [[4, 27]] },
+    { v: 7, n: 45, dc: 124, cc: 8, align: [6, 22, 38], ec: 18, groups: [[4, 31]] },
+    { v: 8, n: 49, dc: 154, cc: 8, align: [6, 24, 42], ec: 22, groups: [[2, 38], [2, 39]] },
+    { v: 9, n: 53, dc: 182, cc: 8, align: [6, 26, 46], ec: 22, groups: [[3, 36], [2, 37]] },
+    { v: 10, n: 57, dc: 216, cc: 16, align: [6, 28, 50], ec: 26, groups: [[4, 43], [1, 44]] }
+  ];
+  for (const s of table) if (4 + s.cc + len * 8 <= s.dc * 8) return s;
+  return table[table.length - 1];
+}
+function interleave(dataCw, spec) {
+  const blocks = [], eccs = [];
+  let off = 0;
+  for (const [count, dc] of spec.groups) {
+    for (let i = 0; i < count; i++) {
+      const block = dataCw.slice(off, off + dc); off += dc;
+      blocks.push(block); eccs.push(rsEncode(block, spec.ec));
+    }
+  }
+  const out = [];
+  const maxD = Math.max(...blocks.map(b => b.length));
+  for (let i = 0; i < maxD; i++) for (const b of blocks) if (i < b.length) out.push(b[i]);
+  for (let i = 0; i < spec.ec; i++) for (const e of eccs) out.push(e[i]);
+  return out;
+}
+function rsEncode(data, ecLen) {
+  const gen = rsGen(ecLen);
+  const res = data.concat(Array(ecLen).fill(0));
+  for (let i = 0; i < data.length; i++) {
+    const coef = res[i];
+    if (!coef) continue;
+    for (let j = 0; j < gen.length; j++) res[i + j] ^= gfMul(gen[j], coef);
+  }
+  return res.slice(data.length);
+}
+function rsGen(ecLen) {
+  let poly = [1];
+  for (let i = 0; i < ecLen; i++) poly = polyMul(poly, [1, gfPow(2, i)]);
+  return poly;
+}
+function polyMul(a, b) {
+  const out = Array(a.length + b.length - 1).fill(0);
+  for (let i = 0; i < a.length; i++) for (let j = 0; j < b.length; j++) out[i + j] ^= gfMul(a[i], b[j]);
+  return out;
+}
+const GF_EXP = new Uint8Array(512), GF_LOG = new Uint8Array(256);
+(() => { let x = 1; for (let i = 0; i < 255; i++) { GF_EXP[i] = x; GF_LOG[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11d; } for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255]; })();
+function gfMul(a, b) { return a && b ? GF_EXP[GF_LOG[a] + GF_LOG[b]] : 0; }
+function gfPow(a, e) { return GF_EXP[(GF_LOG[a] * (e % 255)) % 255]; }
+
+</script>
+<script>
+/* 教學優先首頁：一般分頁先教加到主畫面；已安裝的獨立視窗直接進大廳。 */
+(() => {
+  const $ = id => document.getElementById(id);
+  const ua = navigator.userAgent || '';
+  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
+  const sess = (k, v) => { try { if (v === undefined) return sessionStorage.getItem(k); sessionStorage.setItem(k, v); } catch { return null; } };
+  const standalone = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
+  const inApp = () => /Instagram|Line\/|FBAV|FBAN|FB_IAB|FB4A|Messenger|Twitter|MicroMessenger|BytedanceWebview|musical_ly/i.test(ua);
+  const iOS = () => /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+  const android = () => /Android/i.test(ua);
+  const INVITE_TTL = 24 * 60 * 60 * 1000;
+  let deferred = window.__mjInstallPrompt || null;
+  let playWait = [];
+  let held = false;
+  let tab = 'ios';
+
+  function roomFromUrl() {
+    const q = new URLSearchParams(location.search);
+    const hash = /^#table-(\d{4})$/.exec(location.hash)?.[1];
+    const query = [q.get('room'), q.get('r'), q.get('table'), q.get('code')].find(v => /^\d{4}$/.test(String(v || '')));
+    return hash || query || '';
+  }
+  function readInvite() {
+    const live = roomFromUrl();
+    if (live) return live;
+    try {
+      const s = JSON.parse(store('mj-invite') || 'null');
+      if (s && /^\d{4}$/.test(String(s.code || '')) && Date.now() - (s.at || 0) < INVITE_TTL) return String(s.code);
+    } catch {}
+    return '';
+  }
+  function saveInvite(code) {
+    if (!/^\d{4}$/.test(code || '')) return;
+    store('mj-invite', JSON.stringify({ code, at: Date.now() }));
+  }
+  function inviteUrl() {
+    const url = new URL(location.href);
+    url.searchParams.delete('play');
+    const code = readInvite();
+    if (code) {
+      url.searchParams.set('room', code);
+      url.hash = 'table-' + code;
+    }
+    return url.toString();
+  }
+  function playHref() {
+    const url = new URL(location.href);
+    url.searchParams.set('play', '1');
+    const code = readInvite();
+    if (code) {
+      url.searchParams.set('room', code);
+      url.hash = 'table-' + code;
+    }
+    return url.pathname + url.search + url.hash;
+  }
+  function detectTab() {
+    if (inApp()) return 'inapp';
+    if (iOS()) return 'ios';
+    if (android()) return 'android';
+    return 'desktop';
+  }
+  function isReloadResume() {
+    const nav = performance.getEntriesByType?.('navigation')?.[0]?.type;
+    if (nav !== 'reload') return false;
+    try {
+      const s = JSON.parse(localStorage.getItem('mj-session') || 'null');
+      if (s && /^\d{4}$/.test(String(s.roomCode || '')) && s.playerToken) return true;
+    } catch {}
+    return /^#table-\d{4}$/.test(location.hash);
+  }
+  function shouldShow() {
+    if (standalone()) return false;
+    if (new URLSearchParams(location.search).get('play') === '1') return false;
+    if (sess('mj-tut-skip') === '1') return false;
+    if (isReloadResume()) return false;
+    return true;
+  }
+  function shouldHold() { return held; }
+
+  function paintInvite() {
+    const code = readInvite();
+    const note = $('tutinvite');
+    if (note) {
+      note.hidden = !code;
+      if (code) note.textContent = '朋友邀你入座桌號 ' + code + '。加到主畫面或直接玩，都會帶著這個桌號。';
+    }
+    const play = $('tutplay');
+    if (play) play.setAttribute('href', playHref());
+    saveInvite(code);
+    keepInviteInUrl(code);
+  }
+  function keepInviteInUrl(code) {
+    if (!code) return;
+    try {
+      const url = new URL(location.href);
+      if (url.searchParams.get('room') !== code || url.hash !== '#table-' + code) {
+        url.searchParams.set('room', code);
+        url.hash = 'table-' + code;
+        history.replaceState(null, '', url.pathname + url.search + url.hash);
+      }
+    } catch {}
+  }
+  function restoreStandaloneInvite() {
+    if (!standalone()) return;
+    const code = readInvite();
+    if (!code) return;
+    const box = $('code');
+    if (box && !box.value) box.value = code;
+    if (!location.hash) {
+      try { history.replaceState(null, '', location.pathname + location.search + '#table-' + code); } catch {}
+    }
+  }
+
+  function setTab(next) {
+    tab = next;
+    document.querySelectorAll('#tuttabs [data-tab]').forEach(btn => {
+      const on = btn.dataset.tab === tab;
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+      btn.classList.toggle('on', on);
+    });
+    document.querySelectorAll('#tut .tutpane').forEach(p => { p.hidden = p.dataset.pane !== tab; });
+    const androidBtn = $('tutinstall');
+    if (androidBtn) androidBtn.hidden = !(tab === 'android' && deferred);
+    const deskBtn = $('tutdeskinstall');
+    if (deskBtn) deskBtn.hidden = !(tab === 'desktop' && deferred);
+    const fallback = $('tutandroidfall');
+    if (fallback) fallback.hidden = tab !== 'android';
+    paintQr();
+  }
+  function paintQr() {
+    const box = $('tutqr');
+    if (!box || typeof qrSvg !== 'function') return;
+    box.innerHTML = qrSvg(inviteUrl(), 188);
+  }
+  async function copyLink(btn) {
+    const url = inviteUrl();
+    try { await navigator.clipboard.writeText(url); if (btn) btn.textContent = '已複製連結'; }
+    catch {
+      const t = document.createElement('textarea'); t.value = url; document.body.append(t); t.select();
+      try { document.execCommand('copy'); if (btn) btn.textContent = '已複製連結'; } catch {}
+      t.remove();
+    }
+  }
+  async function promptInstall() {
+    const ev = deferred || window.__mjInstallPrompt;
+    if (!ev) return;
+    ev.prompt();
+    try { await ev.userChoice; } catch {}
+    deferred = null; window.__mjInstallPrompt = null;
+    setTab(tab);
+  }
+
+  function show() {
+    held = true;
+    document.documentElement.classList.add('tut-boot');
+    const tut = $('tut'), lobby = $('lobby'), top = $('top');
+    if (tut) tut.hidden = false;
+    if (lobby) lobby.hidden = true;
+    if (top) top.hidden = true;
+    paintInvite();
+    setTab(detectTab());
+  }
+  function hide() {
+    held = false;
+    document.documentElement.classList.remove('tut-boot');
+    const tut = $('tut');
+    if (tut) tut.hidden = true;
+    if (!document.getElementById('room') || $('room').hidden) {
+      if ($('lobby')) $('lobby').hidden = false;
+      if ($('top')) $('top').hidden = false;
+    }
+  }
+  function goPlay(ev) {
+    if (ev) ev.preventDefault();
+    sess('mj-tut-skip', '1');
+    const href = playHref();
+    try { history.replaceState(null, '', href); } catch {}
+    hide();
+    const q = playWait; playWait = [];
+    q.forEach(fn => { try { fn(); } catch (err) { console.error(err); } });
+  }
+  function whenPlay(fn) {
+    if (!held) { fn(); return; }
+    playWait.push(fn);
+  }
+
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferred = e; window.__mjInstallPrompt = e;
+    if (held) setTab(tab);
+  });
+  window.addEventListener('appinstalled', () => {
+    deferred = null; window.__mjInstallPrompt = null;
+    saveInvite(readInvite());
+  });
+
+  function bind() {
+    $('tuttabs')?.addEventListener('click', e => {
+      const btn = e.target.closest('[data-tab]');
+      if (btn) setTab(btn.dataset.tab);
+    });
+    $('tutplay')?.addEventListener('click', goPlay);
+    $('tutcopy')?.addEventListener('click', () => copyLink($('tutcopy')));
+    $('tutcopy2')?.addEventListener('click', () => copyLink($('tutcopy2')));
+    $('tutinstall')?.addEventListener('click', promptInstall);
+    $('tutdeskinstall')?.addEventListener('click', promptInstall);
+    restoreStandaloneInvite();
+    if (shouldShow()) show();
+    else hide();
+  }
+
+  bind();
+
+  window.mjTutorial = {
+    shouldShow, shouldHold, whenPlay, goPlay, detectTab, readInvite, inviteUrl, playHref, standalone, inApp, setTab, show, hide
+  };
 })();
 
 </script>
@@ -9230,13 +9743,23 @@ paintRejoin();
 
 /* 改版重新載入時，回到原本那一桌 */
 window.claude?.hot?.snapshot?.(() => table ? { code: table.code, G: table.G, s: pack(target), name: table.name } : {});
-const boot = d => { const h = /^#table-(\d{4})$/.exec(location.hash)?.[1]; if (window.MJ_SELF_HOSTED && h) try { const k = JSON.parse(sessionStorage.getItem('mj-keep')); sessionStorage.removeItem('mj-keep'); if (k?.code === h && Date.now()-k.at < 60000) d = k; } catch {} if (d?.name) $('name').value = d.name;
+const bootNow = d => { const h = /^#table-(\d{4})$/.exec(location.hash)?.[1]; if (window.MJ_SELF_HOSTED && h) try { const k = JSON.parse(sessionStorage.getItem('mj-keep')); sessionStorage.removeItem('mj-keep'); if (k?.code === h && Date.now()-k.at < 60000) d = k; } catch {} if (d?.name) $('name').value = d.name;
   const sess = readPlaySession();
   const nav = performance.getEntriesByType?.('navigation')?.[0]?.type;
   const reload = nav === 'reload' || !!h;
   if (!d?.code && reload && sess?.roomCode) d = { ...(d || {}), code: sess.roomCode, name: sess.nickname || d?.name };
   if (d?.name) $('name').value = d.name;
   if (d?.code) { enter.kept = d; enter(d.code, false); } else if (h) { $('code').value = h; enter(h, false); } else paintRejoin(); };
+const boot = d => {
+  if (window.mjTutorial?.shouldHold?.()) {
+    const code = window.mjTutorial.readInvite?.();
+    if (code && $('code') && !$('code').value) $('code').value = code;
+    paintRejoin();
+    window.mjTutorial.whenPlay(() => bootNow(d));
+    return;
+  }
+  bootNow(d);
+};
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);
 
 fit(); addEventListener('resize', fit);
