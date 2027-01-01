@@ -2,14 +2,14 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<title>手洗麻將</title>
+<title>3D搓麻將</title>
 <meta name="claude:search" content="四人連線、橫式畫面的 3D 麻將桌。玩家在大廳開桌或輸入桌號入座，人到齊後搓四張風牌抽位，用手掌搓、捏、拍桌面上 144 張有物理碰撞的牌，把牌洗亂後收成四面牌墩。接著擲骰開門、抓牌、吃碰槓胡，照台灣十六張算台。酒紅桌布、玉色牌背。Mahjong table, physics tile shuffling, multiplayer lobby, Taiwanese 16-tile mahjong.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#8a2233">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="麻將">
+<meta name="apple-mobile-web-app-title" content="3D搓麻將">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32">
@@ -596,7 +596,7 @@ input::placeholder{color:#c99a93}
   <aside id="pwa" hidden>
     <p id="pwalead">把麻將加到主畫面，下次一點就能開桌。</p>
     <div class="pwarow">
-      <button type="button" class="tile" id="pwainstall" hidden>安裝到主畫面</button>
+      <button type="button" class="tile" id="pwainstall" hidden>安裝 3D搓麻將</button>
       <button type="button" class="flat" id="pwacopy" hidden>複製連結</button>
       <button type="button" class="flat" id="pwahide">先不要</button>
     </div>
@@ -658,6 +658,27 @@ input::placeholder{color:#c99a93}
 #tutqr svg{width:min(188px,70vw);height:auto}
 #tutplay{justify-self:center;color:#f3e2c0;text-decoration:underline;text-underline-offset:3px;font-weight:700;min-height:44px;display:inline-flex;align-items:center}
 #tut .tutfoot{display:grid;justify-items:center;gap:6px;padding-top:4px}
+#tutopen{width:100%;min-height:56px;font-size:20px}
+#tutinappfall[hidden],#tutshareptr[hidden]{display:none!important}
+#tut.with-ptr{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+#tutshareptr{position:fixed;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:45;display:grid;justify-items:center;gap:4px;pointer-events:none;color:#fbf3df;text-align:center;width:min(280px,calc(100% - 24px))}
+#tutshareptr .arr{font-size:34px;line-height:1;animation:tutbob 1s ease-in-out infinite;filter:drop-shadow(0 4px 8px #0008)}
+#tutshareptr p{margin:0;padding:6px 10px;border-radius:12px;background:#1a120ce6;font-size:13px;font-weight:700}
+@keyframes tutbob{50%{transform:translateY(8px)}}
+#tut .ios26{margin:0;color:#d7c4a4;font-size:13px}
+#tut .tutconfirm svg{width:100%;height:auto;border-radius:18px;box-shadow:0 8px 0 #6b3f2a}
+#tut .tutfall{background:#1b2f29;border-radius:16px;padding:10px 12px;box-shadow:inset 0 0 0 1px #ffffff18}
+#tut .tutfall summary{cursor:pointer;font-weight:700;color:#f3e2c0;min-height:44px;display:flex;align-items:center}
+#tut .tutfall .tutsteps,#tut .tutfall .tuthint{margin-top:10px}
+#tutinstall,#tutopen,#tutdeskinstall{width:100%;min-height:56px;font-size:20px}
+@media (max-height:430px){
+  #tut.with-ptr{padding-bottom:max(8px,env(safe-area-inset-bottom))}
+  #tut .tutconfirm svg{max-height:92px}
+  #tutshareptr{display:none!important}
+  #tut .tutfall{padding:6px 10px}
+  #tut .tutfall summary{min-height:36px}
+  #tut .tutfoot{padding-top:0}
+}
 @media (orientation:landscape) and (min-width:640px){
   #tut .tutwrap{width:min(920px,100%)}
   #tut .tutsteps{grid-template-columns:1fr 1fr}
@@ -690,7 +711,7 @@ input::placeholder{color:#c99a93}
       </svg>
       <div>
         <h1>先加到主畫面</h1>
-        <p>下次點圖示就能開桌，比較不會被瀏覽器工具列擋住。</p>
+        <p>裝好後圖示名稱是「3D搓麻將」，下次一點就能開桌。</p>
       </div>
     </header>
     <p id="tutinvite" hidden></p>
@@ -702,73 +723,114 @@ input::placeholder{color:#c99a93}
     </div>
 
     <section class="tutpane" data-pane="ios" hidden>
-      <h2>iPhone 用 Safari 加入主畫面</h2>
-      <p class="tuthint">請用 Safari 打開這一頁，再照下面三步做。</p>
-      <div class="tutsteps">
-        <article class="tutstep">
-          <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="28" y="8" width="36" height="76" rx="8" fill="#fbf3df"/><rect x="32" y="16" width="28" height="52" rx="3" fill="#1c8a62"/><rect x="40" y="72" width="12" height="4" rx="2" fill="#6b3f2a"/><circle cx="46" cy="42" r="10" fill="#fff8ea"/><path d="M46 36v10M41 41h10" stroke="#1a3d34" stroke-width="2.4" stroke-linecap="round"/><path d="M46 50v8" stroke="#ffd86b" stroke-width="2.4"/><path d="M42 55l4 5 4-5" fill="none" stroke="#ffd86b" stroke-width="2.4"/></svg>
-          <div><b>1. 點分享</b><span>Safari 下方或上方的分享按鈕，是一個方框加上往上的箭頭。</span></div>
-        </article>
-        <article class="tutstep">
-          <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="18" y="14" width="56" height="64" rx="10" fill="#fbf3df"/><rect x="26" y="24" width="40" height="10" rx="3" fill="#d7c4a4"/><rect x="26" y="40" width="40" height="10" rx="3" fill="#1c8a62"/><rect x="26" y="56" width="40" height="10" rx="3" fill="#d7c4a4"/><text x="46" y="48" text-anchor="middle" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">加入主畫面</text></svg>
-          <div><b>2. 加入主畫面</b><span>在分享選單往下找「加入主畫面」。</span></div>
-        </article>
-        <article class="tutstep">
-          <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="28" y="8" width="36" height="76" rx="8" fill="#fbf3df"/><rect x="34" y="18" width="24" height="24" rx="6" fill="#1c8a62"/><text x="46" y="34" text-anchor="middle" font-size="12" fill="#fff8ea" font-family="Noto Serif TC,serif">麻</text><rect x="34" y="50" width="24" height="10" rx="4" fill="#6b3f2a"/><text x="46" y="58" text-anchor="middle" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">新增</text></svg>
-          <div><b>3. 按新增</b><span>右上角按「新增」，主畫面就會出現麻將圖示。</span></div>
-        </article>
+      <h2>點下方分享，加入主畫面</h2>
+      <p class="tuthint">請用 Safari。名稱已填「3D搓麻將」，「打開為網頁 App」請保持開啟，再按新增。</p>
+      <p class="ios26">iOS 26 精簡分頁列時，分享可能在下方 ··· 裡面。</p>
+      <div class="tutconfirm" aria-hidden="true">
+        <svg viewBox="0 0 320 168" role="img" aria-label="加入主畫面時名稱已填 3D搓麻將，打開為網頁 App 為開啟">
+          <rect width="320" height="168" rx="18" fill="#fbf3df"/>
+          <rect x="16" y="16" width="44" height="44" rx="10" fill="#1c8a62"/>
+          <text x="38" y="44" text-anchor="middle" font-size="20" font-family="Noto Serif TC,serif" font-weight="900" fill="#fff8ea">搓</text>
+          <text x="72" y="34" font-size="13" fill="#6b3f2a" font-family="Noto Sans TC,sans-serif">名稱</text>
+          <rect x="72" y="40" width="168" height="28" rx="8" fill="#fff8ea" stroke="#6b3f2a"/>
+          <text x="84" y="59" font-size="14" font-weight="700" fill="#1a3d34" font-family="Noto Sans TC,sans-serif">3D搓麻將</text>
+          <text x="252" y="40" font-size="13" fill="#1c8a62" font-family="Noto Sans TC,sans-serif">新增</text>
+          <text x="16" y="96" font-size="14" fill="#1a3d34" font-family="Noto Sans TC,sans-serif">打開為網頁 App</text>
+          <rect x="248" y="80" width="52" height="28" rx="14" fill="#1c8a62"/>
+          <circle cx="286" cy="94" r="11" fill="#fff8ea"/>
+          <text x="16" y="132" font-size="12" fill="#6b3f2a" font-family="Noto Sans TC,sans-serif">保持開啟，才會用「3D搓麻將」全螢幕打開。</text>
+          <text x="16" y="152" font-size="12" fill="#6b3f2a" font-family="Noto Sans TC,sans-serif">不用改名字，直接按新增。</text>
+        </svg>
       </div>
+      <details class="tutfall" id="tutiosfall">
+        <summary>如果沒看到分享按鈕</summary>
+        <div class="tutsteps">
+          <article class="tutstep">
+            <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="28" y="8" width="36" height="76" rx="8" fill="#fbf3df"/><rect x="32" y="16" width="28" height="52" rx="3" fill="#1c8a62"/><rect x="40" y="72" width="12" height="4" rx="2" fill="#6b3f2a"/><circle cx="46" cy="42" r="10" fill="#fff8ea"/><path d="M46 36v10M41 41h10" stroke="#1a3d34" stroke-width="2.4" stroke-linecap="round"/><path d="M46 50v8" stroke="#ffd86b" stroke-width="2.4"/><path d="M42 55l4 5 4-5" fill="none" stroke="#ffd86b" stroke-width="2.4"/></svg>
+            <div><b>1. 點分享</b><span>Safari 下方的分享按鈕。沒看到就先點 ···。</span></div>
+          </article>
+          <article class="tutstep">
+            <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="18" y="14" width="56" height="64" rx="10" fill="#fbf3df"/><rect x="26" y="24" width="40" height="10" rx="3" fill="#d7c4a4"/><rect x="26" y="40" width="40" height="10" rx="3" fill="#1c8a62"/><rect x="26" y="56" width="40" height="10" rx="3" fill="#d7c4a4"/><text x="46" y="48" text-anchor="middle" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">加入主畫面</text></svg>
+            <div><b>2. 加入主畫面</b><span>在分享選單往下找「加入主畫面」。</span></div>
+          </article>
+          <article class="tutstep">
+            <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="14" y="16" width="64" height="60" rx="10" fill="#fbf3df"/><rect x="22" y="24" width="48" height="12" rx="3" fill="#fff8ea" stroke="#6b3f2a"/><text x="46" y="33" text-anchor="middle" font-size="6" fill="#1a3d34" font-family="Noto Sans TC,sans-serif">3D搓麻將</text><rect x="22" y="42" width="28" height="10" rx="5" fill="#1c8a62"/><circle cx="44" cy="47" r="4" fill="#fff8ea"/><text x="54" y="50" font-size="5" fill="#1a3d34" font-family="Noto Sans TC,sans-serif">網頁App</text><rect x="30" y="58" width="32" height="10" rx="4" fill="#6b3f2a"/><text x="46" y="66" text-anchor="middle" font-size="6" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">新增</text></svg>
+            <div><b>3. 確認後按新增</b><span>名稱維持「3D搓麻將」，打開為網頁 App 保持開啟，再按新增。</span></div>
+          </article>
+        </div>
+      </details>
     </section>
 
     <section class="tutpane" data-pane="android" hidden>
-      <h2>Android 用 Chrome 安裝</h2>
-      <p class="tuthint">可以一鍵安裝；如果沒看到按鈕，就用瀏覽器選單。</p>
+      <h2>一鍵安裝 3D搓麻將</h2>
+      <p class="tuthint">在 Chrome 打開後，按下面按鈕就會跳出系統安裝視窗。名稱會是「3D搓麻將」。</p>
       <div class="tutactions">
-        <button type="button" class="tile" id="tutinstall" hidden>安裝到主畫面</button>
+        <button type="button" class="tile" id="tutinstall">安裝 3D搓麻將</button>
       </div>
-      <div class="tutsteps" id="tutandroidfall">
-        <article class="tutstep">
-          <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="28" y="8" width="36" height="76" rx="8" fill="#fbf3df"/><rect x="32" y="16" width="28" height="52" rx="3" fill="#1c8a62"/><circle cx="54" cy="22" r="2.2" fill="#fff8ea"/><circle cx="54" cy="28" r="2.2" fill="#fff8ea"/><circle cx="54" cy="34" r="2.2" fill="#fff8ea"/></svg>
-          <div><b>1. 點右上角 ⋮</b><span>Chrome 右上角的三個點。</span></div>
-        </article>
-        <article class="tutstep">
-          <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="16" y="18" width="60" height="56" rx="10" fill="#fbf3df"/><rect x="24" y="28" width="44" height="10" rx="3" fill="#d7c4a4"/><rect x="24" y="44" width="44" height="16" rx="4" fill="#1c8a62"/><text x="46" y="55" text-anchor="middle" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">安裝應用程式</text></svg>
-          <div><b>2. 安裝應用程式</b><span>選「安裝應用程式」或「加到主畫面」。</span></div>
-        </article>
-      </div>
+      <p class="tuthint" id="tutinstallwait">若按鈕沒有反應，請改用下面的手動步驟。</p>
+      <details class="tutfall" id="tutandroidfall">
+        <summary>改用手動安裝</summary>
+        <div class="tutsteps">
+          <article class="tutstep">
+            <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="28" y="8" width="36" height="76" rx="8" fill="#fbf3df"/><rect x="32" y="16" width="28" height="52" rx="3" fill="#1c8a62"/><circle cx="54" cy="22" r="2.2" fill="#fff8ea"/><circle cx="54" cy="28" r="2.2" fill="#fff8ea"/><circle cx="54" cy="34" r="2.2" fill="#fff8ea"/></svg>
+            <div><b>1. 點右上角 ⋮</b><span>Chrome 右上角的三個點。</span></div>
+          </article>
+          <article class="tutstep">
+            <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="16" y="18" width="60" height="56" rx="10" fill="#fbf3df"/><rect x="24" y="28" width="44" height="10" rx="3" fill="#d7c4a4"/><rect x="24" y="44" width="44" height="16" rx="4" fill="#1c8a62"/><text x="46" y="55" text-anchor="middle" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">安裝應用程式</text></svg>
+            <div><b>2. 安裝應用程式</b><span>選「安裝應用程式」或「加到主畫面」，名稱會是「3D搓麻將」。</span></div>
+          </article>
+        </div>
+      </details>
     </section>
 
     <section class="tutpane" data-pane="inapp" hidden>
-      <h2>請先用 Safari / Chrome 開啟</h2>
-      <p class="tuthint">LINE、Instagram、Facebook、Messenger 裡面不能加到主畫面。</p>
+      <h2>先跳出內建瀏覽器</h2>
+      <p class="tuthint">LINE、Instagram、Facebook、Messenger、Threads 裡面不能加到主畫面。按一下就會試著打開 Safari 或 Chrome。</p>
       <div class="tutactions">
-        <button type="button" class="tile" id="tutcopy">複製連結</button>
+        <button type="button" class="tile" id="tutopen">用瀏覽器開啟</button>
       </div>
-      <div class="tutsteps">
-        <article class="tutstep">
-          <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="28" y="8" width="36" height="76" rx="8" fill="#fbf3df"/><rect x="32" y="16" width="28" height="52" rx="3" fill="#6b3f2a"/><circle cx="54" cy="22" r="2" fill="#fff8ea"/><circle cx="54" cy="28" r="2" fill="#fff8ea"/><circle cx="54" cy="34" r="2" fill="#fff8ea"/><text x="46" y="58" text-anchor="middle" font-size="8" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">⋯</text></svg>
-          <div><b>1. 打開右上角選單</b><span>LINE / IG / FB / Messenger 都在右上角。</span></div>
-        </article>
-        <article class="tutstep">
-          <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="16" y="18" width="60" height="56" rx="10" fill="#fbf3df"/><rect x="24" y="30" width="44" height="14" rx="4" fill="#1c8a62"/><text x="46" y="40" text-anchor="middle" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">用瀏覽器開啟</text><rect x="24" y="50" width="44" height="12" rx="4" fill="#d7c4a4"/></svg>
-          <div><b>2. 用瀏覽器開啟</b><span>選「用 Safari 開啟」「用 Chrome 開啟」或「在瀏覽器中開啟」。也可以先複製連結，再貼到 Safari 或 Chrome。</span></div>
-        </article>
+      <div id="tutinappfall" hidden>
+        <p class="tuthint">如果沒有跳出去，請複製連結，再到 Safari 或 Chrome 貼上。</p>
+        <div class="tutactions">
+          <button type="button" class="tile" id="tutcopy">複製連結</button>
+        </div>
+        <details class="tutfall" open>
+          <summary>改用手動開啟</summary>
+          <div class="tutsteps">
+            <article class="tutstep">
+              <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="28" y="8" width="36" height="76" rx="8" fill="#fbf3df"/><rect x="32" y="16" width="28" height="52" rx="3" fill="#6b3f2a"/><circle cx="54" cy="22" r="2" fill="#fff8ea"/><circle cx="54" cy="28" r="2" fill="#fff8ea"/><circle cx="54" cy="34" r="2" fill="#fff8ea"/><text x="46" y="58" text-anchor="middle" font-size="8" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">⋯</text></svg>
+              <div><b>1. 打開右上角選單</b><span>LINE / IG / FB / Messenger / Threads 都在右上角。</span></div>
+            </article>
+            <article class="tutstep">
+              <svg viewBox="0 0 92 92" aria-hidden="true"><rect x="16" y="18" width="60" height="56" rx="10" fill="#fbf3df"/><rect x="24" y="30" width="44" height="14" rx="4" fill="#1c8a62"/><text x="46" y="40" text-anchor="middle" font-size="7" fill="#fff8ea" font-family="Noto Sans TC,sans-serif">用瀏覽器開啟</text><rect x="24" y="50" width="44" height="12" rx="4" fill="#d7c4a4"/></svg>
+              <div><b>2. 用瀏覽器開啟</b><span>選「用 Safari 開啟」「用 Chrome 開啟」或「在瀏覽器中開啟」。</span></div>
+            </article>
+          </div>
+        </details>
       </div>
     </section>
 
     <section class="tutpane" data-pane="desktop" hidden>
-      <h2>用手機掃描，再到主畫面</h2>
-      <p class="tuthint">這桌比較適合手機橫著玩。用手機相機掃 QR Code，就能打開同一頁。</p>
+      <h2>用手機掃一掃，安裝 3D搓麻將</h2>
+      <p class="tuthint">用手機相機掃 QR Code。打開後會帶著同一頁，名稱會是「3D搓麻將」。</p>
       <div id="tutqr" aria-live="polite"></div>
       <div class="tutactions">
+        <button type="button" class="tile" id="tutdeskinstall" hidden>安裝 3D搓麻將</button>
         <button type="button" class="flat" id="tutcopy2">複製連結</button>
-        <button type="button" class="tile" id="tutdeskinstall" hidden>在這台電腦安裝</button>
       </div>
+      <details class="tutfall">
+        <summary>沒辦法掃 QR Code</summary>
+        <p class="tuthint">複製連結傳到手機，用 Safari 或 Chrome 打開，再依手機教學加到主畫面。</p>
+      </details>
     </section>
 
     <div class="tutfoot">
       <a id="tutplay" href="?play=1">先直接玩</a>
     </div>
+  </div>
+  <div id="tutshareptr" hidden>
+    <p>請點下方分享，名稱已填「3D搓麻將」</p>
+    <div class="arr" aria-hidden="true">↓</div>
   </div>
 </main>
 
@@ -3004,7 +3066,7 @@ window.claude = (() => {
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
   const ua = navigator.userAgent || '';
   const standalone = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
-  const inApp = () => /Instagram|Line\/|FBAV|FBAN|FB_IAB|FB4A|Twitter|MicroMessenger|BytedanceWebview|musical_ly/i.test(ua);
+  const inApp = () => /Instagram|Line\/|FBAV|FBAN|FB_IAB|FB4A|Messenger|Barcelona|Threads|Twitter|MicroMessenger|BytedanceWebview|musical_ly/i.test(ua);
   const iOS = () => /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
   const iOSSafari = () => iOS() && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|OPT\//i.test(ua);
   const inLobby = () => { const lobby = $('lobby'); return lobby && !lobby.hidden; };
@@ -3222,6 +3284,60 @@ function gfPow(a, e) { return GF_EXP[(GF_LOG[a] * (e % 255)) % 255]; }
 
 </script>
 <script>
+/* 內建瀏覽器偵測，以及跳到系統瀏覽器的網址。邀請參數要一起帶走。 */
+function detectInAppKind(ua) {
+  const s = String(ua || '');
+  if (/Line\//i.test(s)) return 'line';
+  if (/Instagram/i.test(s)) return 'instagram';
+  if (/Barcelona|Threads/i.test(s)) return 'threads';
+  if (/Messenger|Orca|FBAN\/Messenger/i.test(s)) return 'messenger';
+  if (/FBAV|FBAN|FB_IAB|FB4A/i.test(s)) return 'facebook';
+  if (/Twitter|MicroMessenger|BytedanceWebview|musical_ly/i.test(s)) return 'other';
+  return '';
+}
+function isInAppUa(ua) { return !!detectInAppKind(ua); }
+function isLineUa(ua) { return detectInAppKind(ua) === 'line'; }
+function isAndroidUa(ua) { return /Android/i.test(String(ua || '')); }
+function isIosUa(ua, platform, touchPoints) {
+  const s = String(ua || '');
+  if (/iPhone|iPad|iPod/i.test(s)) return true;
+  return platform === 'MacIntel' && (touchPoints || 0) > 1;
+}
+function withInviteParams(href, code) {
+  const url = new URL(href, 'https://local.invalid');
+  url.searchParams.delete('play');
+  url.searchParams.delete('openExternalBrowser');
+  if (/^\d{4}$/.test(String(code || ''))) {
+    url.searchParams.set('room', code);
+    url.hash = 'table-' + code;
+  }
+  return url;
+}
+function lineExternalUrl(href, code) {
+  const url = withInviteParams(href, code);
+  url.searchParams.set('openExternalBrowser', '1');
+  return url.toString();
+}
+function androidIntentUrl(href, code) {
+  const url = withInviteParams(href, code);
+  const fallback = url.toString();
+  const hostPath = url.host + url.pathname + url.search;
+  return 'intent://' + hostPath + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(fallback) + ';end';
+}
+function iosSafariUrl(href, code) {
+  const url = withInviteParams(href, code);
+  return 'x-safari-https://' + url.host + url.pathname + url.search + url.hash;
+}
+function buildOpenBrowserHop(href, ua, code) {
+  const kind = detectInAppKind(ua);
+  if (kind === 'line') return { kind: 'line', url: lineExternalUrl(href, code), auto: true };
+  if (isAndroidUa(ua)) return { kind: 'android', url: androidIntentUrl(href, code), auto: true };
+  if (isIosUa(ua)) return { kind: 'ios', url: iosSafariUrl(href, code), auto: false };
+  return { kind: 'copy', url: withInviteParams(href, code).toString(), auto: false };
+}
+
+</script>
+<script>
 /* 教學優先首頁：一般分頁先教加到主畫面；已安裝的獨立視窗直接進大廳。 */
 (() => {
   const $ = id => document.getElementById(id);
@@ -3229,14 +3345,16 @@ function gfPow(a, e) { return GF_EXP[(GF_LOG[a] * (e % 255)) % 255]; }
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
   const sess = (k, v) => { try { if (v === undefined) return sessionStorage.getItem(k); sessionStorage.setItem(k, v); } catch { return null; } };
   const standalone = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
-  const inApp = () => /Instagram|Line\/|FBAV|FBAN|FB_IAB|FB4A|Messenger|Twitter|MicroMessenger|BytedanceWebview|musical_ly/i.test(ua);
-  const iOS = () => /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
-  const android = () => /Android/i.test(ua);
+  const inApp = () => typeof isInAppUa === 'function' ? isInAppUa(ua) : /Instagram|Line\/|FBAV|FBAN|FB_IAB|FB4A|Messenger|Barcelona|Threads|Twitter|MicroMessenger|BytedanceWebview|musical_ly/i.test(ua);
+  const iOS = () => typeof isIosUa === 'function' ? isIosUa(ua, navigator.platform, navigator.maxTouchPoints) : (/iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1));
+  const android = () => typeof isAndroidUa === 'function' ? isAndroidUa(ua) : /Android/i.test(ua);
+  const iOSSafari = () => iOS() && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|OPT\//i.test(ua) && !inApp();
   const INVITE_TTL = 24 * 60 * 60 * 1000;
   let deferred = window.__mjInstallPrompt || null;
   let playWait = [];
   let held = false;
   let tab = 'ios';
+  let hopTimer = 0;
 
   function roomFromUrl() {
     const q = new URLSearchParams(location.search);
@@ -3258,12 +3376,14 @@ function gfPow(a, e) { return GF_EXP[(GF_LOG[a] * (e % 255)) % 255]; }
     store('mj-invite', JSON.stringify({ code, at: Date.now() }));
   }
   function inviteUrl() {
-    const url = new URL(location.href);
-    url.searchParams.delete('play');
-    const code = readInvite();
-    if (code) {
-      url.searchParams.set('room', code);
-      url.hash = 'table-' + code;
+    const url = typeof withInviteParams === 'function' ? withInviteParams(location.href, readInvite()) : new URL(location.href);
+    if (typeof withInviteParams !== 'function') {
+      url.searchParams.delete('play');
+      const code = readInvite();
+      if (code) {
+        url.searchParams.set('room', code);
+        url.hash = 'table-' + code;
+      }
     }
     return url.toString();
   }
@@ -3335,6 +3455,50 @@ function gfPow(a, e) { return GF_EXP[(GF_LOG[a] * (e % 255)) % 255]; }
     }
   }
 
+  function paintSharePointer() {
+    const ptr = $('tutshareptr');
+    if (!ptr) return;
+    const on = held && tab === 'ios' && iOSSafari();
+    ptr.hidden = !on;
+    $('tut')?.classList.toggle('with-ptr', on);
+  }
+  function showInAppFallback() {
+    const fall = $('tutinappfall');
+    if (fall) fall.hidden = false;
+  }
+  function hopPlan() {
+    if (typeof buildOpenBrowserHop === 'function') return buildOpenBrowserHop(inviteUrl(), ua, readInvite());
+    return { kind: 'copy', url: inviteUrl(), auto: false };
+  }
+  function tryOpenExternal(fromTap) {
+    const hop = hopPlan();
+    saveInvite(readInvite());
+    if (hop.kind === 'copy') { showInAppFallback(); copyLink($('tutcopy')); return hop; }
+    if (hop.kind === 'ios' && !fromTap) return hop;
+    try {
+      if (hop.kind === 'line') location.replace(hop.url);
+      else location.href = hop.url;
+    } catch {}
+    clearTimeout(hopTimer);
+    hopTimer = setTimeout(() => {
+      if (document.visibilityState === 'visible') showInAppFallback();
+    }, 1500);
+    return hop;
+  }
+  function maybeAutoHop() {
+    if (!inApp() || !held) return;
+    const hop = hopPlan();
+    if (!hop.auto) return;
+    if (sess('mj-open-ext') === '1') { showInAppFallback(); return; }
+    if (new URLSearchParams(location.search).get('openExternalBrowser') === '1') {
+      sess('mj-open-ext', '1');
+      showInAppFallback();
+      return;
+    }
+    sess('mj-open-ext', '1');
+    tryOpenExternal(false);
+  }
+
   function setTab(next) {
     tab = next;
     document.querySelectorAll('#tuttabs [data-tab]').forEach(btn => {
@@ -3344,12 +3508,18 @@ function gfPow(a, e) { return GF_EXP[(GF_LOG[a] * (e % 255)) % 255]; }
     });
     document.querySelectorAll('#tut .tutpane').forEach(p => { p.hidden = p.dataset.pane !== tab; });
     const androidBtn = $('tutinstall');
-    if (androidBtn) androidBtn.hidden = !(tab === 'android' && deferred);
+    if (androidBtn) androidBtn.hidden = tab !== 'android';
+    const wait = $('tutinstallwait');
+    if (wait) wait.hidden = !(tab === 'android' && !deferred);
     const deskBtn = $('tutdeskinstall');
     if (deskBtn) deskBtn.hidden = !(tab === 'desktop' && deferred);
     const fallback = $('tutandroidfall');
-    if (fallback) fallback.hidden = tab !== 'android';
+    if (fallback) {
+      fallback.hidden = tab !== 'android';
+      fallback.open = tab === 'android' && !deferred;
+    }
     paintQr();
+    paintSharePointer();
   }
   function paintQr() {
     const box = $('tutqr');
@@ -3367,7 +3537,13 @@ function gfPow(a, e) { return GF_EXP[(GF_LOG[a] * (e % 255)) % 255]; }
   }
   async function promptInstall() {
     const ev = deferred || window.__mjInstallPrompt;
-    if (!ev) return;
+    if (!ev) {
+      const fallback = tab === 'desktop' ? null : $('tutandroidfall');
+      if (fallback) { fallback.hidden = false; fallback.open = true; }
+      const wait = $('tutinstallwait');
+      if (wait) wait.hidden = false;
+      return;
+    }
     ev.prompt();
     try { await ev.userChoice; } catch {}
     deferred = null; window.__mjInstallPrompt = null;
@@ -3383,12 +3559,16 @@ function gfPow(a, e) { return GF_EXP[(GF_LOG[a] * (e % 255)) % 255]; }
     if (top) top.hidden = true;
     paintInvite();
     setTab(detectTab());
+    maybeAutoHop();
   }
   function hide() {
     held = false;
     document.documentElement.classList.remove('tut-boot');
     const tut = $('tut');
     if (tut) tut.hidden = true;
+    const ptr = $('tutshareptr');
+    if (ptr) ptr.hidden = true;
+    $('tut')?.classList.remove('with-ptr');
     if (!document.getElementById('room') || $('room').hidden) {
       if ($('lobby')) $('lobby').hidden = false;
       if ($('top')) $('top').hidden = false;
@@ -3426,6 +3606,7 @@ function gfPow(a, e) { return GF_EXP[(GF_LOG[a] * (e % 255)) % 255]; }
     $('tutplay')?.addEventListener('click', goPlay);
     $('tutcopy')?.addEventListener('click', () => copyLink($('tutcopy')));
     $('tutcopy2')?.addEventListener('click', () => copyLink($('tutcopy2')));
+    $('tutopen')?.addEventListener('click', () => tryOpenExternal(true));
     $('tutinstall')?.addEventListener('click', promptInstall);
     $('tutdeskinstall')?.addEventListener('click', promptInstall);
     restoreStandaloneInvite();
@@ -3436,7 +3617,8 @@ function gfPow(a, e) { return GF_EXP[(GF_LOG[a] * (e % 255)) % 255]; }
   bind();
 
   window.mjTutorial = {
-    shouldShow, shouldHold, whenPlay, goPlay, detectTab, readInvite, inviteUrl, playHref, standalone, inApp, setTab, show, hide
+    shouldShow, shouldHold, whenPlay, goPlay, detectTab, readInvite, inviteUrl, playHref, standalone, inApp, setTab, show, hide,
+    hopPlan, tryOpenExternal, detectInAppKind: typeof detectInAppKind === 'function' ? detectInAppKind : null
   };
 })();
 

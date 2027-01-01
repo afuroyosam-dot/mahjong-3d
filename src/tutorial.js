@@ -5,14 +5,16 @@
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
   const sess = (k, v) => { try { if (v === undefined) return sessionStorage.getItem(k); sessionStorage.setItem(k, v); } catch { return null; } };
   const standalone = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
-  const inApp = () => /Instagram|Line\/|FBAV|FBAN|FB_IAB|FB4A|Messenger|Twitter|MicroMessenger|BytedanceWebview|musical_ly/i.test(ua);
-  const iOS = () => /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
-  const android = () => /Android/i.test(ua);
+  const inApp = () => typeof isInAppUa === 'function' ? isInAppUa(ua) : /Instagram|Line\/|FBAV|FBAN|FB_IAB|FB4A|Messenger|Barcelona|Threads|Twitter|MicroMessenger|BytedanceWebview|musical_ly/i.test(ua);
+  const iOS = () => typeof isIosUa === 'function' ? isIosUa(ua, navigator.platform, navigator.maxTouchPoints) : (/iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1));
+  const android = () => typeof isAndroidUa === 'function' ? isAndroidUa(ua) : /Android/i.test(ua);
+  const iOSSafari = () => iOS() && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|OPT\//i.test(ua) && !inApp();
   const INVITE_TTL = 24 * 60 * 60 * 1000;
   let deferred = window.__mjInstallPrompt || null;
   let playWait = [];
   let held = false;
   let tab = 'ios';
+  let hopTimer = 0;
 
   function roomFromUrl() {
     const q = new URLSearchParams(location.search);
@@ -34,12 +36,14 @@
     store('mj-invite', JSON.stringify({ code, at: Date.now() }));
   }
   function inviteUrl() {
-    const url = new URL(location.href);
-    url.searchParams.delete('play');
-    const code = readInvite();
-    if (code) {
-      url.searchParams.set('room', code);
-      url.hash = 'table-' + code;
+    const url = typeof withInviteParams === 'function' ? withInviteParams(location.href, readInvite()) : new URL(location.href);
+    if (typeof withInviteParams !== 'function') {
+      url.searchParams.delete('play');
+      const code = readInvite();
+      if (code) {
+        url.searchParams.set('room', code);
+        url.hash = 'table-' + code;
+      }
     }
     return url.toString();
   }
@@ -111,6 +115,50 @@
     }
   }
 
+  function paintSharePointer() {
+    const ptr = $('tutshareptr');
+    if (!ptr) return;
+    const on = held && tab === 'ios' && iOSSafari();
+    ptr.hidden = !on;
+    $('tut')?.classList.toggle('with-ptr', on);
+  }
+  function showInAppFallback() {
+    const fall = $('tutinappfall');
+    if (fall) fall.hidden = false;
+  }
+  function hopPlan() {
+    if (typeof buildOpenBrowserHop === 'function') return buildOpenBrowserHop(inviteUrl(), ua, readInvite());
+    return { kind: 'copy', url: inviteUrl(), auto: false };
+  }
+  function tryOpenExternal(fromTap) {
+    const hop = hopPlan();
+    saveInvite(readInvite());
+    if (hop.kind === 'copy') { showInAppFallback(); copyLink($('tutcopy')); return hop; }
+    if (hop.kind === 'ios' && !fromTap) return hop;
+    try {
+      if (hop.kind === 'line') location.replace(hop.url);
+      else location.href = hop.url;
+    } catch {}
+    clearTimeout(hopTimer);
+    hopTimer = setTimeout(() => {
+      if (document.visibilityState === 'visible') showInAppFallback();
+    }, 1500);
+    return hop;
+  }
+  function maybeAutoHop() {
+    if (!inApp() || !held) return;
+    const hop = hopPlan();
+    if (!hop.auto) return;
+    if (sess('mj-open-ext') === '1') { showInAppFallback(); return; }
+    if (new URLSearchParams(location.search).get('openExternalBrowser') === '1') {
+      sess('mj-open-ext', '1');
+      showInAppFallback();
+      return;
+    }
+    sess('mj-open-ext', '1');
+    tryOpenExternal(false);
+  }
+
   function setTab(next) {
     tab = next;
     document.querySelectorAll('#tuttabs [data-tab]').forEach(btn => {
@@ -120,12 +168,18 @@
     });
     document.querySelectorAll('#tut .tutpane').forEach(p => { p.hidden = p.dataset.pane !== tab; });
     const androidBtn = $('tutinstall');
-    if (androidBtn) androidBtn.hidden = !(tab === 'android' && deferred);
+    if (androidBtn) androidBtn.hidden = tab !== 'android';
+    const wait = $('tutinstallwait');
+    if (wait) wait.hidden = !(tab === 'android' && !deferred);
     const deskBtn = $('tutdeskinstall');
     if (deskBtn) deskBtn.hidden = !(tab === 'desktop' && deferred);
     const fallback = $('tutandroidfall');
-    if (fallback) fallback.hidden = tab !== 'android';
+    if (fallback) {
+      fallback.hidden = tab !== 'android';
+      fallback.open = tab === 'android' && !deferred;
+    }
     paintQr();
+    paintSharePointer();
   }
   function paintQr() {
     const box = $('tutqr');
@@ -143,7 +197,13 @@
   }
   async function promptInstall() {
     const ev = deferred || window.__mjInstallPrompt;
-    if (!ev) return;
+    if (!ev) {
+      const fallback = tab === 'desktop' ? null : $('tutandroidfall');
+      if (fallback) { fallback.hidden = false; fallback.open = true; }
+      const wait = $('tutinstallwait');
+      if (wait) wait.hidden = false;
+      return;
+    }
     ev.prompt();
     try { await ev.userChoice; } catch {}
     deferred = null; window.__mjInstallPrompt = null;
@@ -159,12 +219,16 @@
     if (top) top.hidden = true;
     paintInvite();
     setTab(detectTab());
+    maybeAutoHop();
   }
   function hide() {
     held = false;
     document.documentElement.classList.remove('tut-boot');
     const tut = $('tut');
     if (tut) tut.hidden = true;
+    const ptr = $('tutshareptr');
+    if (ptr) ptr.hidden = true;
+    $('tut')?.classList.remove('with-ptr');
     if (!document.getElementById('room') || $('room').hidden) {
       if ($('lobby')) $('lobby').hidden = false;
       if ($('top')) $('top').hidden = false;
@@ -202,6 +266,7 @@
     $('tutplay')?.addEventListener('click', goPlay);
     $('tutcopy')?.addEventListener('click', () => copyLink($('tutcopy')));
     $('tutcopy2')?.addEventListener('click', () => copyLink($('tutcopy2')));
+    $('tutopen')?.addEventListener('click', () => tryOpenExternal(true));
     $('tutinstall')?.addEventListener('click', promptInstall);
     $('tutdeskinstall')?.addEventListener('click', promptInstall);
     restoreStandaloneInvite();
@@ -212,6 +277,7 @@
   bind();
 
   window.mjTutorial = {
-    shouldShow, shouldHold, whenPlay, goPlay, detectTab, readInvite, inviteUrl, playHref, standalone, inApp, setTab, show, hide
+    shouldShow, shouldHold, whenPlay, goPlay, detectTab, readInvite, inviteUrl, playHref, standalone, inApp, setTab, show, hide,
+    hopPlan, tryOpenExternal, detectInAppKind: typeof detectInAppKind === 'function' ? detectInAppKind : null
   };
 })();
