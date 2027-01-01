@@ -38,7 +38,7 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 #room>*{pointer-events:auto}
 #room>#dock,#room>#play,#room>#tingui,#room>#tingdock,#room>#meter,#room>#prac,#room>#sayb,#room>#cry,#room>#da,#room>#hua,#room>#dtip{pointer-events:none}
 #dock>*,#play #acts,#tingbtn,#tingpanel,#autowait,#prac button{pointer-events:auto}
-#bar{position:absolute;top:10px;left:12px;right:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;z-index:4}
+#bar{position:absolute;top:10px;left:12px;right:12px;display:flex;gap:8px;align-items:center;flex-wrap:nowrap;z-index:4}
 #bar .flat{min-width:44px;padding:8px 12px}
 #bar select.flat,#lobby select{appearance:none;-webkit-appearance:none;background:#3a0f1acc;color:var(--ink);border-radius:10px;min-height:40px;padding:6px 10px;max-width:9.6em;font-size:14px}
 #bar select.flat{min-width:5.4em;flex:0 0 auto}
@@ -81,17 +81,26 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 #mic.gated{background:#8a5a12;color:#fff}
 #mic.off{opacity:.92}
 @keyframes micpulse{50%{filter:brightness(1.18);box-shadow:0 0 0 3px #7dffb388}}
-#sndpanel{position:absolute;top:54px;right:12px;z-index:7;width:min(260px,calc(100% - 24px));max-height:calc(100% - 70px);overflow:auto;padding:10px 12px;border-radius:12px;background:#4a0f1cf2;box-shadow:inset 0 0 0 2px #ffffff24,0 10px 24px #0008;display:grid;gap:8px}
+#sndpanel{position:absolute;top:54px;right:12px;z-index:7;width:min(320px,calc(100% - 24px));max-height:calc(100% - 70px);overflow:auto;padding:10px 12px;border-radius:12px;background:#4a0f1cf2;box-shadow:inset 0 0 0 2px #ffffff24,0 10px 24px #0008;display:grid;gap:8px}
 #sndpanel[hidden]{display:none!important}
+#sndpanel .sethead{display:flex;align-items:center;gap:8px}
+#sndpanel .sethead b{flex:1;font:900 18px/1.1 var(--serif)}
+#sndpanel .sethead button{width:auto;min-width:64px;text-align:center}
+#sndpanel .setsec{display:grid;gap:6px;padding-top:4px;border-top:1px solid #ffffff24}
+#sndpanel .setsec>b{font-size:13px;color:var(--dim)}
 #sndpanel label{display:grid;gap:3px;font-size:13px;color:var(--dim)}
 #sndpanel input[type=range]{width:100%}
-#sndpanel button{min-height:36px;border-radius:8px;background:#3a0f1acc;padding:6px 10px;text-align:left}
-#sndpanel button[aria-pressed=true]{background:var(--jade2);color:var(--ink)}
-.land #sndpanel{top:48px;right:8px;width:min(300px,62vw);padding:6px 8px;gap:4px 8px;grid-template-columns:1fr 1fr}
-.land #sndpanel button{min-height:30px;font-size:12px;padding:3px 8px}
-.land #sndpanel label{font-size:11px;gap:1px}
+#sndpanel button,#sndpanel select{min-height:36px;border-radius:8px;background:#3a0f1acc;padding:6px 10px;text-align:left;width:100%}
+#sndpanel button[aria-pressed=true],#sndpanel .tile[aria-pressed=true]{background:var(--jade2);color:var(--ink)}
+#sndpanel .tile{box-shadow:none;padding:6px 10px}
+#sndpanel #auto{display:grid}
+#sndpanel #autowait{width:100%;justify-content:space-between;border-radius:8px}
+.land #sndpanel{top:48px;right:8px;width:min(360px,62vw);max-height:calc(100% - 56px);padding:8px 10px;gap:6px}
+.land #sndpanel .setsec{grid-template-columns:1fr 1fr}
+.land #sndpanel .setsec>b,.land #sndpanel .setsec label,.land #sndpanel #voice2,.land #sndpanel #auto,.land #sndpanel #endroom,.land #sndpanel #autowait{grid-column:1/-1}
+.land #sndpanel button,.land #sndpanel select{min-height:32px;font-size:13px;padding:4px 8px}
+.land #sndpanel label{font-size:12px;gap:2px}
 .land #sndpanel input[type=range]{height:18px}
-.land #sndpanel #aichat,.land #sndpanel #aimem{grid-column:1/-1}
 #aimem{display:grid;gap:6px;padding-top:4px;border-top:1px solid #ffffff24}
 #aimem b{font-size:13px}
 #aimem .memrow{display:flex;gap:6px;align-items:center}
@@ -109,8 +118,9 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 #aimem li button{min-height:24px;min-width:24px;padding:0 6px;border-radius:6px;background:#3a0f1acc}
 .land #aimem .slot,.land #aimem details{padding:4px}
 .land #aimem input,.land #aimem select{min-height:28px;font-size:12px}
-.land #mic,.land #aipower{min-width:4.8em;font-size:12px;padding:5px 8px}
-.land #aipower.starting{font-size:11px;max-width:10.4em;padding:5px 6px}
+.land #mic,.land #snd{min-width:4.8em;font-size:12px;padding:5px 8px}
+#sndpanel #aipower.starting{font-size:12px}
+#sndpanel #aichat{display:none}
 .seat .kick,.ps .kick{display:none;min-width:36px;min-height:36px;padding:0 8px;border-radius:8px;background:#c4212d;color:#fff;font:700 16px/1 var(--sans);box-shadow:none}
 .seat .kick{display:none!important;pointer-events:none!important}
 .ps.hostkick{pointer-events:auto}
@@ -134,18 +144,16 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 #pslots .tile[aria-pressed=true]{background:var(--jade2);color:var(--ink)}#precb{background:#c4212d;color:#fff}#pdel{background:#4a1a26;color:var(--ink);box-shadow:0 6px 0 #2a0c14}
 #pmsg{position:absolute;left:50%;top:10px;transform:translateX(-50%);margin:0;max-width:56%;width:max-content;text-align:center;font-size:18px;font-weight:700;line-height:1.35;background:#240b13d9;border-radius:12px;padding:7px 18px}
 .prac #panel,.prac #seats,.prac #bar,.prac #dock,.prac #info,.prac #preset{display:none}
-#auto{display:flex;gap:10px;pointer-events:auto}#auto .tile{padding:6px 10px;font-size:15px;line-height:1.25;min-width:96px}
+#auto{display:grid;gap:8px;pointer-events:auto}#auto .tile{padding:6px 10px;font-size:15px;line-height:1.25;min-width:96px}
 #autob[aria-pressed=true]{background:var(--jade2);color:var(--ink)}
 #playauto{min-width:108px;padding:8px 12px;font-size:15px}
 #playauto[aria-pressed=true]{background:var(--jade2);color:var(--ink)}
-.land #playauto{position:absolute;left:12px;top:146px;z-index:5;min-width:108px}
-.land #auto{position:absolute;right:12px;top:146px;display:grid;gap:12px;width:108px}
 /* 橫式：控制列靠兩側，桌面佔滿中間 */
 .land #dock{inset:0;padding:0;display:block}
 .land #dockrow{position:static;display:block;pointer-events:none}
 .land #tools{position:absolute;left:12px;top:66px;display:grid;gap:12px;pointer-events:auto}
 .land #ready{position:absolute;right:12px;top:66px;min-width:0;width:108px;font-size:16px;line-height:1.3;padding:12px 8px;pointer-events:auto}
-.land #meter{left:auto;right:12px;top:210px;transform:none;width:108px;text-align:right}
+.land #meter{left:auto;right:12px;top:118px;transform:none;width:108px;text-align:right}
 .land #meter #mixt{white-space:pre-line;word-spacing:0;display:block}
 .land #say{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);width:max-content;max-width:min(560px,70%)}
 #say[hidden]{display:none}
@@ -162,11 +170,11 @@ input,select,textarea{font-size:16px;touch-action:manipulation}
 .chip[aria-pressed=true]{background:var(--jade2);color:var(--ink);box-shadow:inset 0 0 0 2px var(--jade)}
 #rflags .chip{min-height:58px;line-height:1.3}.chip small{display:block;font-size:13px;font-weight:500;color:var(--dim)}.chip[aria-pressed=true] small{color:#d5f0e2}
 .chip:disabled{cursor:default}
-#info{position:absolute;left:12px;top:62px;margin:0;z-index:4;pointer-events:none}
-#infob{pointer-events:auto;min-height:36px;padding:4px 10px;border:0;border-radius:10px;background:#240b13d9;color:var(--ink);font:700 14px/1.2 var(--sans);box-shadow:0 2px 8px #0006;white-space:nowrap}
-#infod{margin-top:6px;padding:7px 10px;border-radius:10px;background:#240b13ee;color:var(--ink);font-size:13px;line-height:1.4;white-space:pre-line;box-shadow:0 6px 16px #0007;width:max-content;max-width:min(240px,calc(100vw - 24px))}
-.land #info{top:54px}
-.land #infob{min-height:32px;font-size:13px;padding:3px 8px}
+#info{position:relative;left:auto;top:auto;margin:0;z-index:4;pointer-events:none;flex:0 1 auto}
+#infob{pointer-events:auto;min-height:36px;padding:4px 10px;border:0;border-radius:10px;background:#240b13d9;color:var(--ink);font:700 14px/1.2 var(--sans);box-shadow:0 2px 8px #0006;white-space:nowrap;max-width:min(220px,42vw);overflow:hidden;text-overflow:ellipsis}
+#infod,#kicklist{position:absolute;left:0;top:calc(100% + 6px);margin-top:0;padding:7px 10px;border-radius:10px;background:#240b13ee;color:var(--ink);font-size:13px;line-height:1.4;white-space:pre-line;box-shadow:0 6px 16px #0007;width:max-content;max-width:min(240px,calc(100vw - 24px));z-index:8;pointer-events:auto}
+#kicklist{display:grid;gap:6px}
+.land #infob{min-height:32px;font-size:13px;padding:3px 8px;max-width:min(180px,28vw)}
 #dtip{position:absolute;left:50%;top:64px;transform:translateX(-50%);margin:0;white-space:pre-line;text-align:center;font-size:18px;line-height:1.35;font-weight:700;background:#240b13d9;border-radius:12px;padding:8px 18px;pointer-events:none;width:max-content;max-width:min(520px,calc(100% - 24px));z-index:3}
 #play{position:absolute;left:0;right:0;bottom:30%;display:grid;justify-items:center;gap:12px;pointer-events:none}
 #acts{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;pointer-events:auto}
@@ -179,12 +187,10 @@ i{font-style:normal}#acts i,#res i{display:inline-block;width:27px;height:36px;b
 #big span{margin-top:9px;font-size:14px;font-weight:700;background:#240b13d9;border-radius:6px;padding:1px 9px;white-space:nowrap}
 #clock{width:220px;height:6px;border-radius:3px;background:#240b13c0;overflow:hidden}#clock span{display:block;height:100%;background:#ffd86b}
 .land.top #play,.land.peek #play{left:auto;right:10px;bottom:16px;width:150px}.land.top #clock,.land.peek #clock{width:120px}
-.peek #seats,.peek #info,.peek #bar,.peek #panel,.peek #res,.peek #dock,.peek #meter,.peek #back,.peek #sortb{opacity:0;pointer-events:none}#seats,#info,#bar,#panel,#res,#dock,#meter{transition:opacity .2s}#panel,#res{touch-action:none}
-#sortb{position:absolute;left:12px;bottom:168px;z-index:5;min-width:52px;min-height:36px;padding:5px 12px;font:700 15px/1.2 var(--sans);box-shadow:0 4px 0 var(--jade),0 6px 0 var(--jade2),0 8px 12px #0006}
+.peek #seats,.peek #info,.peek #bar,.peek #panel,.peek #res,.peek #dock,.peek #meter,.peek #back,.peek #sortb,.peek #sndpanel{opacity:0;pointer-events:none}#seats,#info,#bar,#panel,#res,#dock,#meter{transition:opacity .2s}#panel,#res{touch-action:none}
+#sortb{min-width:52px;min-height:36px;padding:5px 12px;font:700 15px/1.2 var(--sans)}
 #sortb[aria-pressed=true]{background:var(--jade2);color:var(--ink)}
-.land #sortb{left:8px;bottom:118px;min-height:34px;padding:4px 10px;font-size:14px}
-@media (max-height:400px){.land #sortb{left:8px;bottom:108px;min-width:46px;min-height:32px;padding:3px 8px;font-size:13px}}
-.cine #sortb{opacity:0;pointer-events:none}
+.cine #sortb,.cine #playauto,.cine #autowait{opacity:0;pointer-events:none}
 #tingui,#tingdock{position:absolute;z-index:6;pointer-events:none}
 #tingui{left:0;top:0;right:0;bottom:0}
 #tingbtn{pointer-events:auto;position:absolute;left:12px;bottom:214px;min-width:52px;min-height:40px;padding:6px 14px;font:900 22px/1 var(--serif);background:#c4212d;color:#fff;box-shadow:0 4px 0 #6d1018,0 8px 14px #0007}
@@ -196,7 +202,7 @@ i{font-style:normal}#acts i,#res i{display:inline-block;width:27px;height:36px;b
 #tingmarks{position:absolute;inset:0}
 #tingmarks .tingdot{position:absolute;left:0;top:0;width:11px;height:11px;border-radius:50%;background:#ffd86b;box-shadow:0 0 0 2px #c4212d,0 0 10px #ffd86bcc}
 #tingmarks .tingdot.on{background:#fff;box-shadow:0 0 0 2px #ffd86b,0 0 12px #fff}
-#tingdock{right:12px;bottom:214px;top:auto;display:grid;gap:8px;justify-items:end;width:max-content;max-width:min(260px,46vw)}
+#tingdock{right:12px;bottom:168px;top:auto;display:grid;gap:8px;justify-items:end;width:max-content;max-width:min(260px,46vw)}
 #tingwait{pointer-events:none;padding:6px 10px;border-radius:10px;background:#240b13ee;color:var(--ink);font-size:13px;font-weight:700;line-height:1.35;text-align:right;box-shadow:0 6px 14px #0007;white-space:nowrap}
 #autowait{pointer-events:auto;position:relative;display:inline-flex;align-items:center;gap:8px;min-width:0;min-height:36px;padding:5px 8px 5px 11px;border-radius:999px;background:linear-gradient(#2c141b,#16090d);color:#e8cfc4;font-size:13px;font-weight:700;line-height:1;box-shadow:inset 0 0 0 1px #ffffff24,0 6px 14px #0007;white-space:nowrap}
 #autowait .awsw{position:relative;width:34px;height:18px;border-radius:999px;background:#3a2a30;box-shadow:inset 0 1px 3px #0009;flex:0 0 auto}
@@ -209,7 +215,7 @@ i{font-style:normal}#acts i,#res i{display:inline-block;width:27px;height:36px;b
 .land #tingbtn{left:8px;bottom:156px;min-height:34px;font-size:18px;padding:4px 12px}
 .land #tingpanel{left:8px;top:96px;bottom:auto;max-width:min(260px,42vw)}
 .land #tingpill{bottom:168px;font-size:13px;padding:4px 10px}
-.land #tingdock{right:8px;bottom:156px;top:auto;width:max-content;max-width:min(240px,42vw)}
+.land #tingdock{right:8px;bottom:118px;top:auto;width:max-content;max-width:min(240px,42vw)}
 @media (min-height:500px){.land #tingpill{bottom:236px}.land #tingdock{bottom:222px}.land #tingbtn{bottom:168px}}
 .land #tingwait{font-size:12px;padding:5px 8px}
 .land #autowait{min-height:32px;font-size:12px;padding:4px 7px 4px 9px;gap:6px}
@@ -353,21 +359,36 @@ body.shake #stage{animation:shake .42s ease-in-out}
   <div id="panel" hidden><div id="pseats"></div><button class="tile" id="rule">規則<br><small id="rsum"></small></button><button class="tile" id="bot">加入<br>電腦</button></div>
   <div id="bar">
     <button class="tile key" id="leave">離桌</button>
-    <button class="tile key" id="copy" aria-label="複製桌號">桌號 <b id="rc"></b></button><i></i>
-    <button class="flat" id="cam">俯視</button>
-    <button class="tile" id="playauto" hidden aria-pressed="false">自動代打off</button>
-    <select class="flat" id="voice2" aria-label="語音"></select>
+    <button class="tile key" id="copy" aria-label="複製桌號">桌號 <b id="rc"></b></button>
+    <div id="info" hidden><button type="button" id="infob" aria-expanded="false" aria-controls="infod"></button><div id="infod" hidden></div><div id="kicklist" hidden></div></div>
+    <i></i>
     <button class="flat" id="mic" aria-pressed="false">麥克風關</button>
-    <button class="flat" id="aipower" aria-pressed="false">AI 互動關</button>
-    <button class="flat" id="snd" aria-pressed="true" aria-expanded="false" aria-controls="sndpanel">聲音開</button>
-    <button class="flat" id="endroom" hidden>結束房間</button>
+    <button class="flat" id="snd" aria-pressed="false" aria-expanded="false" aria-controls="sndpanel" aria-label="設定">設定</button>
   </div>
   <div id="sndpanel" hidden>
-    <button type="button" id="sndmaster" aria-pressed="true">聲音開</button>
-    <button type="button" id="micmode" aria-pressed="false">自由開麥</button>
-    <label>人聲／牌咖聊天<input id="chatvol" type="range" min="0" max="100" value="100"></label>
-    <label>報牌語音<input id="callvol" type="range" min="0" max="100" value="100"></label>
-    <button type="button" id="aichat" aria-pressed="false">AI 互動關</button>
+    <div class="sethead"><b>設定</b><button type="button" class="flat" id="setclose">關閉</button></div>
+    <div class="setsec">
+      <b>畫面與聲音</b>
+      <button type="button" class="flat" id="cam">俯視</button>
+      <select class="flat" id="voice2" aria-label="語音"></select>
+      <button type="button" id="sndmaster" aria-pressed="true">聲音開</button>
+      <button type="button" id="micmode" aria-pressed="false">自由開麥</button>
+      <label>人聲／牌咖聊天<input id="chatvol" type="range" min="0" max="100" value="100"></label>
+      <label>報牌語音<input id="callvol" type="range" min="0" max="100" value="100"></label>
+    </div>
+    <div class="setsec" id="setplay">
+      <b>對局輔助</b>
+      <button class="tile" id="sortb" hidden aria-pressed="true">自動理牌</button>
+      <button class="tile" id="playauto" hidden aria-pressed="false">自動代打off</button>
+      <button type="button" id="autowait" hidden aria-pressed="false" title="聽牌時自動打出摸牌"><span class="awlab">自動等胡</span><span class="awsw" aria-hidden="true"><i></i></span><span class="awst">OFF</span></button>
+      <div id="auto" hidden><button class="tile" id="autob" aria-pressed="false">自動代搓</button></div>
+      <button class="flat" id="endroom" hidden>結束房間</button>
+    </div>
+    <div class="setsec">
+      <b>AI 牌咖</b>
+      <button class="flat" id="aipower" aria-pressed="false">AI 互動關</button>
+      <button type="button" id="aichat" aria-pressed="false">AI 互動關</button>
+    </div>
     <div id="aimem">
       <b>AI 記憶</b>
       <div class="memrow"><span>記憶碼</span><code id="memcode">—</code><button type="button" id="memcopy">複製</button></div>
@@ -390,7 +411,6 @@ body.shake #stage{animation:shake .42s ease-in-out}
   <div id="bye" role="alertdialog" aria-labelledby="byeh" aria-describedby="byet" hidden><div><h2 id="byeh">要離桌嗎？</h2><p id="byet"></p><div><button class="tile" id="go">離桌</button><button class="tile" id="stay">留下來</button></div></div></div>
   <div id="kickask" role="alertdialog" aria-labelledby="kickh" aria-describedby="kickt" hidden><div><h2 id="kickh">要踢出這位玩家嗎？</h2><p id="kickt"></p><div><button class="tile" id="kickgo">踢出</button><button class="tile" id="kickstay">取消</button></div></div></div>
   <div id="rules" role="dialog" aria-label="這桌的規則" hidden></div>
-  <div id="info" hidden><button type="button" id="infob" aria-expanded="false" aria-controls="infod"></button><div id="infod" hidden></div><div id="kicklist" hidden></div></div>
   <p id="dtip" role="status" hidden></p>
   <div id="play"><div id="acts"></div><div id="clock" hidden><span></span></div></div>
   <div id="hua" role="status" hidden><span></span><b>補花</b><div></div></div>
@@ -405,9 +425,7 @@ body.shake #stage{animation:shake .42s ease-in-out}
   </div>
   <div id="tingdock" hidden>
     <div id="tingwait" role="status"></div>
-    <button type="button" id="autowait" aria-pressed="false" title="聽牌時自動打出摸牌"><span class="awlab">自動等胡</span><span class="awsw" aria-hidden="true"><i></i></span><span class="awst">OFF</span></button>
   </div>
-  <button class="tile" id="sortb" hidden aria-pressed="true">自動理牌</button>
   <button class="tile" id="back" hidden>結算</button>
   <div id="res" role="dialog" aria-label="結算" hidden></div>
   <button class="tile" id="openrec" hidden>牌桌紀錄</button>
@@ -462,7 +480,6 @@ body.shake #stage{animation:shake .42s ease-in-out}
         <button class="tile" data-m="1" aria-pressed="false">捏牌</button>
         <button class="tile" data-m="2" aria-pressed="false">拍桌</button>
       </div>
-      <div id="auto" hidden><button class="tile" id="autob" aria-pressed="false">自動代搓</button></div>
       <button class="tile" id="ready"></button>
     </div>
   </div>
@@ -5362,7 +5379,16 @@ function makeMicSystem(hooks = {}) {
     $('snd')?.addEventListener('click', e => {
       e.preventDefault();
       const p = $('sndpanel'); if (!p) return;
-      p.hidden = !p.hidden;
+      const on = p.hidden;
+      p.hidden = !on;
+      $('snd')?.setAttribute('aria-expanded', on ? 'true' : 'false');
+      $('snd')?.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    $('setclose')?.addEventListener('click', () => {
+      const p = $('sndpanel'); if (!p) return;
+      p.hidden = true;
+      $('snd')?.setAttribute('aria-expanded', 'false');
+      $('snd')?.setAttribute('aria-pressed', 'false');
     });
     $('sndmaster')?.addEventListener('click', () => hooks.toggleSound?.());
     $('micmode')?.addEventListener('click', () => setPtt(!ptt));
@@ -5402,8 +5428,10 @@ function makeMicSystem(hooks = {}) {
     $('callvol')?.addEventListener('input', e => { callVol = (+e.target.value || 0) / 100; storeSet('mj-call-vol', String(callVol)); hooks.setCallVol?.(callVol); });
     document.addEventListener('pointerdown', e => {
       const p = $('sndpanel'); if (!p || p.hidden) return;
-      if (p.contains(e.target) || e.target.id === 'snd') return;
+      if (p.contains(e.target) || e.target.id === 'snd' || e.target.closest?.('#snd')) return;
       p.hidden = true;
+      $('snd')?.setAttribute('aria-expanded', 'false');
+      $('snd')?.setAttribute('aria-pressed', 'false');
     });
     $('snd')?.addEventListener('click', () => { if (!$('sndpanel')?.hidden) refreshMemoryUi(); });
     $('roster')?.addEventListener('change', onRosterEdit);
@@ -6974,7 +7002,7 @@ function hudPlay(who) {
   const lim = !o || E.s === 'draw' ? 0 : E.s === 'act' ? G.rule.s : quick(G); $('clock').hidden = !lim; if (lim) $('clock').firstChild.style.width = Math.max(0, 100 - (now-t.optT)/lim/10) + '%';
   const end = G.ph === PH.end && G.m && E?.r, film = cine(now), show = end && !film && !resHide, w0 = end && E.r.w[0], cry = $('cry');
   cry.hidden = !film || (w0 && now - t.endT < 1900); if (!cry.hidden) paintCry(E, G, who, w0, now); else { cry.className = ''; $('stage').classList.remove('flash'); document.body.classList.remove('shake'); }
-  const sortb = $('sortb'); if (sortb) { sortb.hidden = !(seated && G.ph === PH.play && E && !E.r); if (!sortb.hidden) { paintSortBtn(); placeSortBtn(); } }
+  const sortb = $('sortb'); if (sortb) { sortb.hidden = !(seated && G.ph === PH.play && E && !E.r); if (!sortb.hidden) paintSortBtn(); }
   $('back').hidden = !(end && !film && resHide); document.body.classList.toggle('cine', !!film);
   $('res').hidden = !show; const rk = end ? E.q + ok4() + (G.sh || '') : ''; if (show && resKey !== rk) { resKey = rk; drawResult(E, G, who, seated); } if (!show) resKey = '';
   armNudge();
@@ -7055,6 +7083,7 @@ $('back').onclick = () => { resHide = false; resKey = ''; hud(); };
 if ($('sortb')) $('sortb').onclick = () => { audio(); setAutoSort(!autoSort); };
 function placeSortBtn() {
   const el = $('sortb'); if (!el || el.hidden || !cam) return;
+  if (el.closest('#sndpanel')) return;
   const me = mySeat(), hid = table?.view?.hid?.[me] || []; let top = H, left = W;
   for (const id of hid) {
     const i = instOf.get(id); if (i === undefined) continue;
@@ -7282,7 +7311,7 @@ async function verifyProof(p) { try { const buf = await crypto.subtle.digest('SH
 let sides = [], sidesT = 0;
 function sideKeys(now) {
   if (now - sidesT < 300) return sides; sidesT = now; sides = [];
-  for (const id of prac ? ['pslots', 'pacts'] : ['tools', 'ready', 'auto']) { const e = $(id), w = e.offsetWidth; if (!w) continue; const l = e.offsetLeft, r = l + w; sides.push([(l + r < W ? W/2 - r : l - W/2) - 22, e.offsetTop + e.offsetHeight + 16]); }
+  for (const id of prac ? ['pslots', 'pacts'] : ['tools', 'ready']) { const e = $(id), w = e.offsetWidth; if (!w) continue; const l = e.offsetLeft, r = l + w; sides.push([(l + r < W ? W/2 - r : l - W/2) - 22, e.offsetTop + e.offsetHeight + 16]); }
   return sides;
 }
 function shuffleFrame(dist, el, th, fov, oy) { // 洗牌時整張桌子留在畫面內，且不碰到兩側按鈕
@@ -7292,7 +7321,7 @@ function shuffleFrame(dist, el, th, fov, oy) { // 洗牌時整張桌子留在畫
   const m = 18; if (quad.some(([x, y]) => x < m || x > W-m || y < 12 || y > H-10)) return false;
   const inside = (p, b) => p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3];
   const inQuad = p => { let sign = 0; for (let i = 0; i < 4; i++) { const a = quad[i], b = quad[(i+1)%4], c = (b[0]-a[0])*(p[1]-a[1]) - (b[1]-a[1])*(p[0]-a[0]); if (Math.abs(c) < 1e-4) continue; const s = c > 0 ? 1 : -1; if (!sign) sign = s; else if (s !== sign) return false; } return true; };
-  for (const id of prac ? ['pslots', 'pacts'] : ['tools', 'ready', 'auto']) {
+  for (const id of prac ? ['pslots', 'pacts'] : ['tools', 'ready']) {
     const e = $(id), w = e.offsetWidth; if (!w) continue;
     const b = [e.offsetLeft - 12, e.offsetTop - 12, e.offsetLeft + w + 12, e.offsetTop + e.offsetHeight + 12];
     if (quad.some(p => inside(p, b)) || inQuad([(b[0]+b[2])/2, (b[1]+b[3])/2])) return false;
@@ -7904,7 +7933,7 @@ function placeSeats() {
     if (rel === 2) o = -48; else if (rel) { u = rel === 1 ? 48 : -48; o = -16; } // 名牌放在桌沿外側，讓開兩側按鈕
     const th = mySeat()*Math.PI/2, v = new THREE.Vector3(u*Math.cos(th) + o*Math.sin(th), 1, -u*Math.sin(th) + o*Math.cos(th)).project(cam); let x = (v.x+1)/2*W, y = (1-v.y)/2*H;
     if (rel === 2) { // 對家名牌貼在頂欄下方，避開左右按鈕；橫式自動代打在左側，不算頂欄
-      const leftIds = ['leave', 'copy'], rightIds = ['cam', 'voice2', 'mic', 'aipower', 'snd'];
+      const leftIds = ['leave', 'copy', 'infob'], rightIds = ['mic', 'snd'];
       const topBtn = b => b && b.r > b.l && b.t < 72;
       const lefts = leftIds.map(btnBox).filter(topBtn), rights = rightIds.map(id => $(id) && !$(id).hidden ? btnBox(id) : null).filter(topBtn);
       const barB = Math.max(50, ...lefts.map(b => b.b), ...rights.map(b => b.b));
@@ -7921,7 +7950,7 @@ function placeSeats() {
       const botMax = H - (land ? h + 10 : W < 760 ? 200 : 136);
       x = num(x, w, W - w - (rel === 1 && land && !P5(table.G.ph) ? 124 : 0)); y = num(y, topMin, botMax);
       if (land && (rel === 1 || rel === 3) && (prac || hot(table.G.ph) || P5(table.G.ph))) { // 洗牌與擲骰／打牌時名牌讓開兩側按鈕
-        const pads = (prac ? [rel === 3 ? 'pslots' : 'pacts'] : hot(table.G.ph) ? (rel === 3 ? ['tools'] : ['ready', 'auto', 'meter']) : (rel === 3 ? ['playauto', 'sortb'] : [])).filter(id => $(id) && !$(id).hidden && $(id).offsetWidth).map(btnBox);
+        const pads = (prac ? [rel === 3 ? 'pslots' : 'pacts'] : hot(table.G.ph) ? (rel === 3 ? ['tools'] : ['ready', 'meter']) : (rel === 3 ? ['tingbtn'] : ['tingdock'])).filter(id => $(id) && !$(id).hidden && $(id).offsetWidth).map(btnBox);
         const hit = () => pads.some(b => x + w > b.l - 6 && x - w < b.r + 6 && y + h > b.t - 6 && y - h < b.b + 6);
         if (pads.length && hit()) {
           const span = y => { const xs = []; for (let k = 0; k < 4; k++) { const a = rim[k], b = rim[(k+1)%4]; if ((a[1]-y)*(b[1]-y) > 0) continue; const t = (y-a[1])/((b[1]-a[1]) || 1); xs.push(a[0] + (b[0]-a[0])*t); } return xs.length ? [Math.min(...xs), Math.max(...xs)] : [minX, maxX]; };
@@ -7964,7 +7993,7 @@ function hud() {
     const kb = el.querySelector('.kick'); if (kb) { kb.hidden = !kickable; kb.dataset.seat = String(i); kb.dataset.id = id || ''; } }
   hudKickDrawer(who, amHost);
   $('bot').hidden = !amHost; $('bot').disabled = !amHost || !seated || ids.length > 3; b.disabled = G.ph === 0 && ids.length < 4 && !pressed;
-  hudPlay(who); hudWash(); hudAutoPlay(); if (typeof hudTing === 'function') hudTing(); if (G.ph === PH.stir || G.ph === PH.pick) { $('mixbar').style.width = G.ph === PH.stir ? G.sr*100 + '%' : '100%'; set($('mixt'), G.ph === PH.stir ? '搓亂四張風牌' : !seated || picker(G) !== mySeat() ? (picker(G) < 0 ? '抽完了' : '輪到 ' + who(G.seats[picker(G)])) : '點一張抽位'); }
+  hudPlay(who); hudWash(); hudAutoPlay(); if (typeof hudTing === 'function') hudTing(); hudSetPlay(); if (G.ph === PH.stir || G.ph === PH.pick) { $('mixbar').style.width = G.ph === PH.stir ? G.sr*100 + '%' : '100%'; set($('mixt'), G.ph === PH.stir ? '搓亂四張風牌' : !seated || picker(G) !== mySeat() ? (picker(G) < 0 ? '抽完了' : '輪到 ' + who(G.seats[picker(G)])) : '點一張抽位'); }
   if (typeof maybeShowRoomEnd === 'function') maybeShowRoomEnd();
 }
 const askBot = i => { if (!table || (table.G.host || table.G.owner) !== table.me) return; mine.ab = [mine.ab[0]+1, i]; say({ k: 'ab', i }); sync(); };
@@ -7986,6 +8015,11 @@ function hudKickDrawer(who, amHost) {
   }
   box.replaceChildren(...rows);
   box.hidden = !rows.length;
+}
+function hudSetPlay() {
+  const box = $('setplay'); if (!box) return;
+  const any = ['sortb', 'playauto', 'autowait', 'auto', 'endroom'].some(id => $(id) && !$(id).hidden);
+  box.hidden = !any;
 }
 function hudAutoPlay() {
   const btn = $('playauto'); if (!btn) return;
@@ -8045,7 +8079,12 @@ $('bye').onclick = e => { if (e.target === $('bye')) askLeave(false); };
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('bye').hidden) askLeave(false); if (e.key === 'Escape' && $('kickask') && !$('kickask').hidden) askKick(false); });
 $('cam').onclick = () => { topView = !topView; $('cam').textContent = topView ? '入座' : '俯視'; };
 if (typeof bindSummaryUi === 'function') bindSummaryUi();
-function toggleMasterSound() { sound = !sound; $('snd').textContent = sound ? '聲音開' : '聲音關'; $('snd').setAttribute('aria-pressed', sound); if ($('sndmaster')) { $('sndmaster').textContent = sound ? '聲音開' : '聲音關'; $('sndmaster').setAttribute('aria-pressed', sound); } audio(); if (!sound) { voiceQ.length = 0; stopVoice(true); } }
+function toggleMasterSound() { sound = !sound; if ($('sndmaster')) { $('sndmaster').textContent = sound ? '聲音開' : '聲音關'; $('sndmaster').setAttribute('aria-pressed', sound); } audio(); if (!sound) { voiceQ.length = 0; stopVoice(true); } }
+function setHudMenu(on) {
+  const p = $('sndpanel'), b = $('snd'); if (!p) return;
+  p.hidden = !on;
+  if (b) { b.setAttribute('aria-expanded', on ? 'true' : 'false'); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+}
 $('copy').onclick = async () => { const t = table; try { await navigator.clipboard.writeText(t.code); t.note = '桌號複製好了，朋友在大廳輸入就能入座。'; } catch { t.note = `桌號是 ${t.code}，請朋友在大廳輸入。`; } t.noteT = performance.now(); hud(); };
 $('open').onclick = () => { audio(); kickNotice = ''; const u = crypto.getRandomValues(new Uint16Array(1))[0]; enter(String(1000 + u % 9000), true); };
 $('joinf').onsubmit = e => { e.preventDefault(); audio(); kickNotice = ''; const c = $('code').value.replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0)-65248)).replace(/\D/g, ''); if (c.length === 4) enter(c, false); else { $('net').textContent = '桌號是四個數字。'; $('code').focus(); } };
@@ -8191,7 +8230,7 @@ function tingEnsureDom() {
     }
     if (!$('tingdock')) {
       const dock = document.createElement('div'); dock.id = 'tingdock'; dock.hidden = true;
-      dock.innerHTML = '<div id="tingwait" role="status"></div><button type="button" id="autowait" aria-pressed="false" title="聽牌時自動打出摸牌"><span class="awlab">自動等胡</span><span class="awsw" aria-hidden="true"><i></i></span><span class="awst">OFF</span></button>';
+      dock.innerHTML = '<div id="tingwait" role="status"></div>';
       $('room').append(dock);
     }
   }
@@ -8222,6 +8261,7 @@ function hudTing() {
   const showUi = play && tingLocalReady();
   ui.hidden = !showUi || (!info.hint && !info.selected);
   dock.hidden = !showUi || tingRoundOver() || !(info.tenpai || (tingSession && info.myTurn));
+  const waitOn = showUi && !tingRoundOver() && (info.tenpai || tingSession);
   if (btn) {
     btn.hidden = !info.hint;
     btn.setAttribute('aria-pressed', info.hint && tingPanelOpen ? 'true' : 'false');
@@ -8249,6 +8289,7 @@ function hudTing() {
   const waitEl = $('tingwait'), sw = $('autowait');
   if (waitEl) waitEl.textContent = info.tenpai ? formatTenpaiSummary(info.waits) : '';
   if (sw) {
+    sw.hidden = !waitOn;
     sw.setAttribute('aria-pressed', tingAutoWait ? 'true' : 'false');
     sw.title = tingAutoWait ? '自動等胡已開啟' : '聽牌時自動打出摸牌';
     if (!sw.querySelector('.awsw')) sw.innerHTML = '<span class="awlab">自動等胡</span><span class="awsw" aria-hidden="true"><i></i></span><span class="awst">OFF</span>';
@@ -8273,7 +8314,7 @@ function placeTingHud() {
   const dock = $('tingdock');
   if (dock && !dock.hidden) {
     dock.style.top = 'auto'; dock.style.right = ''; dock.style.bottom = '';
-    const blockers = ['bar', 'playauto', 'sortb', 'seat0', 'seat1', 'seat2', 'seat3', 'tingbtn', 'tingpanel']
+    const blockers = ['bar', 'seat0', 'seat1', 'seat2', 'seat3', 'tingbtn', 'tingpanel']
       .map(id => tingBox($(id))).filter(Boolean);
     for (let n = 0; n < 12; n++) {
       const box = tingBox(dock); if (!box) break;
@@ -8294,7 +8335,7 @@ function placeTingHud() {
   const panel = $('tingpanel');
   if (panel && !panel.hidden) {
     panel.style.top = ''; panel.style.bottom = ''; panel.style.left = '';
-    const blockers = ['playauto', 'sortb', 'tingbtn', 'bar', 'seat0', 'seat1', 'seat2', 'seat3']
+    const blockers = ['tingbtn', 'bar', 'seat0', 'seat1', 'seat2', 'seat3']
       .map(id => tingBox($(id))).filter(Boolean);
     for (let n = 0; n < 8; n++) {
       const box = tingBox(panel); if (!box) break;

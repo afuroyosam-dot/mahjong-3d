@@ -75,7 +75,7 @@ function tingEnsureDom() {
     }
     if (!$('tingdock')) {
       const dock = document.createElement('div'); dock.id = 'tingdock'; dock.hidden = true;
-      dock.innerHTML = '<div id="tingwait" role="status"></div><button type="button" id="autowait" aria-pressed="false" title="聽牌時自動打出摸牌"><span class="awlab">自動等胡</span><span class="awsw" aria-hidden="true"><i></i></span><span class="awst">OFF</span></button>';
+      dock.innerHTML = '<div id="tingwait" role="status"></div>';
       $('room').append(dock);
     }
   }
@@ -106,6 +106,7 @@ function hudTing() {
   const showUi = play && tingLocalReady();
   ui.hidden = !showUi || (!info.hint && !info.selected);
   dock.hidden = !showUi || tingRoundOver() || !(info.tenpai || (tingSession && info.myTurn));
+  const waitOn = showUi && !tingRoundOver() && (info.tenpai || tingSession);
   if (btn) {
     btn.hidden = !info.hint;
     btn.setAttribute('aria-pressed', info.hint && tingPanelOpen ? 'true' : 'false');
@@ -133,6 +134,7 @@ function hudTing() {
   const waitEl = $('tingwait'), sw = $('autowait');
   if (waitEl) waitEl.textContent = info.tenpai ? formatTenpaiSummary(info.waits) : '';
   if (sw) {
+    sw.hidden = !waitOn;
     sw.setAttribute('aria-pressed', tingAutoWait ? 'true' : 'false');
     sw.title = tingAutoWait ? '自動等胡已開啟' : '聽牌時自動打出摸牌';
     if (!sw.querySelector('.awsw')) sw.innerHTML = '<span class="awlab">自動等胡</span><span class="awsw" aria-hidden="true"><i></i></span><span class="awst">OFF</span>';
@@ -157,7 +159,7 @@ function placeTingHud() {
   const dock = $('tingdock');
   if (dock && !dock.hidden) {
     dock.style.top = 'auto'; dock.style.right = ''; dock.style.bottom = '';
-    const blockers = ['bar', 'playauto', 'sortb', 'seat0', 'seat1', 'seat2', 'seat3', 'tingbtn', 'tingpanel']
+    const blockers = ['bar', 'seat0', 'seat1', 'seat2', 'seat3', 'tingbtn', 'tingpanel']
       .map(id => tingBox($(id))).filter(Boolean);
     for (let n = 0; n < 12; n++) {
       const box = tingBox(dock); if (!box) break;
@@ -178,7 +180,7 @@ function placeTingHud() {
   const panel = $('tingpanel');
   if (panel && !panel.hidden) {
     panel.style.top = ''; panel.style.bottom = ''; panel.style.left = '';
-    const blockers = ['playauto', 'sortb', 'tingbtn', 'bar', 'seat0', 'seat1', 'seat2', 'seat3']
+    const blockers = ['tingbtn', 'bar', 'seat0', 'seat1', 'seat2', 'seat3']
       .map(id => tingBox($(id))).filter(Boolean);
     for (let n = 0; n < 8; n++) {
       const box = tingBox(panel); if (!box) break;

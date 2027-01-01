@@ -73,16 +73,24 @@ async function enterPlay(page, name) {
   for (let n = 0; n < 220; n++) {
     const st = await page.evaluate(() => {
       const b = document.getElementById('ready');
+      const wrap = document.getElementById('auto');
       const auto = document.getElementById('autob');
       return {
         ph: window.mj?.table?.G?.ph,
         ready: b && !b.hidden && !b.disabled ? b.textContent : '',
-        auto: !!(auto && !auto.hidden && auto.getAttribute('aria-pressed') !== 'true')
+        auto: !!(wrap && !wrap.hidden && auto && auto.getAttribute('aria-pressed') !== 'true')
       };
     });
     if (st.ph === 13) return;
-    if (st.auto) { try { await tapEl(page, '#autob'); } catch {} }
+    if (st.auto) {
+      try { await page.evaluate(() => window.claude?.table?.send({ k: 'au', on: 1 })); } catch {}
+    }
     if (/開始洗牌|砌牌|洗好了/.test(st.ready)) { try { await tapEl(page, '#ready'); } catch {} }
+    await page.evaluate(() => {
+      const t = window.mj?.table; if (!t || t.G.ph !== 11) return;
+      const me = t.G.seats.indexOf(t.me);
+      if (t.G.ds === me && !t.G.dv) window.claude?.table?.send({ k: 'dice', v: [0, 12, 40, -90, Date.now()] });
+    }).catch(() => {});
     await nap(180);
   }
   throw new Error('未能進入打牌');
@@ -172,15 +180,15 @@ async function runViewport(browser, vp, tag) {
   assert.match(wait.switchText, /自動等胡/, tag + ' 應顯示自動等胡開關');
   assert.match(wait.switchText, /OFF/, tag + ' 預設關閉');
   if (tag !== 'rot') {
-    await assertNoOverlap(page, '#tingdock', ['#bar', '#playauto', '#sortb', '#seat0', '#seat1', '#seat2', '#seat3', '#acts', '#tingbtn']);
+    await assertNoOverlap(page, '#tingdock', ['#bar', '#seat0', '#seat1', '#seat2', '#seat3', '#acts', '#tingbtn']);
   }
   await page.evaluate(({ hand17, pub }) => {
     window.mj.setTingPreview({ hand: hand17, melds: [], publicCounts: pub, myTurn: true, selectedKind: 27 });
   }, { hand17, pub });
   await nap(120);
   if (tag !== 'rot') {
-    await assertNoOverlap(page, '#tingbtn', ['#sortb', '#playauto', '#seat0', '#bar']);
-    await assertNoOverlap(page, '#tingpanel', ['#playauto', '#sortb', '#tingbtn', '#bar']);
+    await assertNoOverlap(page, '#tingbtn', ['#seat0', '#bar']);
+    await assertNoOverlap(page, '#tingpanel', ['#tingbtn', '#bar']);
   }
   await page.evaluate(({ hand16, pub }) => {
     window.mj.setTingPreview({ hand: hand16, melds: [], publicCounts: pub, myTurn: false, selectedKind: -1 });
@@ -188,7 +196,9 @@ async function runViewport(browser, vp, tag) {
   await nap(80);
   await shot(page, `ting-autowait-${tag}`);
 
-  await tapEl(page, '#autowait');
+  if (await page.$eval('#sndpanel', el => el.hidden)) await page.click('#snd');
+  await page.waitForFunction(() => !document.getElementById('sndpanel')?.hidden && !document.getElementById('autowait')?.hidden, { timeout: 4000 });
+  await page.$eval('#autowait', el => { el.scrollIntoView({ block: 'center' }); el.click(); });
   await nap(120);
   const on = await page.evaluate(() => window.mj.ting());
   assert.equal(on.autoWait, true, tag + ' 應可打開自動等胡');

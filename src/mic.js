@@ -391,7 +391,16 @@ export function makeMicSystem(hooks = {}) {
     $('snd')?.addEventListener('click', e => {
       e.preventDefault();
       const p = $('sndpanel'); if (!p) return;
-      p.hidden = !p.hidden;
+      const on = p.hidden;
+      p.hidden = !on;
+      $('snd')?.setAttribute('aria-expanded', on ? 'true' : 'false');
+      $('snd')?.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    $('setclose')?.addEventListener('click', () => {
+      const p = $('sndpanel'); if (!p) return;
+      p.hidden = true;
+      $('snd')?.setAttribute('aria-expanded', 'false');
+      $('snd')?.setAttribute('aria-pressed', 'false');
     });
     $('sndmaster')?.addEventListener('click', () => hooks.toggleSound?.());
     $('micmode')?.addEventListener('click', () => setPtt(!ptt));
@@ -431,8 +440,10 @@ export function makeMicSystem(hooks = {}) {
     $('callvol')?.addEventListener('input', e => { callVol = (+e.target.value || 0) / 100; storeSet('mj-call-vol', String(callVol)); hooks.setCallVol?.(callVol); });
     document.addEventListener('pointerdown', e => {
       const p = $('sndpanel'); if (!p || p.hidden) return;
-      if (p.contains(e.target) || e.target.id === 'snd') return;
+      if (p.contains(e.target) || e.target.id === 'snd' || e.target.closest?.('#snd')) return;
       p.hidden = true;
+      $('snd')?.setAttribute('aria-expanded', 'false');
+      $('snd')?.setAttribute('aria-pressed', 'false');
     });
     $('snd')?.addEventListener('click', () => { if (!$('sndpanel')?.hidden) refreshMemoryUi(); });
     $('roster')?.addEventListener('change', onRosterEdit);

@@ -103,6 +103,8 @@ try {
 
   await waitUntil(page, () => !document.getElementById('playauto')?.hidden, 25000, '應出現自動代打');
   assert.equal(await visibleKick(page), 0, '打牌時桌面名牌不可出現踢人 ×');
+  await page.click('#snd');
+  await page.waitForFunction(() => !document.getElementById('sndpanel')?.hidden, { timeout: 4000 });
   assert.equal(await page.$eval('#playauto', el => el.textContent.trim()), '自動代打off', '關閉時應顯示自動代打off');
   await page.$eval('#playauto', el => el.click());
   await waitUntil(page, () => document.getElementById('playauto')?.textContent.trim() === '自動代打on', 4000, '開啟後應顯示自動代打on');
@@ -110,7 +112,7 @@ try {
   await waitUntil(page, () => document.getElementById('playauto')?.textContent.trim() === '自動代打off', 4000, '關閉後應顯示自動代打off');
 
   const overlap = await page.evaluate(() => {
-    const btn = document.getElementById('playauto');
+    const btn = document.getElementById('snd');
     const br = btn.getBoundingClientRect();
     const seats = [...document.querySelectorAll('#seats .seat')].map(el => el.getBoundingClientRect());
     const kicks = [...document.querySelectorAll('#seats .kick')].some(el => {
@@ -121,8 +123,8 @@ try {
     return { kicks, hit, btn: { l: br.left, t: br.top, r: br.right, b: br.bottom, w: br.width, h: br.height } };
   });
   assert.equal(overlap.kicks, false, '打牌時不可再看到紅色 ×');
-  assert.equal(overlap.hit, false, '自動代打不可被座位名牌擋住');
-  assert.ok(overlap.btn.w > 8 && overlap.btn.h > 8, '自動代打應看得到');
+  assert.equal(overlap.hit, false, '設定鈕不可被座位名牌擋住');
+  assert.ok(overlap.btn.w > 8 && overlap.btn.h > 8, '設定鈕應看得到');
 
   console.log('live ui browser ok');
 } catch (e) {

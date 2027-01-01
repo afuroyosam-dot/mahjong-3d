@@ -146,7 +146,7 @@ async function runView(browser, viewport, name, useTouch) {
 
   // 先停代搓，確認手動拖曳仍能推動牌
   const autoOn = await page.$eval('#autob', el => el.getAttribute('aria-pressed') === 'true').catch(() => false);
-  if (autoOn) { await tapEl(page, '#autob'); await nap(250); }
+  if (autoOn) { await page.$eval('#autob', el => el.click()); await nap(250); }
   const washBefore = await poseSum(page);
   assert.equal(washBefore.hit, 'view', name + ' 洗牌時桌心要點得到畫布');
   let washDuring = null;
@@ -161,7 +161,7 @@ async function runView(browser, viewport, name, useTouch) {
   const moved = Math.hypot(washAfter.x - washBefore.x, washAfter.z - washBefore.z);
   assert.ok(moved > 8, name + ' 手動洗牌後牌位應改變，moved=' + moved.toFixed(1));
 
-  await tapEl(page, '#autob');
+  await page.$eval('#autob', el => el.click());
   await nap(200);
   const autoPressed = await page.$eval('#autob', el => el.getAttribute('aria-pressed'));
   assert.equal(autoPressed, 'true', name + ' 自動代搓應能打開');
