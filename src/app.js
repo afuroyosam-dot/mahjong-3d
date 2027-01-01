@@ -1731,44 +1731,86 @@ const stats0 = G => { if (G.ph === PH.wash) { G.st = [0, 0, 0]; hitSeen = 0; } }
 /* ---------- 聲音：牌撞牌 ---------- */
 let ac, nz;
 let micSys = null;
+let sfxLive = 0, audioUnlocked = false;
+const audioRetry = makeRetryQueue();
 function syncAudioSession() {
   applyAudioSession(desiredAudioSessionType(!!micSys?.capturing));
 }
-function audio() {
+function fillNoise(ctx) {
+  nz = ctx.createBuffer(1, 2400, ctx.sampleRate);
+  const d = nz.getChannelData(0);
+  let s = 11;
+  for (let i = 0; i < d.length; i++) { s = s*16807 % 2147483647; d[i] = (s/1073741823-1)*Math.exp(-i/260); }
+}
+function recoverSharedContext(ctx) {
+  return recoverAudioContext(ctx || ac).then(ok => {
+    if (ok || (ctx || ac)?.state === 'running') { warmVoices(); flushAudioRetries(); }
+    return ok;
+  });
+}
+function flushAudioRetries() {
+  if (!sound || playbackBlocked(ac)) return;
+  const jobs = takeRetries(audioRetry);
+  let clackJob = null;
+  for (const job of jobs) {
+    if (job.kind === 'clack') clackJob = job;
+    else if (job.kind === 'voice') voiceQ.push(job.preview ? { pack: job.pack, clip: job.clip, preview: true } : [job.pack, job.clip, job.fallback || '']);
+  }
+  if (voiceQ.length) {
+    trimVoiceQueue(voiceQ, ROOM_VOICE_QUEUE_MAX);
+    drainVoice();
+  }
+  if (clackJob) clack(clackJob.n, clackJob.loud);
+}
+function audio(gesture) {
   try {
     syncAudioSession();
-    if (ac) {
-      bindAudioContextRecovery(ac);
-      if (audioNeedsResume(ac.state) || ac.state !== 'running') recoverAudioContext(ac);
-      else ac.resume?.();
-      warmVoices();
-      return;
+    const Ctor = audioContextCtor(window);
+    if (!Ctor) return ac;
+    if (!ac || ac.state === 'closed') {
+      ac = new Ctor();
+      fillNoise(ac);
     }
-    ac = new AudioContext();
-    bindAudioContextRecovery(ac);
-    nz = ac.createBuffer(1, 2400, ac.sampleRate);
-    const d = nz.getChannelData(0);
-    let s = 11;
-    for (let i = 0; i < d.length; i++) { s = s*16807 % 2147483647; d[i] = (s/1073741823-1)*Math.exp(-i/260); }
-    recoverAudioContext(ac);
-    warmVoices();
-  } catch {}
+    ac.__mjOnRecovered = flushAudioRetries;
+    bindAudioContextRecovery(ac, recoverSharedContext);
+    if (gesture && (!audioUnlocked || playbackBlocked(ac))) playSilentUnlock(ac);
+    if (gesture) audioUnlocked = true;
+    if (audioNeedsResume(ac.state) || ac.state !== 'running') recoverSharedContext(ac);
+    else if (!vWarm) warmVoices();
+    return ac;
+  } catch { return ac; }
 }
-function unlockAudioGesture() { audio(); voiceWatchdog(performance.now()); }
+function unlockAudioGesture() { audio(true); voiceWatchdog(performance.now()); }
+function resumeAudioSoon() {
+  if (typeof document !== 'undefined' && document.hidden) return;
+  audio(false);
+  voiceWatchdog(performance.now());
+}
 addEventListener('pointerdown', unlockAudioGesture, true);
 addEventListener('touchstart', unlockAudioGesture, true);
 addEventListener('keydown', unlockAudioGesture, true);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) unlockAudioGesture(); });
-bindRouteRecovery(() => { if (!document.hidden) unlockAudioGesture(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) resumeAudioSoon(); });
+addEventListener('focus', resumeAudioSoon);
+addEventListener('pageshow', resumeAudioSoon);
+bindRouteRecovery(() => { if (!document.hidden) resumeAudioSoon(); });
+try { applyAudioSession(AUDIO_SESSION_PLAYBACK); } catch {}
 let clackAt = 0;
 let duckGame = false, callVol = 1, chatVol = 1;
 function gameGain() { return calloutGain(sound, callVol, duckGame) * capturePlaybackGain(!!micSys?.capturing); }
 function clack(n, loud) {
-  if (!sound || !ac) return;
+  if (!sound) return;
+  if (!ac) audio(false);
+  if (!ac) return;
+  if (playbackBlocked(ac)) {
+    enqueueRetry(audioRetry, { kind: 'clack', n, loud });
+    recoverSharedContext(ac);
+    return;
+  }
+  if (!canStartSfx(sfxLive, isMobile())) return;
   const t = ac.currentTime; if (t - clackAt < (isMobile() ? 0.04 : 0.028)) return; clackAt = t;
   n = Math.min(isMobile() ? 3 : 4, n);
   for (let i = 0; i < n; i++) { const a = t + i*.011, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), v = (hitSeen*31 + i*57) % 100/100;
-    s.buffer = nz; s.playbackRate.value = .8 + v*.7; f.type = 'bandpass'; f.frequency.value = 1700 + v*2300; f.Q.value = 3.2; g.gain.value = gameGain() * (.12 + num(loud, 0, 1)*.8)/Math.sqrt(n); s.connect(f).connect(g).connect(ac.destination); s.start(a); s.onended = () => { try { s.disconnect(); f.disconnect(); g.disconnect(); } catch {} }; }
+    s.buffer = nz; s.playbackRate.value = .8 + v*.7; f.type = 'bandpass'; f.frequency.value = 1700 + v*2300; f.Q.value = 3.2; g.gain.value = gameGain() * (.12 + num(loud, 0, 1)*.8)/Math.sqrt(n); s.connect(f).connect(g).connect(ac.destination); sfxLive++; s.start(a); s.onended = () => { sfxLive = Math.max(0, sfxLive - 1); try { s.disconnect(); f.disconnect(); g.disconnect(); } catch {} }; }
 }
 
 /* ---------- 語音：打牌、吃碰槓、補花、胡牌 ---------- */
@@ -1783,7 +1825,7 @@ window.__mjVoice = voiceMode;
 let voiceReady = false, voicePrev = null, voiceBusy = false, vSrc = null, vGain = null, vHtml = null, vWarm = 0, vClip = '';
 const voicePlay = makeVoicePlayState();
 let voiceWatchTimer = 0;
-const voiceQ = [], vBuf = new Map(), vWait = new Map();
+const voiceQ = [], vBuf = new Map(), vWait = new Map(), vRaw = new Map();
 const phaseVoiceTrack = makePhaseVoiceTracker();
 const roomVoiceTrack = makeRoomVoiceTracker();
 const tileClip = k => k < 0 || k > 33 ? '' : k < 9 ? 'm' + (k + 1) : k < 18 ? 'p' + (k - 8) : k < 27 ? 's' + (k - 17) : 'z' + (k - 26);
@@ -1830,18 +1872,42 @@ function playLocalVoicePreview(pack) {
   playVoiceClip(pack, 'hello', true);
 }
 function warmVoices() {
-  if (vWarm || voiceMode === 'off') return; vWarm = 1;
+  if (voiceMode === 'off') return;
   const packs = voiceMode === 'auto' ? VOICE_IDS : [voiceMode];
-  for (const p of packs) for (const c of ['m1', 'pon', 'hu', 'hello', 'zimo', 'chi', 'kong', 'bh_manguan', 'bh_dasanyuan', 'bh_qingyise', 'ph_seat', 'ph_wash', 'ph_gather', 'ph_dice', 'ph_deal', 'ph_draw_game', 'ph_next_round', 'ph_add_bot', 'ph_start_seat', 'ph_stir_winds', 'ph_tap_wash']) loadVoice(p, c);
+  const clips = ['m1', 'pon', 'hu', 'hello', 'zimo', 'chi', 'kong', 'bh_manguan', 'bh_dasanyuan', 'bh_qingyise', 'ph_seat', 'ph_wash', 'ph_gather', 'ph_dice', 'ph_deal', 'ph_draw_game', 'ph_next_round', 'ph_add_bot', 'ph_start_seat', 'ph_stir_winds', 'ph_tap_wash'];
+  if (!vWarm) {
+    vWarm = 1;
+    const kick = () => { for (const p of packs) for (const c of clips) loadVoice(p, c); };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(kick, { timeout: 800 });
+    else setTimeout(kick, 0);
+    return;
+  }
+  if (!ac) return;
+  for (const p of packs) for (const c of clips) {
+    const key = p + '/' + c;
+    if (vRaw.has(key) && !isDecodedBuffer(vBuf.get(key))) loadVoice(p, c);
+  }
 }
 function loadVoice(pack, clip) {
   const key = pack + '/' + clip;
-  if (vBuf.has(key)) return Promise.resolve(vBuf.get(key));
+  if (isDecodedBuffer(vBuf.get(key))) return Promise.resolve(vBuf.get(key));
   if (vWait.has(key)) return vWait.get(key);
-  const job = fetch(voiceUrl(pack, clip)).then(r => { if (!r.ok) throw new Error('voice'); return r.arrayBuffer(); }).then(async raw => {
-    if (ac) try { const buf = await new Promise((ok, bad) => { const p = ac.decodeAudioData(raw.slice(0), ok, bad); if (p && p.then) p.then(ok, bad); }); vBuf.set(key, buf); return buf; } catch {}
-    const url = URL.createObjectURL(new Blob([raw], { type: 'audio/mpeg' })); vBuf.set(key, url); return url;
-  }).catch(() => null).finally(() => vWait.delete(key));
+  const job = (async () => {
+    let raw = vRaw.get(key);
+    if (!raw) {
+      const r = await fetch(voiceUrl(pack, clip));
+      if (!r.ok) throw new Error('voice');
+      raw = await r.arrayBuffer();
+      vRaw.set(key, raw);
+    }
+    if (!ac) audio(false);
+    if (ac && playbackBlocked(ac)) await recoverAudioContext(ac);
+    if (ac) {
+      const buf = await decodeAudioBytes(ac, raw);
+      if (buf) { vBuf.set(key, buf); return buf; }
+    }
+    return null;
+  })().catch(() => null).finally(() => vWait.delete(key));
   vWait.set(key, job); return job;
 }
 function stopVoice(hard) {
@@ -1879,57 +1945,70 @@ function speakZh(text) {
     speechSynthesis.speak(u);
   } catch { voiceBusy = false; vClip = ''; micSys?.noteGameVoice(false); drainVoice(); }
 }
+function playDecodedClip(buf) {
+  const src = ac.createBufferSource(), g = ac.createGain();
+  src.buffer = buf; g.gain.value = gameGain(); src.connect(g).connect(ac.destination); src.start();
+  vSrc = src; vGain = g;
+  armVoiceWatch(buf.duration);
+  src.onended = () => { if (vSrc === src) { vSrc = vGain = null; voiceBusy = false; vClip = ''; voicePlayFinish(voicePlay, voicePlay.gen); micSys?.noteGameVoice(false); drainVoice(); } };
+}
+function queueVoiceRetry(pack, clip, preview, fallback) {
+  enqueueRetry(audioRetry, { kind: 'voice', pack, clip, preview: !!preview, fallback: fallback || '' });
+}
 async function playVoiceClip(pack, clip, preview, fallback) {
   if (!pack && !fallback) return;
   if (!preview && (!sound || voiceMode === 'off')) return;
   if (preview && !sound) return;
-  audio();
+  audio(false);
   stopVoice(false);
   voiceBusy = true; vClip = clip || 'tts';
   armVoiceWatch(1.6);
   micSys?.noteGameVoice(true, clip);
-  const data = pack && clip ? await Promise.race([loadVoice(pack, clip), new Promise(ok => setTimeout(() => ok(null), VOICE_LOAD_TIMEOUT_MS))]) : null;
-  if (!data) {
+  if (ac && playbackBlocked(ac)) await recoverAudioContext(ac);
+  if (!ac || playbackBlocked(ac)) {
+    queueVoiceRetry(pack, clip, preview, fallback);
+    voiceBusy = false; vClip = ''; voicePlayFinish(voicePlay, voicePlay.gen); micSys?.noteGameVoice(false);
+    return;
+  }
+  let data = pack && clip ? await Promise.race([loadVoice(pack, clip), new Promise(ok => setTimeout(() => ok(null), VOICE_LOAD_TIMEOUT_MS))]) : null;
+  if (!isDecodedBuffer(data) && pack && clip) data = await loadVoice(pack, clip);
+  if (!isDecodedBuffer(data)) {
     if (fallback) { speakZh(fallback); return; }
+    if (pack && clip && vRaw.has(pack + '/' + clip)) queueVoiceRetry(pack, clip, preview, fallback);
     voiceBusy = false; vClip = ''; micSys?.noteGameVoice(false); drainVoice(); return;
   }
   if (!preview && (!sound || voiceMode === 'off')) { voiceBusy = false; vClip = ''; micSys?.noteGameVoice(false); drainVoice(); return; }
-  if (ac && data && typeof data !== 'string' && data.duration) {
-    try {
-      if (audioNeedsResume(ac.state)) recoverAudioContext(ac);
-      const src = ac.createBufferSource(), g = ac.createGain();
-      src.buffer = data; g.gain.value = gameGain(); src.connect(g).connect(ac.destination); src.start();
-      vSrc = src; vGain = g;
-      armVoiceWatch(data.duration);
-      src.onended = () => { if (vSrc === src) { vSrc = vGain = null; voiceBusy = false; vClip = ''; voicePlayFinish(voicePlay, voicePlay.gen); micSys?.noteGameVoice(false); drainVoice(); } };
-      return;
-    } catch {}
+  if (ac && playbackBlocked(ac)) await recoverAudioContext(ac);
+  if (ac && !playbackBlocked(ac) && isDecodedBuffer(data)) {
+    try { playDecodedClip(data); return; } catch {}
   }
-  const url = typeof data === 'string' ? data : voiceUrl(pack, clip);
-  if (ac) {
-    try {
-      if (audioNeedsResume(ac.state)) await recoverAudioContext(ac);
-      const raw = await fetch(url).then(r => { if (!r.ok) throw new Error('voice'); return r.arrayBuffer(); });
-      const buf = await new Promise((ok, bad) => { const p = ac.decodeAudioData(raw.slice(0), ok, bad); if (p && p.then) p.then(ok, bad); });
-      if (buf?.duration) {
-        const src = ac.createBufferSource(), g = ac.createGain();
-        src.buffer = buf; g.gain.value = gameGain(); src.connect(g).connect(ac.destination); src.start();
-        vSrc = src; vGain = g;
-        armVoiceWatch(buf.duration);
-        src.onended = () => { if (vSrc === src) { vSrc = vGain = null; voiceBusy = false; vClip = ''; voicePlayFinish(voicePlay, voicePlay.gen); micSys?.noteGameVoice(false); drainVoice(); } };
-        return;
-      }
-    } catch {}
+  if (!ac || playbackBlocked(ac)) {
+    queueVoiceRetry(pack, clip, preview, fallback);
+    voiceBusy = false; vClip = ''; voicePlayFinish(voicePlay, voicePlay.gen); micSys?.noteGameVoice(false);
+    return;
   }
-  try { const a = new Audio(url); a.volume = gameGain(); vHtml = a; a.onended = a.onerror = a.onabort = () => { if (vHtml === a) { vHtml = null; voiceBusy = false; vClip = ''; voicePlayFinish(voicePlay, voicePlay.gen); micSys?.noteGameVoice(false); drainVoice(); } }; await a.play(); armVoiceWatch(a.duration); }
-  catch { voiceBusy = false; vClip = ''; voicePlayFinish(voicePlay, voicePlay.gen); micSys?.noteGameVoice(false); drainVoice(); }
+  const url = voiceUrl(pack, clip);
+  try {
+    const a = new Audio(url);
+    a.playsInline = true;
+    a.setAttribute?.('playsinline', '');
+    a.volume = htmlAudioVolume(gameGain());
+    vHtml = a;
+    a.onended = a.onerror = a.onabort = () => { if (vHtml === a) { vHtml = null; voiceBusy = false; vClip = ''; voicePlayFinish(voicePlay, voicePlay.gen); micSys?.noteGameVoice(false); drainVoice(); } };
+    await a.play();
+    armVoiceWatch(a.duration);
+  } catch { voiceBusy = false; vClip = ''; voicePlayFinish(voicePlay, voicePlay.gen); micSys?.noteGameVoice(false); drainVoice(); }
 }
 function drainVoice() {
   if (voiceBusy || !voiceQ.length) return;
+  if (ac && playbackBlocked(ac)) {
+    recoverSharedContext(ac);
+    return;
+  }
   const item = voiceQ.shift();
   if (Array.isArray(item)) playVoiceClip(item[0], item[1], false, item[2]);
   else if (item && item.text) { stopVoice(false); speakZh(item.text); }
-  else if (item) playVoiceClip(item.pack, item.clip, false, item.fallback);
+  else if (item) playVoiceClip(item.pack, item.clip, !!item.preview, item.fallback);
 }
 function cueVoice(cues, seat, clip) {
   const pack = packForSeat(seat); if (pack && clip) cues.push([pack, clip]);
@@ -1943,7 +2022,7 @@ function queueRoomCues(cues) {
     if (c.clip) voiceQ.push([pack, c.clip, c.text || ROOM_VOICE_FALLBACK[c.clip] || '']);
     else if (c.text) voiceQ.push({ text: c.text });
   }
-  if (voiceQ.length > 8) voiceQ.splice(0, voiceQ.length - 8);
+  trimVoiceQueue(voiceQ, ROOM_VOICE_QUEUE_MAX);
   drainVoice();
 }
 function roomSeatSnap() {
@@ -1967,8 +2046,8 @@ function hearPhase() {
   const cues = [], pack = myVoicePack();
   for (const clip of clips) if (clip) cues.push([pack, clip, ROOM_VOICE_FALLBACK[clip] || '']);
   if (!cues.length) return;
-  if (voiceBusy && isUrgentVoice(vClip)) { voiceQ.push(...cues); if (voiceQ.length > 8) voiceQ.splice(0, voiceQ.length - 8); return; }
-  voiceQ.push(...cues); if (voiceQ.length > 8) voiceQ.splice(0, voiceQ.length - 8);
+  if (voiceBusy && isUrgentVoice(vClip)) { voiceQ.push(...cues); trimVoiceQueue(voiceQ, ROOM_VOICE_QUEUE_MAX); return; }
+  voiceQ.push(...cues); trimVoiceQueue(voiceQ, ROOM_VOICE_QUEUE_MAX);
   drainVoice();
 }
 function hearTable() {
@@ -1992,8 +2071,15 @@ function hearTable() {
     if (snap.fx > prev.fx) cueVoice(cues, snap.fxSeat, 'flower');
   }
   if (!cues.length) return;
-  if (voiceBusy) { stopVoice(false); voiceQ.length = 0; }
-  voiceQ.push(...cues); if (voiceQ.length > 3) voiceQ.splice(0, voiceQ.length - 3);
+  const incoming = clipOfVoiceItem(cues[0]);
+  if (voiceBusy && !shouldInterruptVoice(vClip, incoming)) {
+    voiceQ.push(...cues); trimVoiceQueue(voiceQ, TABLE_VOICE_QUEUE_MAX); return;
+  }
+  if (voiceBusy) stopVoice(false);
+  const kept = voiceQ.filter(item => isUrgentClip(clipOfVoiceItem(item)));
+  voiceQ.length = 0;
+  voiceQ.push(...kept, ...cues);
+  trimVoiceQueue(voiceQ, TABLE_VOICE_QUEUE_MAX);
   drainVoice();
 }
 
@@ -2252,7 +2338,7 @@ $('bye').onclick = e => { if (e.target === $('bye')) askLeave(false); };
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('bye').hidden) askLeave(false); if (e.key === 'Escape' && $('kickask') && !$('kickask').hidden) askKick(false); });
 $('cam').onclick = () => { topView = !topView; $('cam').textContent = topView ? '入座' : '俯視'; };
 if (typeof bindSummaryUi === 'function') bindSummaryUi();
-function toggleMasterSound() { sound = !sound; if ($('sndmaster')) { $('sndmaster').textContent = sound ? '聲音開' : '聲音關'; $('sndmaster').setAttribute('aria-pressed', sound); } audio(); if (!sound) { voiceQ.length = 0; stopVoice(true); } }
+function toggleMasterSound() { sound = !sound; if ($('sndmaster')) { $('sndmaster').textContent = sound ? '聲音開' : '聲音關'; $('sndmaster').setAttribute('aria-pressed', sound); } audio(true); if (!sound) { voiceQ.length = 0; takeRetries(audioRetry); stopVoice(true); } else flushAudioRetries(); }
 function setHudMenu(on) {
   const p = $('sndpanel'), b = $('snd'); if (!p) return;
   p.hidden = !on;
@@ -2275,8 +2361,8 @@ micSys = makeMicSystem({
   memoryPref: (mem, memOn) => window.claude?.table?.memoryPref?.(mem, memOn),
   memoryWipe: mem => window.claude?.table?.memoryWipe?.(mem),
   localSeat: () => localSeat(),
-  getAudioContext: () => ac,
-  unlockAudio: () => audio(),
+  getAudioContext: () => { if (!ac || ac.state === 'closed') audio(false); return ac; },
+  unlockAudio: () => audio(audioUnlocked),
   toggleSound: () => toggleMasterSound(),
   setDuck: on => { duckGame = !!on; if (vGain) try { vGain.gain.value = gameGain(); } catch {} if (vHtml) vHtml.volume = gameGain(); },
   setCallVol: v => { callVol = v; if (vGain) try { vGain.gain.value = gameGain(); } catch {} if (vHtml) vHtml.volume = gameGain(); },

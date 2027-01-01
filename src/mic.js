@@ -726,11 +726,15 @@ export function makeMicSystem(hooks = {}) {
       hooks.unlockAudio?.();
       const ac = hooks.getAudioContext?.();
       if (!ac) return;
+      if (ac.state === 'suspended' || ac.state === 'interrupted') try { await recoverAudioContext(ac); } catch {}
+      if (ac.state !== 'running') return;
       let buf = bcBuf.get(url);
       if (!buf) {
         const res = await fetch(url);
         if (!res.ok) return;
-        buf = await ac.decodeAudioData(await res.arrayBuffer());
+        const raw = await res.arrayBuffer();
+        buf = typeof decodeAudioBytes === 'function' ? await decodeAudioBytes(ac, raw) : await ac.decodeAudioData(raw.slice(0));
+        if (!buf) return;
         bcBuf.set(url, buf);
       }
       if (!aiChat || (aiTurnId && pcmSources.length)) return;
@@ -747,13 +751,15 @@ export function makeMicSystem(hooks = {}) {
     } catch {}
   }
 
-  function enqueuePcmChunk(msg) {
+  async function enqueuePcmChunk(msg) {
     if (!aiChat) return;
     if (aiTurnId && msg.turnId && msg.turnId !== aiTurnId) return;
     recoverPlayback();
     const ac = hooks.getAudioContext?.();
     if (!ac) return;
-    if (ac.state === 'suspended' || ac.state === 'interrupted') try { ac.resume?.(); } catch {}
+    if (ac.state === 'suspended' || ac.state === 'interrupted') {
+      try { await recoverAudioContext(ac); } catch { try { ac.resume?.(); } catch {} }
+    }
     fadeOutBackchannel();
     const samples = decodePcmB64(msg.audioB64);
     if (!samples.length) return;
@@ -785,7 +791,9 @@ export function makeMicSystem(hooks = {}) {
     fadeOutBackchannel();
     recoverPlayback();
     const ac0 = hooks.getAudioContext?.();
-    if (ac0 && (ac0.state === 'suspended' || ac0.state === 'interrupted')) try { ac0.resume?.(); } catch {}
+    if (ac0 && (ac0.state === 'suspended' || ac0.state === 'interrupted')) {
+      try { await recoverAudioContext(ac0); } catch { try { ac0.resume?.(); } catch {} }
+    }
     const seat = msg.seat | 0;
     aiTurnId = msg.turnId || aiTurnId;
     aiLine = String(msg.text || '');
@@ -801,8 +809,12 @@ export function makeMicSystem(hooks = {}) {
       const ac = hooks.getAudioContext?.();
       const raw = Uint8Array.from(atob(msg.audioB64), c => c.charCodeAt(0));
       if (ac) {
-        if (ac.state === 'suspended' || ac.state === 'interrupted') try { await ac.resume?.(); } catch {}
-        const buf = await ac.decodeAudioData(raw.buffer.slice(0));
+        if (ac.state === 'suspended' || ac.state === 'interrupted') {
+          try { await recoverAudioContext(ac); } catch { try { await ac.resume?.(); } catch {} }
+        }
+        if (ac.state !== 'running') { setTimeout(done, 1600); return; }
+        const buf = typeof decodeAudioBytes === 'function' ? await decodeAudioBytes(ac, raw.buffer) : await ac.decodeAudioData(raw.buffer.slice(0));
+        if (!buf) { setTimeout(done, 1600); return; }
         const src = ac.createBufferSource();
         const chain = ensureAiChain(ac);
         src.buffer = buf; src.connect(chain.g); src.start();

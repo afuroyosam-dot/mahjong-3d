@@ -67,12 +67,33 @@ export function recoverAudioContext(ac) {
   }
 }
 
+export function unlockAudioContext(ac, gesture = false, playSilent) {
+  if (!ac || ac.state === 'closed') return Promise.resolve(false);
+  if (gesture && typeof playSilent === 'function') {
+    try { playSilent(ac); } catch {}
+  }
+  return recoverAudioContext(ac).then(ok => {
+    if (gesture && typeof playSilent === 'function' && ac.state === 'running') {
+      try { playSilent(ac); } catch {}
+    }
+    return ac.state === 'running' || ok;
+  });
+}
+
 export function bindAudioContextRecovery(ac, recover = recoverAudioContext) {
   if (!ac || ac.__mjRecoverBound) return ac;
   ac.__mjRecoverBound = true;
   const kick = () => {
     if (typeof document !== 'undefined' && document.hidden) return;
-    if (ac.state === 'interrupted' || ac.state === 'suspended') recover(ac);
+    if (ac.state === 'interrupted' || ac.state === 'suspended') {
+      Promise.resolve(recover(ac)).then(ok => {
+        if (ok || ac.state === 'running') {
+          try { ac.__mjOnRecovered?.(); } catch {}
+        }
+      }).catch(() => {});
+    } else if (ac.state === 'running') {
+      try { ac.__mjOnRecovered?.(); } catch {}
+    }
   };
   try { ac.addEventListener?.('statechange', kick); } catch {}
   try { ac.onstatechange = kick; } catch {}

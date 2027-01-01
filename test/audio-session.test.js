@@ -4,7 +4,7 @@ import {
   AUDIO_SESSION_PLAYBACK, AUDIO_SESSION_CAPTURE, CAPTURE_PLAYBACK_BOOST,
   audioSessionSupported, desiredAudioSessionType, applyAudioSession,
   shouldCaptureNow, micConstraints, capturePlaybackGain, stopMediaTracks,
-  liveTrackCount, recoverAudioContext, bindAudioContextRecovery
+  liveTrackCount, recoverAudioContext, bindAudioContextRecovery, unlockAudioContext
 } from '../src/audioSession.js';
 import { audioNeedsResume } from '../src/voicePlay.js';
 
@@ -102,6 +102,24 @@ assert.equal(audioNeedsResume('running'), false);
   ac.onstatechange();
   await Promise.resolve();
   assert.equal(ac.resumed, 2, '進入 suspended 也要喚醒');
+}
+
+{
+  let silent = 0;
+  const ac = {
+    state: 'interrupted',
+    resume() { this.state = 'running'; return Promise.resolve(); }
+  };
+  assert.equal(await unlockAudioContext(ac, true, () => { silent++; }), true);
+  assert.ok(silent >= 1, '手勢喚醒要播放靜音緩衝');
+}
+
+{
+  const ac = {
+    state: 'suspended',
+    resume() { this.state = 'running'; return Promise.resolve(); }
+  };
+  assert.equal(await unlockAudioContext(ac, false), true, '非手勢也要能 resume');
 }
 
 console.log('audio session ok');

@@ -49,9 +49,8 @@ export function makeVoiceChat(opts = {}) {
 
   function meter(seat, stream) {
     try {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) return;
-      const ac = opts.getAudioContext?.() || new Ctx();
+      const ac = opts.getAudioContext?.();
+      if (!ac) return;
       const src = ac.createMediaStreamSource(stream);
       const an = ac.createAnalyser();
       an.fftSize = 512;
@@ -74,10 +73,11 @@ export function makeVoiceChat(opts = {}) {
 
   function playRemoteThroughContext(slot, stream) {
     try {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      const ac = opts.getAudioContext?.() || (Ctx ? new Ctx() : null);
+      const ac = opts.getAudioContext?.();
       if (!ac) return false;
-      if (ac.state === 'suspended' || ac.state === 'interrupted') try { ac.resume?.(); } catch {}
+      if (ac.state === 'suspended' || ac.state === 'interrupted') {
+        try { recoverAudioContext(ac); } catch { try { ac.resume?.(); } catch {} }
+      }
       try { slot.playSrc?.disconnect(); slot.playGain?.disconnect(); } catch {}
       const src = ac.createMediaStreamSource(stream);
       const gain = ac.createGain();
