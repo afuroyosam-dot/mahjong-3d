@@ -273,6 +273,15 @@ export function canRevealRound(hist, roundNo, roomEnded) {
 export function publicHistMeta(hist, roomEnded) {
   const ended = !!(roomEnded || hist.ended);
   const ready = hist.rounds.filter(r => canRevealRound(hist, r.i, ended)).map(r => r.i);
+  const rounds = hist.rounds.filter(r => canRevealRound(hist, r.i, ended)).map(r => ({
+    i: r.i,
+    deltas: (r.deltas || [0, 0, 0, 0]).slice(),
+    scores: (r.scores || hist.scores).slice(),
+    outcome: r.outcome || '',
+    names: (r.names || hist.names).slice(),
+    done: true,
+    aborted: !!r.aborted
+  }));
   return {
     n: hist.rounds.length,
     live: hist.live ? hist.live.i : 0,
@@ -280,7 +289,9 @@ export function publicHistMeta(hist, roomEnded) {
     why: ended ? hist.why : '',
     ready,
     names: hist.names.slice(),
-    scores: hist.scores.slice()
+    scores: hist.scores.slice(),
+    stats: hist.stats.map(s => ({ win: s.win | 0, zimo: s.zimo | 0, fang: s.fang | 0 })),
+    rounds
   };
 }
 
