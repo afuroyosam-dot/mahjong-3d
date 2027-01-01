@@ -1,7 +1,7 @@
 {
 const $ = i => document.getElementById(i), WIND = '東南西北', COL = ['#ffd24a', '#64b8ff', '#ff94bd', '#86e0b4'];
 const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2;
-const N = 144, WD = 20, WS = 6.5, TH = 2.0, HALF = 35, DOWN = [0, 0, 1, 0];
+const N = 144, WD = 14.5, WS = -11.8, TH = 2.0, HALF = 35, DOWN = [0, 0, 1, 0];
 const slerp = (a, b, t) => { let d = a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3], s = 1; if (d < 0) { d = -d; s = -1; } d = Math.min(1, d); let u = 1-t, v = t; if (d < .9995) { const o = Math.acos(d), k = Math.sin(o) || 1; u = Math.sin((1-t)*o)/k; v = Math.sin(t*o)/k; } const r = [0,1,2,3].map(i => a[i]*u + b[i]*v*s), l = Math.hypot(...r); return r.map(x => x/l); };
 const qy = a => [0, Math.sin(a/2), 0, Math.cos(a/2)];
 const qmul = (a, b) => [a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1], a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0], a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3], a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];
@@ -352,8 +352,7 @@ function applyTiles(tiles, ph) {
   if (ph === PH.wash && washView) bindWashPoseKinds(washView, tiles, washKind);
 }
 function wallPoseOf(w) {
-  const o = WD;
-  return [w.u * w.c + o * w.n, w.up ? TH * 1.5 : TH / 2, -w.u * w.n + o * w.c, w.q];
+  return [w.u * w.c + WD * w.n, w.up ? TH * 1.5 : TH / 2, -w.u * w.n + WD * w.c, w.q];
 }
 function snapGatherPose(plan) {
   for (let i = 0; i < N; i++) {
@@ -790,7 +789,7 @@ const packDice = () => sim.dice.map(b => { const t = b.translation(), r = b.rota
 function askDice(purpose, from) { // from：擲骰的人，點數也從他開始算；電腦當莊就自己擲
   const t = table, G = t.G; G.ph = PH.dice; G.dp = purpose; G.df = from; G.ds = from; G.dv = 0; t.rollT = 0; t.askT = performance.now(); parkDice(G.ds); G.k++; pushGame();
 }
-function parkDice(s, corner) { sim.diceAt([0, 1, 2].map(k => { const [x, , z] = corner ? spot(s, -31 + k*1.9, 27.6) : spot(s, (k-1)*2, 14); return [x, .8, z]; })); table.G.dc = packDice(); }
+function parkDice(s, corner) { sim.diceAt([0, 1, 2].map(k => { const [x, , z] = corner ? spot(s, -31 + k*1.9, 27.6) : spot(s, (k-1)*2, 8.4); return [x, .8, z]; })); table.G.dc = packDice(); }
 function rolled(v) {
   const t = table, G = t.G, sum = v[0]+v[1]+v[2], who = (G.df + sum - 1) % 4;
   if (G.dp === 'pos') { G.po = who; sim.diceAt([0, 1, 2].map(k => [k*2, -20, 0])); G.dc = 0; G.ph = PH.pick; t.pickT = performance.now(); pushGame(); }
@@ -799,8 +798,7 @@ function rolled(v) {
 }
 function startDeal(side, skip) {
   const t = table, G = t.G, P = target, slot = [];
-  for (let i = 0; i < N; i++) { let b = 0, bo = -9; for (let s = 0; s < 4; s++) { const o = P[i*7]*Math.sin(s*Math.PI/2) + P[i*7+2]*Math.cos(s*Math.PI/2), u = P[i*7]*Math.cos(s*Math.PI/2) - P[i*7+2]*Math.sin(s*Math.PI/2); if (Math.abs(o-WD) < 1.6 && Math.abs(u-WS) < 23.6 && o > bo) { b = s; bo = o; } }
-    const u = P[i*7]*Math.cos(b*Math.PI/2) - P[i*7+2]*Math.sin(b*Math.PI/2); slot[i] = { side: b, j: Math.round((u-WS)/2.72 + 8.5), up: P[i*7+1] > 2 ? 1 : 0 }; }
+  for (let i = 0; i < N; i++) slot[i] = wallSlotGuess(P[i*7], P[i*7+1], P[i*7+2]);
   const { E, seq } = deal(wallOrder(slot, side, skip), G.m.dl, G.m.n, G.m.q % 4, G.rule), at = {};
   seq.forEach((ids, k) => ids.forEach(i => (at[i] ||= []).push(k)));
   t.E = E; t.goal = {}; parkDice(G.m.dl, true); G.ph = PH.deal; G.k++;
@@ -829,14 +827,14 @@ function changed(sound) { spread(table.E); wire(); table.stepT = performance.now
 function throwOut(s, i, a) {
   const t = table, dir = [Math.sin(s*Math.PI/2), Math.cos(s*Math.PI/2)]; let x, z, vx, vz;
   if (a) { x = num(a[0], -16, 16); z = num(a[1], -16, 16); vx = num(a[2], -120, 120)*.55; vz = num(a[3], -120, 120)*.55; }
-  else { const u = target[i*7]*dir[1] - target[i*7+2]*dir[0], v = 24 + (i % 6)*7; [x, , z] = spot(s, num(u*.45, -13, 13), 15.5); vx = -dir[0]*v; vz = -dir[1]*v; }
+  else { const u = target[i*7]*dir[1] - target[i*7+2]*dir[0], v = 24 + (i % 6)*7; [x, , z] = spot(s, num(u*.45, -7.6, 7.6), 7.6); vx = -dir[0]*v; vz = -dir[1]*v; }
   t.goal[i] = 0; sim.go(i, [x, TH/2 + .15, z], qy(s*Math.PI/2), { d: .16, h: 1.5, then: () => { sim.toss(i, x, z, s*Math.PI/2, vx, vz); t.loose[i] = performance.now(); } });
 }
 function tidy(now) {
   const t = table; for (const k in t.loose) { const i = +k; if (!t.E?.d.includes(i)) { delete t.loose[k]; continue; } if (now - t.loose[k] < 700 || !sim.still(i)) continue; delete t.loose[k];
-    const o = i*7, [x, y, z] = [target[o], target[o+1], target[o+2]]; if (y < 1.35 && upY(target, i) > .96 && Math.abs(x) < 17.6 && Math.abs(z) < 17.6) continue;
+    const o = i*7, [x, y, z] = [target[o], target[o+1], target[o+2]]; if (y < 1.35 && upY(target, i) > .96 && Math.abs(x) < 7.8 && Math.abs(z) < 7.8) continue;
     const others = t.E.d.filter(j => j !== i), free = (x, z, r) => others.every(j => Math.hypot(target[j*7]-x, target[j*7+2]-z) > r); let b = null;
-    for (const r of [4.4, 3.7, 3]) { for (let k = 0; k < 420 && !b; k++) { const a = k*2.4, l = Math.sqrt(k)*1.1, X = num(x, -16, 16) + Math.cos(a)*l, Z = num(z, -16, 16) + Math.sin(a)*l; if (Math.abs(X) < 16.6 && Math.abs(Z) < 16.6 && free(X, Z, r)) b = [X, Z]; } if (b) break; }
+    for (const r of [4.4, 3.7, 3]) { for (let k = 0; k < 420 && !b; k++) { const a = k*2.4, l = Math.sqrt(k)*1.1, X = num(x, -7.6, 7.6) + Math.cos(a)*l, Z = num(z, -7.6, 7.6) + Math.sin(a)*l; if (Math.abs(X) < 7.6 && Math.abs(Z) < 7.6 && free(X, Z, r)) b = [X, Z]; } if (b) break; }
     const q = [target[o+3], target[o+4], target[o+5], target[o+6]], yaw = Math.atan2(2*(q[3]*q[1]+q[0]*q[2]), 1-2*(q[0]**2+q[1]**2)); b ||= [x, z]; sim.go(i, [b[0], TH/2, b[1]], qy(yaw), { d: .3, h: 2.2, then: () => sim.B[i].setBodyType(0, true) }); }
 }
 function perform(s, a, v, extra) { const t = table, E = t.E, was = E.l; if (!act(E, s, a, v)) return false; if (a === 'd') throwOut(s, v, extra); after(); return true; }
@@ -849,7 +847,7 @@ function hostPlay(now) { // 主機每一格
   const t = table, G = t.G;
   if (G.ph === PH.dice) {
     if (!t.rollT && !G.dv && now - t.askT > (isBot(G.seats[G.ds]) || !G.seats[G.ds] ? 1950 : 12000)) { // 電腦或逾時：固定的力道，骰子的角度取決於放開的那一刻
-      const [x, , z] = spot(G.ds, 0, 12), a = Math.sin(now*.0037)*.35, c = Math.cos(a), n = Math.sin(a); sim.throwDice(x, z, -(x*c - z*n)*7, -(z*c + x*n)*7, now); t.rollT = now; }
+      const [x, , z] = spot(G.ds, 0, 8.4), a = Math.sin(now*.0037)*.35, c = Math.cos(a), n = Math.sin(a); sim.throwDice(x, z, -(x*c - z*n)*7, -(z*c + x*n)*7, now); t.rollT = now; }
     if (t.rollT && !G.dv) { G.dc = packDice(); if (now - t.rollT > 500) { const v = sim.readDice(); if (v) { G.dv = v; t.gotT = now; pushGame(); } else if (v === 0 || now - t.rollT > 7000) { t.rollT = 0; t.askT = now; parkDice(G.ds); G.bad = (G.bad || 0) + 1; pushGame(); } } }
     if (G.dv && now - t.gotT > 3200) { const v = G.dv; t.rollT = 0; rolled(v); }
     return;

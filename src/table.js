@@ -606,7 +606,7 @@ export class Table {
   nextHuman(s) { for (let k = 0; k < 4; k++) { const p = (s + k) % 4, id = this.G.seats[p]; if (id && !isCpu(id)) return p; } return s; }
   picker() { const G = this.G; for (let k = 0; k < 4; k++) { const s = ((G.po || 0) + k) % 4; if (G.pk[s] < 0 && G.seats[s]) return s; } return -1; }
   packDice() { return this.sim.dice.map(b => { const t = b.translation(), r = b.rotation(); return [t.x * 50, t.y * 50, t.z * 50, r.x * 999, r.y * 999, r.z * 999, r.w * 999].map(Math.round); }).flat(); }
-  parkDice(s, corner) { this.sim.diceAt([0, 1, 2].map(k => { const [x, , z] = corner ? this.X.spot(s, -31 + k * 1.9, 27.6) : this.X.spot(s, (k - 1) * 2, 14); return [x, .8, z]; })); this.G.dc = this.packDice(); }
+  parkDice(s, corner) { this.sim.diceAt([0, 1, 2].map(k => { const [x, , z] = corner ? this.X.spot(s, -31 + k * 1.9, 27.6) : this.X.spot(s, (k - 1) * 2, this.X.DICE_PLAY_O); return [x, .8, z]; })); this.G.dc = this.packDice(); }
   askDice(purpose, from) {
     const G = this.G; G.ph = PH.dice; G.dp = purpose; G.df = from; G.ds = from; G.dv = 0; this.rollT = 0; this.diceHold = null; this.askT = this.t(); this.parkDice(G.ds); G.k++; this.dirty = true;
   }
@@ -665,15 +665,15 @@ export class Table {
   throwOut(s, i, a) {
     const dir = [Math.sin(s * Math.PI / 2), Math.cos(s * Math.PI / 2)]; let x, z, vx, vz;
     if (a) { x = num(a[0], -16, 16); z = num(a[1], -16, 16); vx = num(a[2], -120, 120) * .55; vz = num(a[3], -120, 120) * .55; }
-    else { const u = this.P[i * 7] * dir[1] - this.P[i * 7 + 2] * dir[0], v = 24 + (i % 6) * 7; [x, , z] = this.X.spot(s, num(u * .45, -13, 13), 15.5); vx = -dir[0] * v; vz = -dir[1] * v; }
+    else { const u = this.P[i * 7] * dir[1] - this.P[i * 7 + 2] * dir[0], v = 24 + (i % 6) * 7; [x, , z] = this.X.spot(s, num(u * .45, -this.X.WALL_RIVER, this.X.WALL_RIVER), this.X.WALL_RIVER); vx = -dir[0] * v; vz = -dir[1] * v; }
     this.goal[i] = 0; this.sim.go(i, [x, this.X.TH / 2 + .15, z], this.X.qy(s * Math.PI / 2), { d: .16, h: 1.5, then: () => { this.sim.toss(i, x, z, s * Math.PI / 2, vx, vz); this.loose[i] = this.t(); } });
   }
   tidy(now) {
     for (const k in this.loose) {
       const i = +k; if (!this.E?.d.includes(i)) { delete this.loose[k]; continue; } if (now - this.loose[k] < 700 || !this.sim.still(i)) continue; delete this.loose[k];
-      const o = i * 7, [x, y, z] = [this.P[o], this.P[o + 1], this.P[o + 2]]; if (y < 1.35 && this.X.upY(this.P, i) > .96 && Math.abs(x) < 17.6 && Math.abs(z) < 17.6) continue;
+      const o = i * 7, [x, y, z] = [this.P[o], this.P[o + 1], this.P[o + 2]]; if (y < 1.35 && this.X.upY(this.P, i) > .96 && Math.abs(x) < this.X.WALL_RIVER_STAY && Math.abs(z) < this.X.WALL_RIVER_STAY) continue;
       const others = this.E.d.filter(j => j !== i), free = (x, z, r) => others.every(j => Math.hypot(this.P[j * 7] - x, this.P[j * 7 + 2] - z) > r); let b = null;
-      for (const r of [4.4, 3.7, 3]) { for (let n = 0; n < 420 && !b; n++) { const a = n * 2.4, l = Math.sqrt(n) * 1.1, X = num(x, -16, 16) + Math.cos(a) * l, Z = num(z, -16, 16) + Math.sin(a) * l; if (Math.abs(X) < 16.6 && Math.abs(Z) < 16.6 && free(X, Z, r)) b = [X, Z]; } if (b) break; }
+      for (const r of [4.4, 3.7, 3]) { for (let n = 0; n < 420 && !b; n++) { const a = n * 2.4, l = Math.sqrt(n) * 1.1, X = num(x, -this.X.WALL_RIVER, this.X.WALL_RIVER) + Math.cos(a) * l, Z = num(z, -this.X.WALL_RIVER, this.X.WALL_RIVER) + Math.sin(a) * l; if (Math.abs(X) < this.X.WALL_RIVER && Math.abs(Z) < this.X.WALL_RIVER && free(X, Z, r)) b = [X, Z]; } if (b) break; }
       const q = [this.P[o + 3], this.P[o + 4], this.P[o + 5], this.P[o + 6]], yaw = Math.atan2(2 * (q[3] * q[1] + q[0] * q[2]), 1 - 2 * (q[0] ** 2 + q[1] ** 2)); b ||= [x, z];
       this.sim.go(i, [b[0], this.X.TH / 2, b[1]], this.X.qy(yaw), { d: .3, h: 2.2, then: () => this.sim.B[i].setBodyType(0, true) });
     }
@@ -757,7 +757,7 @@ export class Table {
         const h = this.diceHold; this.sim.holdDice(h.x, h.z, h.vx, h.vz, now); G.dc = this.packDice(); this.dirty = true;
       }
       if (!this.rollT && !G.dv && now - this.askT > (isCpu(G.seats[G.ds]) || this.mindlessSeat(G.ds) || this.autoPlaySeat(G.ds) || !G.seats[G.ds] ? botDice : diceWait)) {
-        const [x, , z] = X.spot(G.ds, 0, 12), a = Math.sin(now * .0037) * .35, c = Math.cos(a), n = Math.sin(a); this.diceHold = null; this.sim.throwDice(x, z, -(x * c - z * n) * 7, -(z * c + x * n) * 7, now); this.rollT = now;
+        const [x, , z] = X.spot(G.ds, 0, X.DICE_PLAY_O), a = Math.sin(now * .0037) * .35, c = Math.cos(a), n = Math.sin(a); this.diceHold = null; this.sim.throwDice(x, z, -(x * c - z * n) * 7, -(z * c + x * n) * 7, now); this.rollT = now;
       }
       if (this.rollT && !G.dv) {
         G.dc = this.packDice();
@@ -940,13 +940,11 @@ export class Table {
     };
   }
   snapWalls() {
-    const plan = this.X.wallPlan(this.P);
+    const { slot } = wallSlots(this.X, this.P);
     for (let i = 0; i < 144; i++) {
-      const w = plan[i]; if (!w) continue;
-      const o = this.X.WD;
-      const x = w.u * w.c + o * w.n, z = -w.u * w.n + o * w.c;
-      const y = w.up ? this.X.TH * 1.5 : this.X.TH / 2;
-      this.P.set([x, y, z, w.q[0], w.q[1], w.q[2], w.q[3]], i * 7);
+      const s = slot[i]; if (!s) continue;
+      const pose = this.X.wallPose(s.side, s.j, s.up);
+      this.P.set([pose.p[0], pose.p[1], pose.p[2], pose.q[0], pose.q[1], pose.q[2], pose.q[3]], i * 7);
     }
   }
   pinStirWindsDown() {

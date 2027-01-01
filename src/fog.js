@@ -129,15 +129,7 @@ export function occluded(P, hands, radius = 8.2, faces, held) {
 export function wallSlots(X, P) {
   const slot = [];
   for (let i = 0; i < 144; i++) {
-    let b = 0, bo = -9;
-    for (let s = 0; s < 4; s++) {
-      const o = P[i * 7] * Math.sin(s * Math.PI / 2) + P[i * 7 + 2] * Math.cos(s * Math.PI / 2);
-      const u = P[i * 7] * Math.cos(s * Math.PI / 2) - P[i * 7 + 2] * Math.sin(s * Math.PI / 2);
-      const wallO = Math.abs(o - X.WD) < 1.6;
-      if (wallO && Math.abs(u - X.WS) < 23.6 && o > bo) { b = s; bo = o; }
-    }
-    const u = P[i * 7] * Math.cos(b * Math.PI / 2) - P[i * 7 + 2] * Math.sin(b * Math.PI / 2);
-    slot[i] = { side: b, j: Math.round((u - X.WS) / 2.72 + 8.5), up: P[i * 7 + 1] > 2 ? 1 : 0 };
+    slot[i] = X.wallSlotGuess(P[i * 7], P[i * 7 + 1], P[i * 7 + 2]);
   }
   const order = Array(144);
   const taken = new Set();
