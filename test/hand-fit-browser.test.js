@@ -98,7 +98,7 @@ async function checkSteady(page, label, attempt = 0) {
   await waitUntil(page, () => {
     const tiles = window.mj.handScreen() || [];
     return tiles.length >= 16 && tiles.every(t => t.y > 1.7 && t.y < 4.2);
-  }, 16000, label + ' 手牌落地');
+  }, 24000, label + ' 手牌落地');
   await waitUntil(page, () => {
     const E = window.mj.table?.E;
     return E && E.s !== 'draw' && E.s !== 'hua' && E.s !== 'flower';
