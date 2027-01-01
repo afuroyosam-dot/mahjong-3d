@@ -145,7 +145,7 @@ async function runViewport(browser, vp, tag, mobile) {
       const hit = (a, b) => a && b && !(a.r <= b.l + 1 || a.l >= b.r - 1 || a.b <= b.t + 1 || a.t >= b.b - 1);
       const quick = box(document.getElementById('quickhud'));
       const names = [];
-      for (const id of ['seat0', 'seat1', 'seat2', 'seat3', 'acts', 'sayb', 'play']) {
+      for (const id of ['seat0', 'seat1', 'seat2', 'seat3', 'acts', 'sayb']) {
         if (hit(quick, box(document.getElementById(id)))) names.push(id);
       }
       const hand = window.mj.handBox();

@@ -1195,7 +1195,7 @@ function placeBadge() {
   x = num(x, safe.l + halfW, W - safe.r - halfW);
   y = num(y, safe.t + halfH, H - safe.b - halfH);
   const badge = { l: x - halfW, r: x + halfW, t: y - halfH, b: y + halfH };
-  const blockers = [0, 1, 2, 3].map(i => $('seat' + i)).concat([$('quickhud'), $('acts'), $('play')]).filter(s => s && !s.hidden && s.offsetWidth);
+  const blockers = [0, 1, 2, 3].map(i => $('seat' + i)).concat([$('quickhud'), $('acts')]).filter(s => s && !s.hidden && s.offsetWidth);
   for (const s of blockers) {
     const b = stageRect(s);
     if (!hudHits(badge, b, 4)) continue;
