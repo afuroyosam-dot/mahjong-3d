@@ -4,6 +4,7 @@ import { loadEngine } from '../src/engine.js';
 import { Table } from '../src/table.js';
 import { makeStirSim, STIR_WINDS, stirAutoHandTick } from '../shared/wash-physics.js';
 import { stirAutoHand } from '../src/autoshuffle.js';
+import { decodePose } from '../src/pose.js';
 
 const X = await loadEngine();
 const PH = { stir: 6, line: 7, pick: 8, open: 9 };
@@ -187,5 +188,69 @@ for (let i = 0; i < 144; i++) {
   maxOther = Math.max(maxOther, d);
 }
 assert.equal(movedOther, 0, '直到抽位，外圈 140 張都應留在原位，最大位移 ' + maxOther);
+
+{
+  let clock2 = 8_000_000;
+  const cover = new Table(X, '8899', { fast: false, now: () => clock2 });
+  const p = { id: 'c0', token: 'ctok', ws: { readyState: 1 } };
+  cover.join(p, '搓測');
+  cover.intent(p.id, { k: 'ab', i: -1 });
+  cover.intent(p.id, { k: 'ab', i: -1 });
+  cover.intent(p.id, { k: 'ab', i: -1 });
+  const step2 = (n = 1) => { for (let i = 0; i < n; i++) { clock2 += 25; cover.tick(1 / 40); } };
+  cover.intent(p.id, { k: 'rd' });
+  for (let n = 0; n < 800 && cover.G.ph !== PH.stir; n++) step2();
+  assert.equal(cover.G.ph, PH.stir, '遮掌測試應進入搓風');
+  step2(1);
+  const ids0 = X.WINDS.map(i => cover.fog.eph[i]).join(',');
+  let poseFrames = 0, hidden = 0, leakedCover = 0, windPosePkts = 0, frames = 0;
+  const startPose = X.WINDS.map(i => [cover.P[i * 7], cover.P[i * 7 + 2]]);
+  for (let f = 0; f < 36 && cover.G.ph === PH.stir; f++) {
+    cover.intent(p.id, { k: 'h', h: [[4.6 * Math.sin(f / 3), 3.8 * Math.cos(f / 3), 0]] });
+    step2();
+    if (cover.G.ph !== PH.stir) break;
+    frames++;
+    cover.prepareFog();
+    const hide = cover.fogHide();
+    for (const i of X.WINDS) if (hide[i]) hidden++;
+    const snap = cover.snapshot(p.id);
+    let withPose = 0;
+    for (const t of snap.tiles || []) {
+      const real = cover.fog.of(t.id);
+      if (!winds.has(real)) continue;
+      if (t.p) withPose++;
+      if (t.k !== undefined) leakedCover++;
+    }
+    if (withPose === 4) poseFrames++;
+    const bins = cover.binaryPoses();
+    const decoded = decodePose(bins.get(p.id));
+    let windPose = 0;
+    if (decoded?.key) {
+      for (const s of decoded.slots) {
+        const real = cover.fog.of(s.id);
+        if (winds.has(real) && s.p) windPose++;
+      }
+    } else if (decoded) {
+      for (const ch of decoded.changes) {
+        const id = cover.poseIds[ch.slot];
+        const real = cover.fog.of(id);
+        if (winds.has(real) && ch.p) windPose++;
+      }
+    }
+    if (windPose > 0) windPosePkts++;
+  }
+  assert.equal(hidden, 0, '搓風時手掌蓋住風牌也不可藏座標，否則畫面會凍住');
+  assert.equal(leakedCover, 0, '搓風蓋掌時仍不可露出風牌身份');
+  assert.ok(frames >= 20, '遮掌搓風應持續一段時間');
+  assert.equal(poseFrames, frames, '搓風每一幀都應下發四張風牌座標');
+  assert.ok(windPosePkts >= Math.floor(frames * 0.7), '搓風差分幀應持續帶風牌位移，實際 ' + windPosePkts + '/' + frames);
+  assert.equal(X.WINDS.map(i => cover.fog.eph[i]).join(','), ids0, '搓風過程中風牌代號應保持穩定，避免換代號造成跳動');
+  let moved = 0;
+  for (let k = 0; k < 4; k++) {
+    const i = X.WINDS[k];
+    if (Math.hypot(cover.P[i * 7] - startPose[k][0], cover.P[i * 7 + 2] - startPose[k][1]) > 0.6) moved++;
+  }
+  assert.ok(moved >= 2, '手掌在桌心搓動時風牌應跟著移動，移動張數 ' + moved);
+}
 
 console.log('stir winds ok', { movedWind, maxWind: +maxWind.toFixed(2), movedOther, maxOther, leaked });
