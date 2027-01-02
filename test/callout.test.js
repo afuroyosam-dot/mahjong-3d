@@ -2,7 +2,8 @@
 import assert from 'node:assert';
 import {
   localClaimPromptActive, shouldShowDiscardCallout, shouldShowTableCallout,
-  CALLOUT_MIN_MS, CALLOUT_MAX_MS, CALLOUT_TYPICAL_MS, makeCalloutClock, calloutRequestShow, calloutRequestHide, calloutTick
+  CALLOUT_MIN_MS, CALLOUT_MAX_MS, CALLOUT_TYPICAL_MS, makeCalloutClock, calloutRequestShow, calloutRequestHide, calloutTick,
+  discardCalloutKey, calloutReset
 } from '../src/callout.js';
 
 const claim = { s: 'claim', l: 9, lf: 1, r: null };
@@ -24,6 +25,9 @@ assert.equal(shouldShowDiscardCallout(claim, -1, { pon: 1 }), true, '未入座�
 assert.equal(shouldShowDiscardCallout({ ...claim, r: { k: 'hu' } }, 0, { pon: 1 }), true);
 assert.equal(shouldShowTableCallout('claim', act, 0, null), true, '碰牌成立後仍可顯示吃碰字卡');
 assert.equal(shouldShowTableCallout('flower', act, 0, null), true);
+assert.equal(discardCalloutKey({ l: 12, lf: 3, q: 9 }), 'd:12:3');
+assert.equal(discardCalloutKey({ l: 12, lf: 3, q: 10 }), 'd:12:3', '同一張打出後局面序號變了仍是同一張字卡');
+assert.equal(discardCalloutKey({ l: -1, lf: 3, q: 11 }), '');
 
 assert.ok(CALLOUT_MIN_MS >= 650 && CALLOUT_MIN_MS <= 850);
 assert.ok(CALLOUT_TYPICAL_MS >= 650 && CALLOUT_TYPICAL_MS <= 850);
@@ -78,6 +82,39 @@ assert.ok(CALLOUT_MAX_MS < 2000, '字卡不可再停留數秒');
   clock.hideAt = CALLOUT_MAX_MS;
   const end = calloutTick(clock, CALLOUT_MAX_MS);
   assert.equal(end.action, 'hide', '超過最長時間必須自動收掉');
+}
+
+{
+  const clock = makeCalloutClock();
+  const a = { kind: 'discard', seat: 1, kinds: [3], id: 12, key: 'd:12:1' };
+  assert.equal(calloutRequestShow(clock, 0, a).action, 'show');
+  const again = calloutRequestShow(clock, 180, { ...a });
+  assert.equal(again.action, 'none', '同一張打牌字卡不可重開動畫或重計時');
+  assert.equal(clock.visible, true);
+  assert.equal(clock.shownAt, 0);
+  assert.equal(clock.current.id, 12);
+}
+
+{
+  const clock = makeCalloutClock();
+  const a = { kind: 'discard', seat: 1, kinds: [3], id: 12, key: 'd:12:1' };
+  calloutRequestShow(clock, 0, a);
+  assert.equal(calloutTick(clock, CALLOUT_TYPICAL_MS).action, 'hide');
+  const replay = calloutRequestShow(clock, CALLOUT_TYPICAL_MS + 40, { ...a });
+  assert.equal(replay.action, 'none', '同一張打出收起後不可再跳出一次');
+  assert.equal(clock.visible, false);
+  const next = calloutRequestShow(clock, CALLOUT_TYPICAL_MS + 80, { kind: 'discard', seat: 2, kinds: [8], id: 40, key: 'd:40:2' });
+  assert.equal(next.action, 'show', '下一張打出仍要顯示新字卡');
+  assert.equal(clock.current.id, 40);
+}
+
+{
+  const clock = makeCalloutClock();
+  calloutRequestShow(clock, 0, { kind: 'discard', seat: 0, kinds: [1], id: 5, key: 'd:5:0' });
+  calloutRequestHide(clock, 50, 'claim');
+  calloutReset(clock);
+  const again = calloutRequestShow(clock, 90, { kind: 'discard', seat: 0, kinds: [1], id: 5, key: 'd:5:0' });
+  assert.equal(again.action, 'show', '新的一局要能再顯示同一編號的牌');
 }
 
 console.log('callout ok');

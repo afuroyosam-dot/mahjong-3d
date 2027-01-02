@@ -1068,7 +1068,7 @@ function hudPlay(who) {
   let o = null; try { o = seated && G.ph === PH.play && E && !E.r ? options(E, me) : null; } catch { o = null; }
   const claimPrompt = localClaimPromptActive(E, seated ? me : -1, o);
   const meldKey = E ? E.m.map(ms => ms.map(m => m.t + ':' + m.i.map(kOf).join('.')).join(',')).join('|') : '';
-  if (!on) { meldSeen = null; winSeen = ''; discSeen = ''; clearCall('force'); }
+  if (!on) { meldSeen = null; winSeen = ''; discSeen = ''; clearCall('force'); calloutReset(callClock); }
   else if (meldSeen === null) meldSeen = meldKey;
   else if (meldKey !== meldSeen) {
     const prev = meldSeen.split('|'), next = meldKey.split('|'); meldSeen = meldKey;
@@ -1082,7 +1082,7 @@ function hudPlay(who) {
   if (winKey && winKey !== winSeen) { winSeen = winKey; for (const x of E.r.w) popAct(x.s, x.f < 0 ? '自摸！' : '胡！'); }
   if (!E?.r && !(o && o.hu) && String(winSeen).startsWith('huoffer:')) winSeen = '';
   if (claimPrompt) clearCall('claim');
-  const dk = E && G.ph === PH.play && E.l >= 0 && E.lf >= 0 ? 'd:' + E.q + ':' + E.l + ':' + E.lf : '';
+  const dk = G.ph === PH.play ? discardCalloutKey(E) : '';
   if (dk && dk !== discSeen) { discSeen = dk; lastClaimK = kOf(E.l); if (shouldShowDiscardCallout(E, seated ? me : -1, o)) showCall('discard', E.lf, [lastClaimK]); }
   if (cine(now)) clearCall('force');
   else paintCallout(calloutTick(callClock, now));
@@ -1139,12 +1139,18 @@ function paintCallout(ev) {
   }
   if (ev.action === 'hide') {
     box.hidden = true; box.classList.remove('claim', 'flower'); box.querySelector('.tiles').replaceChildren();
+    box.dataset.k = '';
     if ($('hua')) $('hua').hidden = true;
     daT = 0;
     return;
   }
   if (ev.action === 'show' && ev.payload) {
     const { kind, seat, kinds } = ev.payload;
+    const key = calloutPayloadKey(ev.payload);
+    if (!box.hidden && box.dataset.k === key && box.querySelector('.tiles')?.childElementCount) {
+      daT = callClock.shownAt;
+      return;
+    }
     const name = seatName(seat);
     box.classList.toggle('claim', kind === 'claim');
     box.classList.toggle('flower', kind === 'flower');
@@ -1152,6 +1158,7 @@ function paintCallout(ev) {
     box.querySelector('.who b').textContent = [...name][0] || '';
     box.querySelector('.who em').textContent = name;
     box.querySelector('.tiles').innerHTML = ico(kinds[0]);
+    box.dataset.k = key;
     box.hidden = false; daT = callClock.shownAt;
     if (kind !== 'discard') daKey = kind[0] + ':' + seat + ':' + kinds.join('.') + ':' + (table?.E?.q || 0);
   }
@@ -1163,7 +1170,9 @@ function showCall(kind, seat, kinds) {
   const E = table?.E, me = mySeat(), seated = table && table.G.seats[me] === table.me;
   let opt = null; try { opt = seated && E && !E.r ? options(E, me) : null; } catch { opt = null; }
   if (!shouldShowTableCallout(kind, E, seated ? me : -1, opt)) { clearCall('claim'); return; }
-  paintCallout(calloutRequestShow(callClock, performance.now(), { kind, seat, kinds: kinds.slice() }));
+  const id = kind === 'discard' ? (E?.l ?? '') : '';
+  const key = kind === 'discard' ? discardCalloutKey(E) : (kind[0] + ':' + seat + ':' + kinds.join('.') + ':' + (E?.q || 0));
+  paintCallout(calloutRequestShow(callClock, performance.now(), { kind, seat, kinds: kinds.slice(), id, key }));
 }
 function autopilotOn(G, seat) {
   if (!G || seat < 0) return false;

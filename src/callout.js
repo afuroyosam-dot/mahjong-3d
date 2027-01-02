@@ -18,6 +18,21 @@ export function shouldShowTableCallout(kind, E, seat, opt) {
   return kind === 'discard' || kind === 'claim' || kind === 'flower';
 }
 
+export function discardCalloutKey(E) {
+  if (!E || !(E.l >= 0) || !(E.lf >= 0)) return '';
+  return 'd:' + E.l + ':' + E.lf;
+}
+
+export function calloutPayloadKey(payload) {
+  if (!payload) return '';
+  if (payload.key) return String(payload.key);
+  return [payload.kind || '', payload.seat ?? '', (payload.kinds || []).join('.'), payload.id ?? ''].join(':');
+}
+
+export function sameCalloutPayload(a, b) {
+  return !!a && !!b && calloutPayloadKey(a) === calloutPayloadKey(b);
+}
+
 export function makeCalloutClock() {
   return {
     visible: false,
@@ -26,7 +41,8 @@ export function makeCalloutClock() {
     current: null,
     pending: null,
     pendingHide: false,
-    timer: 0
+    timer: 0,
+    lastKey: ''
   };
 }
 
@@ -47,6 +63,7 @@ function showNow(clock, now, payload) {
 
 function hideNow(clock) {
   clearTimers(clock);
+  clock.lastKey = calloutPayloadKey(clock.current) || clock.lastKey || '';
   clock.visible = false;
   clock.shownAt = 0;
   clock.hideAt = 0;
@@ -56,7 +73,21 @@ function hideNow(clock) {
 
 export function calloutRequestShow(clock, now, payload) {
   if (!clock) return { action: 'none' };
+  const key = calloutPayloadKey(payload);
+  if (clock.visible && clock.current && sameCalloutPayload(clock.current, payload)) {
+    return { action: 'none', payload: clock.current };
+  }
+  if (!clock.visible && clock.lastKey && key && clock.lastKey === key) {
+    return { action: 'none' };
+  }
+  clock.lastKey = '';
   return showNow(clock, now, payload);
+}
+
+export function calloutReset(clock) {
+  if (!clock) return;
+  hideNow(clock);
+  clock.lastKey = '';
 }
 
 export function calloutRequestHide(clock, now, reason) {
