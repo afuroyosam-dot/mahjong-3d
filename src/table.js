@@ -1142,6 +1142,7 @@ export class Table {
     this.stir.writePose(this.P);
     this.sim.load(this.P);
     this.stir = null; this.stirAcc = 0;
+    for (const i of this.X.WINDS) this.fog.remap(i);
   }
   stirHandsForSeat(s) {
     const id = this.G.seats[s];
@@ -1289,7 +1290,9 @@ export class Table {
     const faces = G.ph === PH.wash ? this.washFace : null;
     this.fog.faceHold ||= new Uint8Array(144);
     const hide = hot(G.ph) ? occluded(this.P, hands, 8.2, faces, this.fog.faceHold) : new Uint8Array(144);
-    if (G.ph === PH.stir) for (let i = 0; i < 144; i++) if (!X.WINDS.includes(i)) hide[i] = 0; // 凍住的牌不因手掌經過而換代號
+    // 搓風時手掌幾乎一直蓋住四張風牌。若依洗牌規則藏座標，客戶端收不到位移，畫面會凍住再瞬移。
+    // 風牌身份本來就不下發，搓風期間改為持續傳送位置；離開搓風時再換代號，避免把軌跡帶到抽位。
+    if (G.ph === PH.stir) hide.fill(0);
     for (let i = 0; i < 144; i++) {
       const up = isFaceUpTile(this.P, i, faces, this.fog.faceHold);
       this.fog.faceHold[i] = up ? 1 : 0;
